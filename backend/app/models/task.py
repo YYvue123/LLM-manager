@@ -1,0 +1,25 @@
+from sqlalchemy import String, DateTime, Integer, Float, Text
+from sqlalchemy.orm import Mapped, mapped_column
+from datetime import datetime
+
+from app.database import Base
+
+class Task(Base):
+    __tablename__ = "tasks"
+    
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255))
+    # 训练源：二选一
+    base_model_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型
+    parent_model_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 来自微调模型（继续微调）
+    source_name: Mapped[str] = mapped_column(String(255), default="")    # 展示用：基础/父模型名称
+    dataset_id: Mapped[int] = mapped_column(Integer)
+    gpu_count: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending, running, completed, failed
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    loss_history: Mapped[str] = mapped_column(Text, default="[]")  # JSON array of loss values
+    logs: Mapped[str] = mapped_column(Text, default="")
+    error_message: Mapped[str] = mapped_column(String(500), default="")
+    created_model_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

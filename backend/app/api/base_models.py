@@ -1,0 +1,141 @@
+"""基础模型管理 API"""
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, or_
+from pydantic import BaseModel as PydanticBase
+
+from app.database import get_db
+from app.models import BaseModel as BaseModelRecord
+from app.api.deps import get_current_user
+from app.models import User
+
+router = APIRouter()
+
+
+class BaseModelCreate(PydanticBase):
+    name: str
+    source_path: str = ""
+    version: str = "v1.0"
+    size_gb: float = 7.0
+    description: str = ""
+
+
+@router.get("")
+async def list_base_models(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    search: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    q = select(BaseModelRecord)
+    if search:
+        q = q.where(or_(BaseModelRecord.name.contains(search), BaseModelRecord.description.contains(search)))
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    q = q.offset((page - 1) * page_size).limit(page_size).order_by(BaseModelRecord.created_at.desc())
+    result = await db.execute(q)
+    items = result.scalars().all()
+    return {
+        "items": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "source_path": m.source_path,
+                "version": m.version,
+                "size_gb": m.size_gb,
+                "description": m.description,
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in items
+        ],
+        "total": total or 0,
+    }
+
+
+@router.get("/options")
+async def list_all_base_models(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """获取全部基础模型（用于下拉选择）"""
+    result = await db.execute(select(BaseModelRecord).order_by(BaseModelRecord.name))
+    items = result.scalars().all()
+    return [{"id": m.id, "name": m.name, "version": m.version} for m in items]
+
+
+@router.get("/{model_id}")
+async def get_base_model(
+    model_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "基础模型不存在")
+    return {
+        "id": m.id,
+        "name": m.name,
+        "source_path": m.source_path,
+        "version": m.version,
+        "size_gb": m.size_gb,
+        "description": m.description,
+        "created_at": m.created_at.isoformat(),
+    }
+
+
+@router.post("")
+async def create_base_model(
+    data: BaseModelCreate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.name == data.name))
+    if result.scalar_one_or_none():
+        raise HTTPException(400, "基础模型名称已存在")
+    m = BaseModelRecord(
+        name=data.name,
+        source_path=data.source_path,
+        version=data.version,
+        size_gb=data.size_gb,
+        description=data.description,
+    )
+    db.add(m)
+    await db.commit()
+    await db.refresh(m)
+    return {"id": m.id, "name": m.name, "version": m.version}
+
+
+@router.put("/{model_id}")
+async def update_base_model(
+    model_id: int,
+    data: BaseModelCreate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "基础模型不存在")
+    m.name = data.name
+    m.source_path = data.source_path
+    m.version = data.version
+    m.size_gb = data.size_gb
+    m.description = data.description
+    await db.commit()
+    return {"message": "更新成功"}
+
+
+@router.delete("/{model_id}")
+async def delete_base_model(
+    model_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "基础模型不存在")
+    await db.delete(m)
+    await db.commit()
+    return {"message": "删除成功"}

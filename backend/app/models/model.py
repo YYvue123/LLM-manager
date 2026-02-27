@@ -1,0 +1,26 @@
+"""微调模型 - 基于基础模型或已有微调模型训练得到"""
+from sqlalchemy import String, DateTime, Integer, Float
+from sqlalchemy.orm import Mapped, mapped_column
+from datetime import datetime
+
+from app.database import Base
+
+
+class FinetunedModel(Base):
+    __tablename__ = "finetuned_models"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255))
+    # 父模型：二选一
+    parent_base_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型 -> version v1.0
+    parent_model_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 来自微调模型 -> version +0.1
+    # 展示用：根基础模型名称
+    root_base_name: Mapped[str] = mapped_column(String(255), default="")
+    version: Mapped[str] = mapped_column(String(50), default="v1.0")
+    size_gb: Mapped[float] = mapped_column(Float, default=7.0)
+    path: Mapped[str] = mapped_column(String(500), default="")
+    deployed: Mapped[int] = mapped_column(Integer, default=0)
+    endpoint: Mapped[str] = mapped_column(String(500), default="")
+    lineage: Mapped[str] = mapped_column(String(500), default="")  # 例如: Qwen2-7B -> my-ft-v1.0 -> my-ft-v1.1
+    task_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
