@@ -86,7 +86,7 @@
           </div>
         </el-card>
 
-        <el-empty v-else description="请选择角色" :image-size="120" />
+        <EmptyState v-else type="role" :show-action="false" />
       </el-col>
     </el-row>
   </div>
@@ -96,6 +96,7 @@
 import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { rolesApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const roles = ref([])
 const permissionGroups = ref([])
@@ -197,15 +198,10 @@ onMounted(async () => {
 .page-header {
   margin-bottom: 24px;
 }
-.page-title {
-  margin: 0 0 8px;
-  font-size: 20px;
-  color: #303133;
-}
 .page-desc {
   margin: 0;
   font-size: 14px;
-  color: #909399;
+  color: var(--text-secondary);
 }
 .role-card,
 .config-card {
@@ -226,15 +222,15 @@ onMounted(async () => {
   transition: background 0.2s;
 }
 .role-item:hover {
-  background: #f5f7fa;
+  background: var(--border-light);
 }
 .role-item.active {
-  background: #ecf5ff;
-  border: 1px solid #409eff;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border: 1px solid var(--color-primary);
 }
 .role-code {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-secondary);
 }
 .config-header {
   display: flex;
@@ -250,6 +246,6 @@ onMounted(async () => {
 .config-section h4 {
   margin: 0 0 12px;
   font-size: 14px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 </style>

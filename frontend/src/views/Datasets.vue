@@ -16,10 +16,30 @@
           style="width: 260px"
           @input="loadData"
         />
+        <el-popconfirm
+          v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
+          :title="`确定要删除选中的 ${selectedIds.length} 个数据集吗？`"
+          confirm-button-text="删除"
+          cancel-button-text="取消"
+          @confirm="handleBatchDelete"
+        >
+          <template #reference>
+            <el-button type="danger" plain :loading="batchDeleting">
+              批量删除 ({{ selectedIds.length }})
+            </el-button>
+          </template>
+        </el-popconfirm>
       </div>
-      <el-table v-loading="loading" :data="items" stripe>
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="items"
+        stripe
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column v-if="userStore.hasPermission('dataset:delete')" type="selection" width="50" />
         <template #empty>
-          <el-empty description="暂无数据集" />
+          <EmptyState type="dataset" action-text="上传数据集" :show-action="userStore.hasPermission('dataset:create')" @action="showUpload = true" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="180" />
@@ -83,10 +103,13 @@
             <el-button type="primary">选择文件</el-button>
           </el-upload>
         </el-form-item>
+        <div v-if="uploading" class="upload-progress">
+          <el-progress :percentage="uploadProgress" :status="uploadProgress === 100 ? 'success' : undefined" />
+        </div>
       </el-form>
       <template #footer>
-        <el-button @click="showUpload = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" @click="submitUpload">上传</el-button>
+        <el-button :disabled="uploading" @click="showUpload = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" :disabled="!uploadFile" @click="submitUpload">上传</el-button>
       </template>
     </el-dialog>
 
@@ -112,6 +135,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { datasetsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -132,6 +156,10 @@ const uploading = ref(false)
 const showDetail = ref(false)
 const detail = ref(null)
 const deleting = ref(false)
+const tableRef = ref()
+const selectedIds = ref([])
+const batchDeleting = ref(false)
+const uploadProgress = ref(0)
 
 function formatSize(bytes) {
   if (!bytes) return '0 B'
@@ -148,12 +176,18 @@ function formatDate(s) {
 
 function onFileChange(file) {
   uploadFile.value = file.raw
+  uploadProgress.value = 0
+}
+
+function onSelectionChange(selection) {
+  selectedIds.value = selection.map((r) => r.id)
 }
 
 function resetUpload() {
   uploadForm.name = ''
   uploadForm.description = ''
   uploadFile.value = null
+  uploadProgress.value = 0
   uploadRef.value?.clearFiles()
 }
 
@@ -178,13 +212,25 @@ async function submitUpload() {
     return
   }
   uploading.value = true
+  uploadProgress.value = 0
   try {
-    await datasetsApi.upload(uploadFile.value, uploadForm.name, uploadForm.description)
+    await datasetsApi.upload(
+      uploadFile.value,
+      uploadForm.name,
+      uploadForm.description,
+      (e) => {
+        if (e.total) {
+          uploadProgress.value = Math.round((e.loaded / e.total) * 100)
+        }
+      }
+    )
     ElMessage.success('上传成功')
     showUpload.value = false
+    resetUpload()
     loadData()
   } finally {
     uploading.value = false
+    uploadProgress.value = 0
   }
 }
 
@@ -219,25 +265,33 @@ async function confirmDeleteById(id) {
   }
 }
 
+async function handleBatchDelete() {
+  if (selectedIds.value.length === 0) return
+  batchDeleting.value = true
+  try {
+    const res = await datasetsApi.batchDelete(selectedIds.value)
+    ElMessage.success(res.message || '删除成功')
+    tableRef.value?.clearSelection()
+    selectedIds.value = []
+    loadData()
+  } finally {
+    batchDeleting.value = false
+  }
+}
+
 onMounted(loadData)
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-.page-title {
-  margin: 0;
-  color: #303133;
-}
 .toolbar {
   margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.pagination {
-  margin-top: 16px;
-  justify-content: flex-end;
+.upload-progress {
+  margin-top: 12px;
+  padding: 8px 0;
 }
+.pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

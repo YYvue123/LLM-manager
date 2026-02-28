@@ -1,0 +1,46 @@
+/**
+ * 全局样式 - 页面标题、布局、卡片等统一规范
+ */
+/* 页面标题 - 全站统一 */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--page-title-size);
+  font-weight: var(--page-title-weight);
+  color: var(--page-title-color);
+  letter-spacing: -0.02em;
+}
+
+.page-desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 表格工具栏 */
+.toolbar {
+  margin-bottom: 16px;
+}
+
+/* 分页 */
+.pagination {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+/* 卡片样式增强 */
+.el-card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition-fast);
+}
+
+.el-card:hover {
+  box-shadow: var(--shadow-md);
+}

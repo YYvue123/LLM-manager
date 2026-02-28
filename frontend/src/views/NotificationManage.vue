@@ -10,7 +10,7 @@
     <el-card>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
-          <el-empty description="暂无通知" />
+          <EmptyState type="notification" action-text="发送通知" @action="showCreate = true" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="title" label="标题" min-width="160" />
@@ -85,6 +85,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { ElMessage } from 'element-plus'
 import { notificationsApi, usersApi } from '@/api'
 
@@ -167,6 +168,5 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 20px;
 }
-.page-title { margin: 0; color: #303133; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

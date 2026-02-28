@@ -19,7 +19,7 @@
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
-          <el-empty description="暂无任务数据" />
+          <EmptyState type="task" action-text="创建任务" :show-action="userStore.hasPermission('task:create')" @action="showCreate = true" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
@@ -43,9 +43,11 @@
         <el-table-column prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="handleCopy(row)">复制</el-button>
+            <el-button v-if="userStore.hasPermission('task:create') && row.status === 'failed'" link type="success" :loading="retryingId === row.id" @click="handleRetry(row)">重试</el-button>
             <el-button v-if="userStore.hasPermission('task:stop') && row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
             <el-popconfirm
               v-if="userStore.hasPermission('task:delete') && ['pending','failed'].includes(row.status)"
@@ -73,8 +75,9 @@
     </el-card>
 
     <!-- 创建任务弹窗 -->
-    <el-dialog v-model="showCreate" title="创建训练任务" width="540px" @close="resetCreate">
-      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="100px">
+    <el-dialog v-model="showCreate" title="创建训练任务" width="640px" @close="resetCreate">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px">
+        <el-divider content-position="left">基本配置</el-divider>
         <el-form-item label="任务名称" prop="name">
           <el-input v-model="createForm.name" placeholder="请输入任务名称" />
         </el-form-item>
@@ -102,6 +105,95 @@
         <el-form-item label="GPU 数量" prop="gpu_count">
           <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" />
         </el-form-item>
+
+        <el-divider content-position="left">训练超参数</el-divider>
+        <div class="preset-row">
+          <span class="preset-label">预设配置：</span>
+          <el-radio-group v-model="selectedPreset" size="small" @change="applyPreset">
+            <el-radio-button v-for="p in trainingPresets" :key="p.id" :label="p.id">
+              {{ p.label }}
+            </el-radio-button>
+          </el-radio-group>
+        </div>
+        <div v-for="g in orderedGroups" :key="g.key" class="param-group">
+          <template v-if="g.key !== 'advanced'">
+            <h5 class="param-group-title">{{ g.label }}</h5>
+            <el-row :gutter="16">
+              <el-col v-for="spec in paramsByGroup[g.key]" :key="spec.key" :span="12">
+                <el-form-item :label="spec.label" :prop="'training_config.' + spec.key">
+                  <template v-if="isLoraParam(spec.key) && !createForm.training_config.use_lora">
+                    <span class="disabled-hint">（关闭 LoRA 时无效）</span>
+                  </template>
+                  <template v-else>
+                    <el-select
+                      v-if="spec.control === 'select'"
+                      v-model="createForm.training_config[spec.key]"
+                      :placeholder="spec.label"
+                      style="width: 100%"
+                    >
+                      <el-option v-for="opt in spec.options" :key="opt.value" :label="opt.label" :value="opt.value" />
+                    </el-select>
+                    <el-slider
+                      v-else-if="spec.control === 'slider'"
+                      v-model="createForm.training_config[spec.key]"
+                      :min="spec.min"
+                      :max="spec.max"
+                      :step="spec.step"
+                      show-input
+                    />
+                    <el-input-number
+                      v-else-if="spec.control === 'input-number'"
+                      v-model="createForm.training_config[spec.key]"
+                      :min="spec.min"
+                      :max="spec.max"
+                      style="width: 100%"
+                    />
+                    <el-switch v-else-if="spec.control === 'switch'" v-model="createForm.training_config[spec.key]" />
+                  </template>
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </template>
+          <template v-else>
+            <el-collapse>
+              <el-collapse-item name="advanced">
+                <template #title>
+                  <span class="param-group-title">高级参数</span>
+                </template>
+                <el-row :gutter="16">
+                  <el-col v-for="spec in paramsByGroup[g.key]" :key="spec.key" :span="12">
+                    <el-form-item :label="spec.label" :prop="'training_config.' + spec.key">
+                      <el-select
+                        v-if="spec.control === 'select'"
+                        v-model="createForm.training_config[spec.key]"
+                        :placeholder="spec.label"
+                        style="width: 100%"
+                      >
+                        <el-option v-for="opt in spec.options" :key="opt.value" :label="opt.label" :value="opt.value" />
+                      </el-select>
+                      <el-slider
+                        v-else-if="spec.control === 'slider'"
+                        v-model="createForm.training_config[spec.key]"
+                        :min="spec.min"
+                        :max="spec.max"
+                        :step="spec.step"
+                        show-input
+                      />
+                      <el-input-number
+                        v-else-if="spec.control === 'input-number'"
+                        v-model="createForm.training_config[spec.key]"
+                        :min="spec.min"
+                        :max="spec.max"
+                        style="width: 100%"
+                      />
+                      <el-switch v-else-if="spec.control === 'switch'" v-model="createForm.training_config[spec.key]" />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </el-collapse-item>
+            </el-collapse>
+          </template>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -121,6 +213,14 @@
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
+        <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
+          <h4>训练参数</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item v-for="(val, key) in detail.training_config" :key="key" :label="formatTrainingParamLabel(key)">
+              {{ formatTrainingParamValue(val) }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
         <div class="detail-section">
           <h4>Loss 曲线</h4>
           <div ref="lossChartRef" class="chart" style="height: 220px"></div>
@@ -129,17 +229,28 @@
           <h4>训练日志</h4>
           <div class="log-box" ref="logBoxRef">{{ detail.logs || '暂无日志' }}</div>
         </div>
+        <div v-if="detail.status === 'failed' && detail.error_message" class="detail-section">
+          <h4>失败原因</h4>
+          <div class="error-message">{{ detail.error_message }}</div>
+        </div>
+      </template>
+      <template #footer>
+        <el-button v-if="detail?.status === 'failed' && userStore.hasPermission('task:create')" type="primary" :loading="retryingId === detail?.id" @click="handleRetry(detail)">
+          重试任务
+        </el-button>
+        <el-button @click="showDetail = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
 
@@ -152,12 +263,17 @@ const statusFilter = ref('')
 
 const showCreate = ref(false)
 const createFormRef = ref()
+const trainingParamsSpec = ref([])
+const trainingPresets = ref([])
+const trainingGroupLabels = ref({})
+const selectedPreset = ref('lora_default')
 const createForm = reactive({
   name: '',
   source_type: 'base',
   source_id: null,
   dataset_id: null,
-  gpu_count: 1
+  gpu_count: 1,
+  training_config: {}
 })
 const createRules = {
   name: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
@@ -169,6 +285,7 @@ const baseModels = ref([])
 const finetunedModels = ref([])
 const datasets = ref([])
 const creating = ref(false)
+const retryingId = ref(null)
 
 const showDetail = ref(false)
 const detail = ref(null)
@@ -211,19 +328,64 @@ async function loadData() {
 
 async function loadOptions() {
   try {
-    const [dm, bm, fm] = await Promise.all([
+    const [dm, bm, fm, specRes] = await Promise.all([
       datasetsApi.list({ page: 1, page_size: 100 }),
       baseModelsApi.listAll().catch(() => []),
-      modelsApi.listAll().catch(() => [])
+      modelsApi.listAll().catch(() => []),
+      tasksApi.getTrainingParamsSpec().catch(() => ({ items: [] }))
     ])
     datasets.value = dm.items || []
     baseModels.value = Array.isArray(bm) ? bm : []
     finetunedModels.value = Array.isArray(fm) ? fm : []
+    trainingParamsSpec.value = specRes?.items || []
+    trainingPresets.value = specRes?.presets || []
+    trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA', advanced: '高级参数' }
+    initTrainingConfigDefaults()
+    if (trainingPresets.value.length) selectedPreset.value = 'lora_default'
+    applyPreset(selectedPreset.value)
   } catch (e) {
     datasets.value = []
     baseModels.value = []
     finetunedModels.value = []
   }
+}
+
+const paramsByGroup = computed(() => {
+  const map = {}
+  for (const s of trainingParamsSpec.value) {
+    const g = s.group || 'basic'
+    if (!map[g]) map[g] = []
+    map[g].push(s)
+  }
+  return map
+})
+
+const orderedGroups = computed(() => {
+  const order = ['basic', 'lr', 'lora', 'advanced']
+  const labels = trainingGroupLabels.value
+  return order.filter((k) => labels[k]).map((k) => ({ key: k, label: labels[k] }))
+})
+
+function isLoraParam(key) {
+  return ['lora_r', 'lora_alpha', 'lora_dropout'].includes(key)
+}
+
+function initTrainingConfigDefaults() {
+  const cfg = {}
+  for (const s of trainingParamsSpec.value) {
+    cfg[s.key] = s.default
+  }
+  createForm.training_config = cfg
+}
+
+function applyPreset(presetId) {
+  const preset = trainingPresets.value.find((p) => p.id === presetId)
+  if (!preset?.config) return
+  const cfg = { ...createForm.training_config }
+  for (const [k, v] of Object.entries(preset.config)) {
+    if (k in cfg) cfg[k] = v
+  }
+  createForm.training_config = cfg
 }
 
 function resetCreate() {
@@ -232,6 +394,37 @@ function resetCreate() {
   createForm.source_id = null
   createForm.dataset_id = null
   createForm.gpu_count = 1
+  selectedPreset.value = 'lora_default'
+  initTrainingConfigDefaults()
+  applyPreset('lora_default')
+}
+
+const TRAINING_PARAM_LABELS = {
+  use_lora: '启用 LoRA',
+  learning_rate: '学习率',
+  warmup_ratio: '预热比例',
+  lr_scheduler_type: '学习率调度',
+  per_device_train_batch_size: 'Batch Size',
+  gradient_accumulation_steps: '梯度累积步数',
+  num_train_epochs: '训练轮数',
+  max_seq_length: '最大序列长度',
+  weight_decay: '权重衰减',
+  lora_r: 'LoRA Rank',
+  lora_alpha: 'LoRA Alpha',
+  lora_dropout: 'LoRA Dropout',
+  seed: '随机种子',
+  bf16: 'BF16',
+  fp16: 'FP16'
+}
+
+function formatTrainingParamLabel(key) {
+  return TRAINING_PARAM_LABELS[key] || key
+}
+
+function formatTrainingParamValue(val) {
+  if (typeof val === 'boolean') return val ? '是' : '否'
+  if (typeof val === 'number' && val < 0.001 && val > 0) return val.toExponential(2)
+  return String(val)
 }
 
 async function submitCreate() {
@@ -243,7 +436,8 @@ async function submitCreate() {
       source_type: createForm.source_type,
       source_id: Number(createForm.source_id),
       dataset_id: Number(createForm.dataset_id),
-      gpu_count: Number(createForm.gpu_count) || 1
+      gpu_count: Number(createForm.gpu_count) || 1,
+      training_config: { ...createForm.training_config }
     })
     ElMessage.success('任务已创建')
     showCreate.value = false
@@ -312,6 +506,38 @@ async function handleStop(row) {
   } catch (_) {}
 }
 
+async function handleRetry(row) {
+  retryingId.value = row.id
+  try {
+    await tasksApi.retry(row.id)
+    ElMessage.success('已重新启动任务')
+    loadData()
+    if (showDetail.value && detail.value?.id === row.id) {
+      detail.value = await tasksApi.get(row.id)
+      startPollDetail()
+    }
+  } catch (_) {}
+  finally {
+    retryingId.value = null
+  }
+}
+
+async function handleCopy(row) {
+  const full = await tasksApi.get(row.id)
+  createForm.name = (full.name || '未命名') + '-副本'
+  createForm.source_type = full.base_model_id ? 'base' : 'finetuned'
+  createForm.source_id = full.base_model_id || full.parent_model_id
+  createForm.dataset_id = full.dataset_id
+  createForm.gpu_count = full.gpu_count || 1
+  const defaults = {}
+  for (const s of trainingParamsSpec.value) defaults[s.key] = s.default
+  createForm.training_config = full.training_config && Object.keys(full.training_config).length
+    ? { ...defaults, ...full.training_config }
+    : { ...defaults }
+  selectedPreset.value = 'custom'
+  showCreate.value = true
+}
+
 async function handleDelete(row) {
   try {
     await tasksApi.delete(row.id)
@@ -339,12 +565,11 @@ onUnmounted(() => {
   align-items: center;
   margin-bottom: 20px;
 }
-.page-title { margin: 0; color: #303133; }
 .toolbar { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 .detail-desc { margin-bottom: 20px; }
 .detail-section { margin-top: 20px; }
-.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: #606266; }
+.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
 .log-box {
   max-height: 240px;
@@ -357,4 +582,27 @@ onUnmounted(() => {
   white-space: pre-wrap;
   border-radius: 4px;
 }
+.error-message {
+  padding: 12px;
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--el-color-danger);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.preset-label { font-size: 13px; color: var(--text-secondary); }
+.param-group { margin-bottom: 20px; }
+.param-group-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.param-group .el-collapse { --el-collapse-header-bg-color: transparent; }
+.disabled-hint { font-size: 12px; color: var(--el-text-color-placeholder); }
 </style>

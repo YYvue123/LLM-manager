@@ -24,6 +24,8 @@ async def init_db():
             ("tasks", "created_by", "ALTER TABLE tasks ADD COLUMN created_by INTEGER"),
             ("base_models", "created_by", "ALTER TABLE base_models ADD COLUMN created_by INTEGER"),
             ("finetuned_models", "created_by", "ALTER TABLE finetuned_models ADD COLUMN created_by INTEGER"),
+            ("tasks", "training_config", "ALTER TABLE tasks ADD COLUMN training_config TEXT DEFAULT '{}'"),
+            ("finetuned_models", "training_config", "ALTER TABLE finetuned_models ADD COLUMN training_config TEXT DEFAULT '{}'"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))

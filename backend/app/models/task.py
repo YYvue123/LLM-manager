@@ -22,5 +22,6 @@ class Task(Base):
     logs: Mapped[str] = mapped_column(Text, default="")
     error_message: Mapped[str] = mapped_column(String(500), default="")
     created_model_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

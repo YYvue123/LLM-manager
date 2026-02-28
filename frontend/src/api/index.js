@@ -21,14 +21,18 @@ export const datasetsApi = {
   list: (params) => request.get('/datasets', { params }),
   get: (id) => request.get(`/datasets/${id}`),
   download: (id) => request.get(`/datasets/${id}/download`, { responseType: 'blob' }),
-  upload: (file, name, description) => {
+  upload: (file, name, description, onUploadProgress) => {
     const form = new FormData()
     form.append('file', file)
     form.append('name', name || '')
     form.append('description', description || '')
-    return request.post('/datasets/upload', form)
+    return request.post('/datasets/upload', form, {
+      timeout: 300000,
+      onUploadProgress: onUploadProgress || undefined
+    })
   },
-  delete: (id) => request.delete(`/datasets/${id}`)
+  delete: (id) => request.delete(`/datasets/${id}`),
+  batchDelete: (ids) => request.post('/datasets/batch-delete', { ids })
 }
 
 // 基础模型
@@ -45,8 +49,10 @@ export const baseModelsApi = {
 export const tasksApi = {
   list: (params) => request.get('/tasks', { params }),
   get: (id) => request.get(`/tasks/${id}`),
+  getTrainingParamsSpec: () => request.get('/tasks/training-params-spec'),
   create: (data) => request.post('/tasks', data),
   stop: (id) => request.post(`/tasks/${id}/stop`),
+  retry: (id) => request.post(`/tasks/${id}/retry`),
   delete: (id) => request.delete(`/tasks/${id}`)
 }
 

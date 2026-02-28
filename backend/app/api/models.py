@@ -103,12 +103,18 @@ async def get_model(
         u = ur.scalar_one_or_none()
         if u:
             creator_name = u[0]
+    training_config = {}
+    try:
+        training_config = json.loads(getattr(m, "training_config", None) or "{}")
+    except Exception:
+        pass
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
         "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
         "task_id": m.task_id, "loss_history": loss_history,
+        "training_config": training_config,
         "created_at": m.created_at.isoformat(),
         "created_by": getattr(m, "created_by", None),
         "created_by_username": creator_name,

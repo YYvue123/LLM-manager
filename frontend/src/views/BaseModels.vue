@@ -19,7 +19,7 @@
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
-          <el-empty description="暂无基础模型" />
+          <EmptyState type="base_model" action-text="添加基础模型" :show-action="userStore.hasPermission('base_model:create')" @action="openCreate" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
@@ -109,6 +109,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { baseModelsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -212,13 +213,6 @@ onMounted(loadData)
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-.page-title { margin: 0; color: #303133; }
 .toolbar { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

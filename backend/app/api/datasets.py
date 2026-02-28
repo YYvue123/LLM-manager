@@ -143,6 +143,37 @@ async def download_dataset(
     return FileResponse(d.file_path, filename=filename, media_type="application/octet-stream")
 
 
+class BatchDeleteBody(BaseModel):
+    ids: list[int]
+
+
+@router.post("/batch-delete")
+async def batch_delete_datasets(
+    body: BatchDeleteBody,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:delete")),
+):
+    """批量删除数据集"""
+    if not body.ids:
+        raise HTTPException(400, "请选择要删除的数据集")
+    scope = await get_user_data_scope(db, current)
+    result = await db.execute(select(Dataset).where(Dataset.id.in_(body.ids)))
+    items = result.scalars().all()
+    deleted = 0
+    for d in items:
+        if scope == "own" and getattr(d, "created_by", None) != current.id:
+            continue
+        if os.path.exists(d.file_path):
+            try:
+                os.remove(d.file_path)
+            except OSError:
+                pass
+        await db.delete(d)
+        deleted += 1
+    await db.commit()
+    return {"message": f"已删除 {deleted} 个数据集", "deleted": deleted}
+
+
 @router.delete("/{dataset_id}")
 async def delete_dataset(
     dataset_id: int,

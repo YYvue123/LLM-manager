@@ -8,9 +8,9 @@
       <el-menu
         :default-active="$route.path"
         router
-        background-color="#1d1e1f"
+        :background-color="menuBg"
         text-color="#bfcbd9"
-        active-text-color="#409eff"
+        active-text-color="var(--color-primary)"
       >
         <el-menu-item index="/dashboard">
           <el-icon><DataAnalysis /></el-icon>
@@ -49,6 +49,9 @@
     <el-container>
       <el-header class="header">
         <div class="header-right">
+          <el-tooltip :content="themeStore.isDark ? '切换亮色' : '切换暗色'" placement="bottom">
+            <el-button :icon="themeStore.isDark ? Sunny : Moon" circle size="small" @click="themeStore.toggle" />
+          </el-tooltip>
           <NotificationCenter />
           <el-tag v-if="userStore.isAdmin()" type="danger" size="small">管理员</el-tag>
           <el-tag v-else-if="userStore.roleCode === 'researcher'" type="success" size="small">研究员</el-tag>
@@ -75,13 +78,18 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, computed } from 'vue'
+import { Sunny, Moon } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
+import { useThemeStore } from '@/stores/theme'
 import { useRouter } from 'vue-router'
 
 const userStore = useUserStore()
+const themeStore = useThemeStore()
 const router = useRouter()
+
+const menuBg = computed(() => themeStore.isDark ? '#0f172a' : '#1e293b')
 
 onMounted(() => {
   userStore.fetchUserInfo()
@@ -98,7 +106,8 @@ function handleLogout() {
   height: 100vh;
 }
 .aside {
-  background: #1d1e1f;
+  background: var(--bg-sidebar);
+  transition: background var(--transition-normal);
 }
 .logo {
   height: 60px;
@@ -111,12 +120,13 @@ function handleLogout() {
   font-weight: 600;
 }
 .header {
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0,0,0,.08);
+  background: var(--bg-header);
+  box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   justify-content: flex-end;
   padding: 0 24px;
+  transition: background var(--transition-normal);
 }
 .header-right {
   display: flex;
@@ -124,13 +134,14 @@ function handleLogout() {
   gap: 16px;
 }
 .username {
-  color: #606266;
+  color: var(--text-secondary);
   font-size: 14px;
 }
 .main {
-  background: #f0f2f5;
+  background: var(--bg-page);
   padding: 20px;
   overflow-y: auto;
+  transition: background var(--transition-normal);
 }
 .loading-wrap {
   display: flex;
@@ -138,6 +149,6 @@ function handleLogout() {
   align-items: center;
   justify-content: center;
   padding: 80px;
-  color: #909399;
+  color: var(--text-secondary);
 }
 </style>

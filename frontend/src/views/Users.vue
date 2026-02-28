@@ -25,7 +25,7 @@
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
-          <el-empty description="暂无用户数据" />
+          <EmptyState type="user" action-text="新增用户" :show-action="userStore.hasPermission('user:create')" @action="openCreate" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" width="140" />
@@ -117,6 +117,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { usersApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.isAdmin())
@@ -272,7 +273,6 @@ onMounted(loadData)
   align-items: center;
   margin-bottom: 20px;
 }
-.page-title { margin: 0; color: #303133; }
 .toolbar { margin-bottom: 16px; display: flex; gap: 12px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

@@ -1,6 +1,8 @@
 <template>
   <div class="dashboard">
-    <h2 class="page-title">仪表盘</h2>
+    <div class="page-header">
+      <h2 class="page-title">仪表盘</h2>
+    </div>
 
     <!-- 概览卡片 -->
     <el-row :gutter="16" class="stats-row">
@@ -194,11 +196,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-title {
-  margin-bottom: 20px;
-  color: #303133;
-  font-size: 20px;
-}
 .stats-row {
   margin-bottom: 16px;
 }
@@ -213,11 +210,11 @@ onMounted(async () => {
 .stat-value {
   font-size: 22px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
 }
 .stat-label {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-secondary);
 }
 .charts-row {
   margin-bottom: 20px;
@@ -237,6 +234,6 @@ onMounted(async () => {
 }
 .gpu-label {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 </style>

@@ -1,5 +1,5 @@
 """微调模型 - 基于基础模型或已有微调模型训练得到"""
-from sqlalchemy import String, DateTime, Integer, Float
+from sqlalchemy import String, DateTime, Integer, Float, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
 
@@ -22,6 +22,7 @@ class FinetunedModel(Base):
     path: Mapped[str] = mapped_column(String(500), default="")
     deployed: Mapped[int] = mapped_column(Integer, default=0)
     endpoint: Mapped[str] = mapped_column(String(500), default="")
-    lineage: Mapped[str] = mapped_column(String(500), default="")  # 例如: Qwen2-7B -> my-ft-v1.0 -> my-ft-v1.1
+    lineage: Mapped[str] = mapped_column(String(500), default="")
     task_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

@@ -15,7 +15,7 @@
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
-          <el-empty description="暂无微调模型" />
+          <EmptyState type="model" />
         </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
@@ -84,6 +84,14 @@
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
+        <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
+          <h4>训练参数</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item v-for="(val, key) in detail.training_config" :key="key" :label="formatTrainingParamLabel(key)">
+              {{ formatTrainingParamValue(val) }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
         <div v-if="detail.loss_history && detail.loss_history.length" class="detail-section">
           <h4>训练 Metrics（Loss 曲线）</h4>
           <div ref="metricsChartRef" class="chart" style="height: 220px"></div>
@@ -100,6 +108,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { modelsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -118,6 +127,33 @@ const deleting = ref(false)
 function formatDate(s) {
   if (!s) return '-'
   return new Date(s).toLocaleString('zh-CN')
+}
+
+const TRAINING_PARAM_LABELS = {
+  learning_rate: '学习率',
+  warmup_ratio: '预热比例',
+  lr_scheduler_type: '学习率调度',
+  per_device_train_batch_size: 'Batch Size',
+  gradient_accumulation_steps: '梯度累积步数',
+  num_train_epochs: '训练轮数',
+  max_seq_length: '最大序列长度',
+  weight_decay: '权重衰减',
+  lora_r: 'LoRA Rank',
+  lora_alpha: 'LoRA Alpha',
+  lora_dropout: 'LoRA Dropout',
+  seed: '随机种子',
+  bf16: 'BF16',
+  fp16: 'FP16'
+}
+
+function formatTrainingParamLabel(key) {
+  return TRAINING_PARAM_LABELS[key] || key
+}
+
+function formatTrainingParamValue(val) {
+  if (typeof val === 'boolean') return val ? '是' : '否'
+  if (typeof val === 'number' && val < 0.001 && val > 0) return val.toExponential(2)
+  return String(val)
 }
 
 async function loadData() {
@@ -201,11 +237,9 @@ onMounted(loadData)
 </script>
 
 <style scoped>
-.page-header { margin-bottom: 20px; }
-.page-title { margin: 0; color: #303133; }
 .toolbar { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 .detail-section { margin-top: 20px; }
-.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: #606266; }
+.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
 </style>
