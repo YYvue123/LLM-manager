@@ -25,8 +25,8 @@
 | 仪表盘 | 统计卡片、任务趋势图、GPU 使用率 |
 | 数据集 | 上传、分页、搜索、详情、**下载**、删除；显示创建人、创建时间 |
 | 基础模型 | 增删改查、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
-| 任务管理 | 选择基础模型或微调模型创建任务、**训练超参数配置**（分组、预设、高级参数折叠）、状态筛选、进度条、详情（Loss 曲线、日志、训练参数）、停止/删除；显示创建人 |
-| 微调模型 | 版本连续（v1.0→v1.1）、lineage 溯源、**训练参数展示**、一键部署/停止、复制 endpoint、删除；显示创建人 |
+| 任务管理 | 选择基础模型或微调模型创建任务、**训练超参数配置**（分组、预设、高级参数折叠）、**训练脚本命令生成与查看**、状态筛选、进度条、详情（Loss/Eval 曲线、MLflow Metrics、日志、训练参数）、停止/删除；显示创建人 |
+| 微调模型 | 版本连续（v1.0→v1.1）、lineage 溯源、**训练参数与 MLflow Metrics 展示**、模型路径、一键部署/停止、复制 endpoint、删除；显示创建人 |
 | 用户管理 | 手机号、邮箱、角色；管理员可见全部，普通用户仅可见自己；显示创建人 |
 | 角色权限 | 管理员、研究员、访客；可配置数据范围与权限；细粒度 resource:action 控制 |
 | 通知 | 我的通知、管理端发送/删除 |
@@ -52,6 +52,7 @@ LLM-manager/
 │   │   ├── middleware/       # 中间件
 │   │   │   └── logging_middleware.py  # 请求日志
 │   │   ├── training_params.py   # 训练参数规格、预设、校验
+│   │   ├── training_script.py   # 训练脚本/命令生成
 │   │   ├── exceptions.py    # 统一异常处理
 │   │   ├── logging_config.py
 │   │   ├── permissions.json
@@ -233,6 +234,23 @@ python init_db.py
 - **自定义**：手动调整各参数
 
 API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
+
+---
+
+## 训练模拟与脚本
+
+训练采用 Mock 模拟器，不执行真实训练脚本，但完整模拟真实流程：
+
+| 步骤 | 说明 |
+|------|------|
+| 1. 创建任务 | 根据模型、数据集、`training_config` 生成训练命令，存入 `script_command` |
+| 2. 执行训练 | 模拟训练过程，生成真实风格的 loss、learning_rate 等 |
+| 3. 记录过程 | 模拟 MLflow 格式的 metrics（train_loss、eval_loss、learning_rate）入库 |
+| 4. 训练完成 | 在 `MODELS_DIR/task_{id}/` 下生成占位文件：`adapter_config.json`、`adapter_model.safetensors`、`README.md` |
+| 5. 部署 | 微调模型记录 `path`，结构便于切换为真实 LMFlow/MLflow 数据源 |
+
+- **查看命令**：任务列表/详情中「查看命令」可查看并复制生成的训练脚本
+- **模型输出**：训练完成后，`backend/models/task_{任务ID}/` 下可见模拟的 adapter 权重占位文件
 
 ---
 

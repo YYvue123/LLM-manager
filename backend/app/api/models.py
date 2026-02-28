@@ -89,12 +89,23 @@ async def get_model(
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(404, "微调模型不存在")
     loss_history = []
+    mlflow_metrics = {}
     if m.task_id:
         tr = await db.execute(select(Task).where(Task.id == m.task_id))
         t = tr.scalar_one_or_none()
         if t and t.loss_history:
             try:
                 loss_history = json.loads(t.loss_history)
+            except Exception:
+                pass
+        if getattr(m, "mlflow_metrics", None):
+            try:
+                mlflow_metrics = json.loads(m.mlflow_metrics)
+            except Exception:
+                pass
+        elif t and getattr(t, "mlflow_metrics", None):
+            try:
+                mlflow_metrics = json.loads(t.mlflow_metrics)
             except Exception:
                 pass
     creator_name = "-"
@@ -114,6 +125,7 @@ async def get_model(
         "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
         "task_id": m.task_id, "loss_history": loss_history,
+        "mlflow_metrics": mlflow_metrics,
         "training_config": training_config,
         "created_at": m.created_at.isoformat(),
         "created_by": getattr(m, "created_by", None),

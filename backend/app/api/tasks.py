@@ -6,12 +6,14 @@ from sqlalchemy import select, func, update
 from pydantic import BaseModel, field_validator
 
 from app.database import get_db, async_session
-from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord
+from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
 from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
+from app.training_script import generate_training_script
+from app.config import settings
 
 router = APIRouter()
 
@@ -126,6 +128,8 @@ async def _update_task_callback(task_id: int, data: dict):
                     root_base_name = t.source_name or ""
                     lineage = f"{t.source_name} -> {t.name}-{version}"
             training_config = getattr(t, "training_config", None) or "{}"
+            mlflow_metrics = data.get("mlflow_metrics") or getattr(t, "mlflow_metrics", None) or "{}"
+            model_path = f"{settings.MODELS_DIR}/task_{task_id}"
             model = FinetunedModel(
                 name=f"{t.name}-ft",
                 parent_base_id=t.base_model_id,
@@ -133,9 +137,11 @@ async def _update_task_callback(task_id: int, data: dict):
                 root_base_name=root_base_name,
                 version=version,
                 size_gb=7.0,
+                path=model_path,
                 lineage=lineage,
                 task_id=task_id,
                 training_config=training_config,
+                mlflow_metrics=mlflow_metrics,
                 created_by=getattr(t, "created_by", None),
             )
             db.add(model)
@@ -213,13 +219,20 @@ async def get_task(
         tc = json.loads(t.training_config or "{}")
     except Exception:
         pass
+    mlflow_metrics = {}
+    try:
+        mlflow_metrics = json.loads(getattr(t, "mlflow_metrics", None) or "{}")
+    except Exception:
+        pass
     return {
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
         "dataset_id": t.dataset_id,
         "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
         "training_config": tc,
-        "loss_history": loss_history, "logs": t.logs or "", "error_message": t.error_message,
+        "script_command": getattr(t, "script_command", None) or "",
+        "loss_history": loss_history, "mlflow_metrics": mlflow_metrics,
+        "logs": t.logs or "", "error_message": t.error_message,
         "created_model_id": t.created_model_id,
         "created_at": t.created_at.isoformat(),
         "created_by": getattr(t, "created_by", None),
@@ -249,6 +262,32 @@ async def create_task(
             raise HTTPException(404, "微调模型不存在")
         source_name = f"{m.name} ({m.version})"
     cfg = validate_training_config(data.training_config)
+    # 获取数据集路径、模型路径用于生成脚本
+    ds_r = await db.execute(select(Dataset).where(Dataset.id == data.dataset_id))
+    ds = ds_r.scalar_one_or_none()
+    dataset_path = ds.file_path if ds else f"{settings.UPLOAD_DIR}/dataset_{data.dataset_id}.json"
+    if data.source_type == "base":
+        b_r = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == data.source_id))
+        b = b_r.scalar_one_or_none()
+        model_path = b.source_path if b else "unknown"
+    else:
+        m_r = await db.execute(select(FinetunedModel).where(FinetunedModel.id == data.source_id))
+        m = m_r.scalar_one_or_none()
+        model_path = m.path if m and m.path else f"{settings.MODELS_DIR}/finetuned_{data.source_id}"
+    output_dir = f"{settings.MODELS_DIR}/task_{{task_id}}"
+    script_cmd = ""
+    try:
+        script_cmd = generate_training_script(
+            task_id=0,
+            model_path=model_path,
+            model_name=source_name,
+            dataset_path=dataset_path,
+            output_dir=output_dir.replace("{task_id}", "TASK_ID"),
+            training_config=cfg,
+            gpu_count=data.gpu_count,
+        )
+    except Exception:
+        pass
     task = Task(
         name=data.name,
         base_model_id=data.source_id if data.source_type == "base" else None,
@@ -257,12 +296,17 @@ async def create_task(
         dataset_id=data.dataset_id,
         gpu_count=data.gpu_count,
         training_config=json.dumps(cfg),
+        script_command=script_cmd,
         created_by=current.id,
     )
     db.add(task)
     await db.commit()
     await db.refresh(task)
     task_id = task.id
+    if script_cmd:
+        script_cmd = script_cmd.replace("TASK_ID", str(task_id))
+        await db.execute(update(Task).where(Task.id == task_id).values(script_command=script_cmd))
+        await db.commit()
     TrainingSimulator.start_task(task_id, _update_task_callback)
     return {"id": task_id, "name": task.name, "status": "pending"}
 
@@ -312,6 +356,7 @@ async def retry_task(
             logs="",
             error_message="",
             created_model_id=None,
+            mlflow_metrics="{}",
         )
     )
     await db.commit()

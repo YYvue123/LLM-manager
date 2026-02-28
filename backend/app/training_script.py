@@ -1,0 +1,71 @@
+"""
+训练脚本/命令生成器 - 根据模型、数据集、训练参数生成真实可执行的训练命令
+对接 LMFlow / transformers / 自定义训练脚本时，仅需调整此模块
+"""
+
+
+def generate_training_script(
+    *,
+    task_id: int,
+    model_path: str,
+    model_name: str,
+    dataset_path: str,
+    output_dir: str,
+    training_config: dict,
+    gpu_count: int = 1,
+) -> str:
+    """
+    生成训练脚本命令（LMFlow / HuggingFace 风格）
+    真实场景下可替换为实际框架的启动命令
+    """
+    lr = training_config.get("learning_rate", 2e-5)
+    batch = training_config.get("per_device_train_batch_size", 4)
+    epochs = training_config.get("num_train_epochs", 3)
+    max_seq = training_config.get("max_seq_length", 512)
+    warmup = training_config.get("warmup_ratio", 0.03)
+    scheduler = training_config.get("lr_scheduler_type", "cosine")
+    grad_accum = training_config.get("gradient_accumulation_steps", 4)
+    weight_decay = training_config.get("weight_decay", 0.01)
+    seed = training_config.get("seed", 42)
+    use_lora = training_config.get("use_lora", True)
+    lora_r = training_config.get("lora_r", 8)
+    lora_alpha = training_config.get("lora_alpha", 16)
+    lora_dropout = training_config.get("lora_dropout", 0.05)
+    bf16 = training_config.get("bf16", True)
+    fp16 = training_config.get("fp16", False)
+
+    # 精度
+    if fp16:
+        precision = "--fp16"
+    elif bf16:
+        precision = "--bf16"
+    else:
+        precision = ""
+
+    # LoRA 参数
+    if use_lora:
+        lora_args = f" --use_lora --lora_r {lora_r} --lora_alpha {lora_alpha} --lora_dropout {lora_dropout}"
+    else:
+        lora_args = ""
+
+    cmd = f"""# 训练命令 - 任务 ID: {task_id}
+# 模型: {model_name}
+# 输出目录: {output_dir}
+
+python scripts/train.py \\
+  --model_name_or_path "{model_path}" \\
+  --data_path "{dataset_path}" \\
+  --output_dir "{output_dir}" \\
+  --learning_rate {lr} \\
+  --per_device_train_batch_size {batch} \\
+  --gradient_accumulation_steps {grad_accum} \\
+  --num_train_epochs {epochs} \\
+  --max_seq_length {max_seq} \\
+  --warmup_ratio {warmup} \\
+  --lr_scheduler_type {scheduler} \\
+  --weight_decay {weight_decay} \\
+  --seed {seed} \\
+  {precision.strip()}{lora_args} \\
+  --num_gpus {gpu_count}
+"""
+    return cmd.strip()

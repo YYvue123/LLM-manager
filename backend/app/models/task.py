@@ -23,5 +23,7 @@ class Task(Base):
     error_message: Mapped[str] = mapped_column(String(500), default="")
     created_model_id: Mapped[int] = mapped_column(Integer, nullable=True)
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数
+    script_command: Mapped[str] = mapped_column(Text, default="")  # 生成的训练脚本/命令
+    mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 模拟 MLflow metrics JSON
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

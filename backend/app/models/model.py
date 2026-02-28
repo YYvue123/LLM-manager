@@ -25,4 +25,5 @@ class FinetunedModel(Base):
     lineage: Mapped[str] = mapped_column(String(500), default="")
     task_id: Mapped[int] = mapped_column(Integer, nullable=True)
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）
+    mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 训练 metrics（从 task 复制）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

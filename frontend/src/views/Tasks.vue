@@ -43,9 +43,10 @@
         <el-table-column prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button link type="primary" @click="openCommandDialog(row)">查看命令</el-button>
             <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="handleCopy(row)">复制</el-button>
             <el-button v-if="userStore.hasPermission('task:create') && row.status === 'failed'" link type="success" :loading="retryingId === row.id" @click="handleRetry(row)">重试</el-button>
             <el-button v-if="userStore.hasPermission('task:stop') && row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
@@ -235,10 +236,25 @@
         </div>
       </template>
       <template #footer>
+        <el-button v-if="detail?.script_command" type="primary" plain @click="openCommandDialog(detail)">查看命令</el-button>
         <el-button v-if="detail?.status === 'failed' && userStore.hasPermission('task:create')" type="primary" :loading="retryingId === detail?.id" @click="handleRetry(detail)">
           重试任务
         </el-button>
         <el-button @click="showDetail = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 查看命令弹窗 -->
+    <el-dialog v-model="showCommand" title="训练脚本命令" width="720px">
+      <div class="script-box">
+        <pre>{{ commandScript }}</pre>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="copyCommand">
+          <el-icon><DocumentCopy /></el-icon>
+          复制命令
+        </el-button>
+        <el-button @click="showCommand = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -248,6 +264,7 @@
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
+import { DocumentCopy } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
@@ -289,6 +306,8 @@ const retryingId = ref(null)
 
 const showDetail = ref(false)
 const detail = ref(null)
+const showCommand = ref(false)
+const commandScript = ref('')
 const lossChartRef = ref()
 const logBoxRef = ref()
 let detailPollTimer = null
@@ -452,13 +471,43 @@ async function openDetail(id) {
   showDetail.value = true
 }
 
+async function openCommandDialog(row) {
+  if (row.script_command) {
+    commandScript.value = row.script_command
+  } else {
+    const full = await tasksApi.get(row.id)
+    commandScript.value = full.script_command || '暂无训练命令'
+  }
+  showCommand.value = true
+}
+
+function copyCommand() {
+  navigator.clipboard.writeText(commandScript.value).then(() => {
+    ElMessage.success('命令已复制到剪贴板')
+  }).catch(() => {
+    ElMessage.error('复制失败')
+  })
+}
+
 function drawLossChart() {
-  if (!lossChartRef.value || !detail.value?.loss_history?.length) return
+  if (!lossChartRef.value) return
+  const d = detail.value
+  const mm = d?.mlflow_metrics || {}
+  const steps = mm.steps || (d?.loss_history?.length ? d.loss_history.map((_, i) => i + 1) : [])
+  const trainLoss = mm.train_loss || d?.loss_history || []
+  if (!steps.length || !trainLoss.length) return
   const chart = echarts.getInstanceByDom(lossChartRef.value) || echarts.init(lossChartRef.value)
+  const series = [{ name: 'Train Loss', type: 'line', data: trainLoss, smooth: true }]
+  if (mm.eval_loss?.length) {
+    const evalMap = Object.fromEntries((mm.eval_loss || []).map((e) => [e.step, e.value]))
+    const evalData = steps.map((s) => evalMap[s] ?? null)
+    series.push({ name: 'Eval Loss', type: 'line', data: evalData, smooth: true })
+  }
   chart.setOption({
-    xAxis: { type: 'category', data: detail.value.loss_history.map((_, i) => i + 1) },
+    legend: { data: series.map((s) => s.name) },
+    xAxis: { type: 'category', data: steps, name: 'Step' },
     yAxis: { type: 'value', name: 'Loss' },
-    series: [{ type: 'line', data: detail.value.loss_history, smooth: true }]
+    series
   }, true)
 }
 
@@ -605,4 +654,15 @@ onUnmounted(() => {
 }
 .param-group .el-collapse { --el-collapse-header-bg-color: transparent; }
 .disabled-hint { font-size: 12px; color: var(--el-text-color-placeholder); }
+.script-box {
+  max-height: 400px;
+  overflow: auto;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 16px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
 </style>

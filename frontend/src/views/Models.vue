@@ -92,9 +92,18 @@
             </el-descriptions-item>
           </el-descriptions>
         </div>
-        <div v-if="detail.loss_history && detail.loss_history.length" class="detail-section">
+        <div v-if="(detail.loss_history && detail.loss_history.length) || (detail.mlflow_metrics && detail.mlflow_metrics.train_loss?.length)" class="detail-section">
           <h4>训练 Metrics（Loss 曲线）</h4>
           <div ref="metricsChartRef" class="chart" style="height: 220px"></div>
+        </div>
+        <div v-if="detail.mlflow_metrics && Object.keys(detail.mlflow_metrics).length" class="detail-section">
+          <h4>MLflow Metrics 摘要</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item v-if="detail.mlflow_metrics.train_loss?.length" label="训练步数">{{ detail.mlflow_metrics.steps?.length || detail.mlflow_metrics.train_loss?.length }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.mlflow_metrics.train_loss?.length" label="最终 Train Loss">{{ detail.mlflow_metrics.train_loss?.slice(-1)[0] }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.mlflow_metrics.eval_loss?.length" label="Eval 记录数">{{ detail.mlflow_metrics.eval_loss?.length }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.path" label="模型路径">{{ detail.path }}</el-descriptions-item>
+          </el-descriptions>
         </div>
       </template>
     </el-dialog>
@@ -130,6 +139,7 @@ function formatDate(s) {
 }
 
 const TRAINING_PARAM_LABELS = {
+  use_lora: '启用 LoRA',
   learning_rate: '学习率',
   warmup_ratio: '预热比例',
   lr_scheduler_type: '学习率调度',
@@ -177,13 +187,25 @@ async function openDetail(id) {
 }
 
 function drawMetricsChart() {
-  if (!metricsChartRef.value || !detail.value?.loss_history?.length) return
+  if (!metricsChartRef.value) return
+  const d = detail.value
+  const mm = d?.mlflow_metrics || {}
+  const steps = mm.steps || (d?.loss_history?.length ? d.loss_history.map((_, i) => i + 1) : [])
+  const trainLoss = mm.train_loss || d?.loss_history || []
+  if (!steps.length || !trainLoss.length) return
   nextTick(() => {
     const chart = echarts.getInstanceByDom(metricsChartRef.value) || echarts.init(metricsChartRef.value)
+    const series = [{ name: 'Train Loss', type: 'line', data: trainLoss, smooth: true }]
+    if (mm.eval_loss?.length) {
+      const evalMap = Object.fromEntries((mm.eval_loss || []).map((e) => [e.step, e.value]))
+      const evalData = steps.map((s) => evalMap[s] ?? null)
+      series.push({ name: 'Eval Loss', type: 'line', data: evalData, smooth: true })
+    }
     chart.setOption({
-      xAxis: { type: 'category', data: detail.value.loss_history.map((_, i) => i + 1), name: 'Step' },
+      legend: { data: series.map((s) => s.name) },
+      xAxis: { type: 'category', data: steps, name: 'Step' },
       yAxis: { type: 'value', name: 'Loss' },
-      series: [{ type: 'line', data: detail.value.loss_history, smooth: true }]
+      series
     }, true)
   })
 }
