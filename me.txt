@@ -27,6 +27,7 @@ Router：路由守卫，未登录重定向到登录页
 
 
 
+<<<<<<< HEAD
 日志已改为同时输出到控制台和本地文件。
 修改概览
 1. app/config.py
@@ -49,6 +50,8 @@ LOG_BACKUP_COUNT：轮转后保留的备份数量，默认 5
 日志文件路径：backend/logs/app.log（可通过 LOG_DIR 修改）。.gitignore 中已包含 logs/ 和 *.log，本地日志不会提交到版本库。
 
 
+=======
+>>>>>>> 340bcb55618f2794365fe0d5a1e48e5c970213b0
 实现已经完成，当前包含以下内容：
 1. 统一异常处理（app/exceptions.py）
 HTTPException：记录 path、method、status、detail，返回统一 JSON
