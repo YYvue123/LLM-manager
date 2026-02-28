@@ -10,6 +10,7 @@ class BaseModel(Base):
     __tablename__ = "base_models"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_by: Mapped[int] = mapped_column(Integer, nullable=True)  # 添加者 user_id
     name: Mapped[str] = mapped_column(String(255), unique=True)
     source_path: Mapped[str] = mapped_column(String(500), default="")  # HuggingFace path / local path
     version: Mapped[str] = mapped_column(String(50), default="v1.0")

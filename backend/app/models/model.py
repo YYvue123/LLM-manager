@@ -10,6 +10,7 @@ class FinetunedModel(Base):
     __tablename__ = "finetuned_models"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_by: Mapped[int] = mapped_column(Integer, nullable=True)  # 训练任务创建者
     name: Mapped[str] = mapped_column(String(255))
     # 父模型：二选一
     parent_base_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型 -> version v1.0

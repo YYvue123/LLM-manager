@@ -1,52 +1,35 @@
 # LLM 微调平台
 
-企业内部 LLM 微调管理系统，包含完整前后端。
+企业内部 LLM 微调管理系统，包含完整前后端、RBAC 权限控制、数据集管理、训练任务与微调模型管理。
 
 ## 技术架构
 
-- **Frontend**: Vue3 + Vite + Element Plus + Pinia + Vue Router + Axios + ECharts
-- **Backend**: FastAPI
-- **Auth**: JWT
-- **Storage**: 本地文件系统
-- **DB**: SQLite
-- **Tracking**: Mock MLflow（模拟）
-- **Training**: Mock 任务模拟器（async + background task）
-
-## 快速开始
-
-### 1. 后端
-
-```bash
-cd backend
-pip install -r requirements.txt
-python init_db.py    # 初始化数据库并创建默认用户 admin/admin123
-python run.py       # 启动后端，默认 http://localhost:8000
-```
-
-### 2. 前端
-
-```bash
-cd frontend
-npm install
-npm run dev         # 启动前端，默认 http://localhost:5173
-```
-
-### 3. 登录
-
-- 用户名: `admin`
-- 密码: `admin123`
+| 模块 | 技术栈 |
+|------|--------|
+| 前端 | Vue 3 + Vite + Element Plus + Pinia + Vue Router + Axios + ECharts |
+| 后端 | FastAPI |
+| 认证 | JWT |
+| 权限 | RBAC（角色-权限-数据范围） |
+| 存储 | 本地文件系统（上传目录、模型目录） |
+| 数据库 | SQLite |
+| 训练 | Mock 模拟器（异步后台任务） |
+| 追踪 | Mock MLflow（模拟） |
+| 异常 | 统一异常处理（HTTPException / 422 校验 / 500 兜底） |
+| 日志 | 请求日志中间件、控制台详细输出 |
 
 ## 功能说明
 
 | 页面 | 功能 |
 |------|------|
-| 登录 | 表单验证、错误提示、JWT 持久化 |
+| 登录 | 表单验证、JWT 持久化、401 自动跳转 |
 | 仪表盘 | 统计卡片、任务趋势图、GPU 使用率 |
-| 数据集 | 上传、分页、搜索、详情、删除、文件大小/版本 |
-| 基础模型 | 增删改查、预置 Qwen2-7B/LLaMA-3-8B/ChatGLM3-6B |
-| 任务管理 | 选择基础模型或微调模型、创建、分页、状态筛选、进度条、详情、停止/删除 |
-| 微调模型 | 版本连续(v1.0→v1.1)、lineage 溯源、部署/停止、复制 endpoint、删除 |
-| 用户管理 | 手机号、邮箱、角色；管理员可见全部，普通用户仅可见自己 |
+| 数据集 | 上传、分页、搜索、详情、**下载**、删除；显示创建人、创建时间 |
+| 基础模型 | 增删改查、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
+| 任务管理 | 选择基础模型或微调模型创建任务、状态筛选、进度条、详情（Loss 曲线、日志）、停止/删除；显示创建人 |
+| 微调模型 | 版本连续（v1.0→v1.1）、lineage 溯源、一键部署/停止、复制 endpoint、删除；显示创建人 |
+| 用户管理 | 手机号、邮箱、角色；管理员可见全部，普通用户仅可见自己；显示创建人 |
+| 角色权限 | 管理员、研究员、访客；可配置数据范围与权限；细粒度 resource:action 控制 |
+| 通知 | 我的通知、管理端发送/删除 |
 
 ## 目录结构
 
@@ -54,21 +37,186 @@ npm run dev         # 启动前端，默认 http://localhost:5173
 LLM-manager/
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # API 路由
-│   │   ├── models/       # 数据模型
-│   │   ├── services/     # 训练模拟器等
-│   │   └── utils/        # JWT 等工具
-│   ├── init_db.py
+│   │   ├── api/              # API 路由
+│   │   │   ├── auth.py       # 登录
+│   │   │   ├── datasets.py   # 数据集（含下载）
+│   │   │   ├── tasks.py      # 训练任务
+│   │   │   ├── base_models.py
+│   │   │   ├── models.py     # 微调模型
+│   │   │   ├── users.py
+│   │   │   ├── roles.py      # 角色权限
+│   │   │   ├── dashboard.py
+│   │   │   └── notifications.py
+│   │   ├── models/           # SQLAlchemy 模型
+│   │   ├── services/         # RBAC、权限加载、训练模拟
+│   │   ├── middleware/       # 中间件
+│   │   │   └── logging_middleware.py  # 请求日志
+│   │   ├── exceptions.py    # 统一异常处理
+│   │   ├── logging_config.py
+│   │   ├── permissions.json
+│   │   ├── permissions.discovered.json
+│   │   └── utils/
+│   ├── init_db.py            # 数据库初始化入口
 │   ├── run.py
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── api/          # API 封装
-│   │   ├── layouts/
+│   │   ├── api/
+│   │   ├── views/
 │   │   ├── router/
-│   │   ├── stores/       # Pinia
-│   │   ├── utils/        # axios 封装、拦截器
-│   │   └── views/
+│   │   ├── stores/
+│   │   ├── utils/
+│   │   └── directives/       # v-permission 等
 │   └── package.json
 └── README.md
 ```
+
+## 快速开始（开发环境）
+
+### 1. 后端
+
+```bash
+cd backend
+pip install -r requirements.txt
+python init_db.py    # 初始化数据库（表结构、RBAC、默认用户、示例基础模型）
+python run.py        # 启动后端，默认 http://localhost:8000
+```
+
+### 2. 前端
+
+```bash
+cd frontend
+npm install
+npm run dev          # 启动前端，默认 http://localhost:5173（代理 /api 到后端）
+```
+
+### 3. 登录
+
+- 用户名：`admin`
+- 密码：`admin123`
+
+首次启动后端时，`run.py` 也会自动执行 `init_db` 和 `seed_db`，无需单独运行 `init_db.py`。手动执行 `init_db.py` 用于单独初始化或重置数据库。
+
+---
+
+## 部署指南（生产环境）
+
+### 环境变量（后端）
+
+在 `backend` 目录下可配置以下环境变量，或创建 `.env` 文件（pydantic-settings 会自动加载）：
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `SECRET_KEY` | JWT 密钥，**生产必须修改** | `llm-finetune-secret-key-change-in-production` |
+| `DATABASE_URL` | 数据库连接 | `sqlite+aiosqlite:///./llm_platform.db` |
+| `UPLOAD_DIR` | 数据集上传目录 | `./uploads` |
+| `MODELS_DIR` | 微调模型存储目录 | `./models` |
+
+### 部署步骤
+
+1. **后端部署**
+
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   python init_db.py    # 首次部署或数据库升级时执行
+   # 生产建议使用 gunicorn + uvicorn workers
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+2. **前端构建**
+
+   ```bash
+   cd frontend
+   npm install
+   npm run build       # 输出到 dist/
+   ```
+
+3. **前端托管**
+
+   - 将 `frontend/dist` 下的静态文件部署到 Nginx 或其他 Web 服务器
+   - 配置反向代理，将 `/api` 转发到后端 `http://localhost:8000`
+   - 或使用 `npm run preview` 预览构建结果（需配置 `baseURL` 指向实际后端地址）
+
+4. **目录与权限**
+
+   - 后端启动时会自动创建 `uploads`、`models` 目录（若不存在）
+   - 确保运行后端进程的用户对项目目录有读写权限
+
+### Nginx 示例
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+    root /path/to/frontend/dist;
+    index index.html;
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+    location /api {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+---
+
+## 统一异常处理与日志
+
+### 统一异常处理
+
+- **HTTPException**（400/403/404 等）：统一返回 `{"success": false, "code": status, "message": "..."}`
+- **请求校验错误**（422）：返回 `message` + `detail` 数组
+- **未捕获异常**（500）：记录完整堆栈，对客户端返回「服务器内部错误」
+
+### 请求日志中间件
+
+- **请求开始**：request_id、method、path、query、client、user-agent、content-type、content-length
+- **请求结束**：request_id、status、duration（毫秒）
+- **异常**：request_id、异常类型、完整堆栈
+
+### 日志配置
+
+- 控制台输出，格式：`时间 | 级别 | 模块:函数:行号 | 消息`
+- 默认 DEBUG 级别，便于开发排查
+- 已降低 uvicorn、sqlalchemy 的日志噪音
+
+---
+
+## 数据库初始化
+
+`init_db.py` 会依次执行：
+
+1. **init_db()**：创建所有表，并执行字段迁移（如 `created_by` 等新增列）
+2. **seed_db()**：创建 RBAC 角色与权限、默认管理员、示例基础模型
+
+运行方式：
+
+```bash
+cd backend
+python init_db.py
+```
+
+输出：`数据库初始化完成：表结构、RBAC、默认用户 admin/admin123、示例基础模型`
+
+后端首次启动时也会自动执行上述逻辑，因此直接 `python run.py` 即可完成初始化。
+
+---
+
+## 权限与角色
+
+- **管理员**：全部权限，数据范围 `all`
+- **研究员**：数据集/任务/模型等创建、编辑、删除；数据范围 `own`（仅自己创建的）
+- **访客**：列表与详情查看，数据范围 `all`
+
+角色与权限可在「角色权限」页面配置（需 `role:list` 权限）。
+
+---
+
+## API 文档
+
+启动后端后访问：`http://localhost:8000/docs`（Swagger UI）

@@ -20,6 +20,7 @@ export const dashboardApi = {
 export const datasetsApi = {
   list: (params) => request.get('/datasets', { params }),
   get: (id) => request.get(`/datasets/${id}`),
+  download: (id) => request.get(`/datasets/${id}/download`, { responseType: 'blob' }),
   upload: (file, name, description) => {
     const form = new FormData()
     form.append('file', file)
@@ -49,6 +50,14 @@ export const tasksApi = {
   delete: (id) => request.delete(`/tasks/${id}`)
 }
 
+// 角色与权限
+export const rolesApi = {
+  list: () => request.get('/roles'),
+  listPermissions: () => request.get('/roles/permissions'),
+  get: (id) => request.get(`/roles/${id}`),
+  update: (id, data) => request.put(`/roles/${id}`, data)
+}
+
 // 用户管理
 export const usersApi = {
   list: (params) => request.get('/users', { params }),
@@ -67,4 +76,15 @@ export const modelsApi = {
   deploy: (id) => request.post(`/models/${id}/deploy`),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),
   delete: (id) => request.delete(`/models/${id}`)
+}
+
+// 通知
+export const notificationsApi = {
+  listMine: (params) => request.get('/notifications/mine', { params }),
+  getUnreadCount: () => request.get('/notifications/mine/unread-count'),
+  markRead: (id) => request.post(`/notifications/mine/${id}/read`),
+  markAllRead: () => request.post('/notifications/mine/read-all'),
+  list: (params) => request.get('/notifications', { params }),
+  create: (data) => request.post('/notifications', data),
+  delete: (id) => request.delete(`/notifications/${id}`)
 }

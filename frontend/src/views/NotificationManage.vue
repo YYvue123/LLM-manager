@@ -1,0 +1,172 @@
+<template>
+  <div class="notification-manage">
+    <div class="page-header">
+      <h2 class="page-title">通知管理</h2>
+      <el-button type="primary" @click="showCreate = true">
+        <el-icon><Plus /></el-icon>
+        发送通知
+      </el-button>
+    </div>
+    <el-card>
+      <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无通知" />
+        </template>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="title" label="标题" min-width="160" />
+        <el-table-column prop="message" label="内容" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="type" label="类型" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.type === 'error' ? 'danger' : row.type" size="small">{{ row.type }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="user_id" label="目标" width="120">
+          <template #default="{ row }">{{ row.user_id == null ? '全体用户' : `用户 #${row.user_id}` }}</template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="发送时间" width="180">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="100" fixed="right">
+          <template #default="{ row }">
+            <el-popconfirm
+              title="确定删除该通知？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="handleDelete(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <el-dialog v-model="showCreate" title="发送通知" width="480px" @close="resetCreate">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
+        <el-form-item label="标题" prop="title">
+          <el-input v-model="form.title" placeholder="通知标题" />
+        </el-form-item>
+        <el-form-item label="内容" prop="message">
+          <el-input v-model="form.message" type="textarea" rows="3" placeholder="通知内容（可选）" />
+        </el-form-item>
+        <el-form-item label="类型" prop="type">
+          <el-select v-model="form.type" placeholder="类型" style="width: 100%">
+            <el-option label="提示" value="info" />
+            <el-option label="成功" value="success" />
+            <el-option label="警告" value="warning" />
+            <el-option label="错误" value="error" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发送给">
+          <el-select v-model="form.user_id" placeholder="全体用户" clearable style="width: 100%">
+            <el-option label="全体用户" :value="null" />
+            <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showCreate = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitCreate">发送</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { notificationsApi, usersApi } from '@/api'
+
+const loading = ref(false)
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+
+const showCreate = ref(false)
+const formRef = ref()
+const form = reactive({ title: '', message: '', type: 'info', user_id: null })
+const rules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] }
+const submitting = ref(false)
+const users = ref([])
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await notificationsApi.list({ page: page.value, page_size: pageSize.value })
+    items.value = res.items || []
+    total.value = res.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadUsers() {
+  try {
+    const res = await usersApi.list({ page: 1, page_size: 100 })
+    users.value = res.items || []
+  } catch (_) {
+    users.value = []
+  }
+}
+
+function resetCreate() {
+  form.title = ''
+  form.message = ''
+  form.type = 'info'
+  form.user_id = null
+}
+
+async function submitCreate() {
+  await formRef.value.validate()
+  submitting.value = true
+  try {
+    await notificationsApi.create(form)
+    ElMessage.success('发送成功')
+    showCreate.value = false
+    loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleDelete(id) {
+  try {
+    await notificationsApi.delete(id)
+    ElMessage.success('删除成功')
+    loadData()
+  } catch (_) {}
+}
+
+onMounted(() => {
+  loadData()
+  loadUsers()
+})
+</script>
+
+<style scoped>
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-title { margin: 0; color: #303133; }
+.pagination { margin-top: 16px; justify-content: flex-end; }
+</style>

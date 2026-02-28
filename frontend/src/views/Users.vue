@@ -1,14 +1,14 @@
 <template>
   <div class="users-page">
     <div class="page-header">
-      <h2 class="page-title">{{ isAdmin ? '用户管理' : '个人中心' }}</h2>
-      <el-button v-if="isAdmin" type="primary" @click="openCreate">
+      <h2 class="page-title">{{ userStore.hasPermission('user:list') ? '用户管理' : '个人中心' }}</h2>
+      <el-button v-if="userStore.hasPermission('user:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         新增用户
       </el-button>
     </div>
     <el-card>
-      <div v-if="isAdmin" class="toolbar">
+      <div v-if="userStore.hasPermission('user:list')" class="toolbar">
         <el-input
           v-model="search"
           placeholder="搜索用户名/手机/邮箱"
@@ -19,31 +19,40 @@
         <el-select v-model="roleFilter" placeholder="角色" clearable style="width: 120px" @change="loadData">
           <el-option label="全部" value="" />
           <el-option label="管理员" value="admin" />
-          <el-option label="普通用户" value="user" />
+          <el-option label="研究员" value="researcher" />
+          <el-option label="访客" value="viewer" />
         </el-select>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无用户数据" />
+        </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" width="140" />
         <el-table-column prop="phone" label="手机号" width="140" />
         <el-table-column prop="email" label="邮箱" min-width="180" />
-        <el-table-column v-if="isAdmin" prop="role" label="角色" width="100">
+        <el-table-column v-if="userStore.hasPermission('user:list')" prop="role" label="角色" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.role === 'admin' ? 'danger' : 'info'">{{ row.role === 'admin' ? '管理员' : '普通用户' }}</el-tag>
+            <el-tag :type="row.role === 'admin' ? 'danger' : row.role === 'researcher' ? 'success' : 'info'">
+              {{ row.role === 'admin' ? '管理员' : row.role === 'researcher' ? '研究员' : '访客' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="isAdmin && row.role !== 'admin' && row.id !== currentUserId" link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="userStore.hasPermission('user:delete') && row.role !== 'admin' && row.id !== currentUserId" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
       <el-pagination
-        v-if="isAdmin && total > pageSize"
+        v-if="userStore.hasPermission('user:list') && total > pageSize"
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :total="total"
@@ -72,15 +81,17 @@
         <el-form-item label="邮箱" prop="email">
           <el-input v-model="form.email" placeholder="请输入邮箱" />
         </el-form-item>
-        <el-form-item v-if="isAdmin && formMode === 'create'" label="角色" prop="role">
+        <el-form-item v-if="userStore.hasPermission('user:create') && formMode === 'create'" label="角色" prop="role">
           <el-select v-model="form.role" placeholder="选择角色" style="width: 100%">
-            <el-option label="普通用户" value="user" />
+            <el-option label="访客" value="viewer" />
+            <el-option label="研究员" value="researcher" />
             <el-option label="管理员" value="admin" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="isAdmin && formMode === 'edit'" label="角色" prop="role">
+        <el-form-item v-if="userStore.hasPermission('user:edit') && formMode === 'edit'" label="角色" prop="role">
           <el-select v-model="form.role" placeholder="选择角色" style="width: 100%">
-            <el-option label="普通用户" value="user" />
+            <el-option label="访客" value="viewer" />
+            <el-option label="研究员" value="researcher" />
             <el-option label="管理员" value="admin" />
           </el-select>
         </el-form-item>
@@ -122,7 +133,7 @@ const roleFilter = ref('')
 const showForm = ref(false)
 const formRef = ref()
 const formMode = ref('create')
-const form = reactive({ username: '', password: '', phone: '', email: '', role: 'user' })
+const form = reactive({ username: '', password: '', phone: '', email: '', role: 'viewer' })
 const formRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [
@@ -178,7 +189,7 @@ function openEdit(row) {
   form.password = ''
   form.phone = row.phone || ''
   form.email = row.email || ''
-  form.role = row.role || 'user'
+  form.role = row.role || 'viewer'
   formRules.password = []
   showForm.value = true
 }
@@ -190,7 +201,7 @@ function resetForm() {
   form.password = ''
   form.phone = ''
   form.email = ''
-  form.role = 'user'
+  form.role = 'viewer'
   formRules.password = [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码至少6位', trigger: 'blur' }

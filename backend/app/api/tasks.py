@@ -7,7 +7,8 @@ from pydantic import BaseModel, field_validator
 
 from app.database import get_db, async_session
 from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_permission
+from app.services.rbac import get_user_data_scope
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
 
@@ -75,6 +76,7 @@ async def _update_task_callback(task_id: int, data: dict):
                 size_gb=7.0,
                 lineage=lineage,
                 task_id=task_id,
+                created_by=getattr(t, "created_by", None),
             )
             db.add(model)
             await db.flush()
@@ -88,28 +90,33 @@ async def list_tasks(
     page_size: int = Query(10, ge=1, le=100),
     status: str = Query(""),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("task:list")),
 ):
     q = select(Task)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(Task.created_by == current.id)
     if status:
         q = q.where(Task.status == status)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(Task.created_at.desc())
     result = await db.execute(q)
     items = result.scalars().all()
+    creator_ids = {getattr(t, "created_by", None) for t in items if getattr(t, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
     return {
         "items": [
             {
-                "id": t.id,
-                "name": t.name,
-                "source_name": t.source_name,
-                "base_model_id": t.base_model_id,
-                "parent_model_id": t.parent_model_id,
-                "gpu_count": t.gpu_count,
-                "status": t.status,
-                "progress": t.progress,
+                "id": t.id, "name": t.name, "source_name": t.source_name,
+                "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
+                "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
                 "created_model_id": t.created_model_id,
                 "created_at": t.created_at.isoformat(),
+                "created_by": getattr(t, "created_by", None),
+                "created_by_username": creator_map.get(getattr(t, "created_by", None), "-"),
             }
             for t in items
         ],
@@ -121,31 +128,35 @@ async def list_tasks(
 async def get_task(
     task_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("task:view")),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     t = result.scalar_one_or_none()
     if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
         raise HTTPException(404, "任务不存在")
     loss_history = []
     try:
         loss_history = json.loads(t.loss_history or "[]")
     except Exception:
         pass
+    creator_name = "-"
+    if getattr(t, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == t.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
     return {
-        "id": t.id,
-        "name": t.name,
-        "source_name": t.source_name,
-        "base_model_id": t.base_model_id,
-        "parent_model_id": t.parent_model_id,
-        "gpu_count": t.gpu_count,
-        "status": t.status,
-        "progress": t.progress,
-        "loss_history": loss_history,
-        "logs": t.logs or "",
-        "error_message": t.error_message,
+        "id": t.id, "name": t.name, "source_name": t.source_name,
+        "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
+        "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
+        "loss_history": loss_history, "logs": t.logs or "", "error_message": t.error_message,
         "created_model_id": t.created_model_id,
         "created_at": t.created_at.isoformat(),
+        "created_by": getattr(t, "created_by", None),
+        "created_by_username": creator_name,
     }
 
 
@@ -153,7 +164,7 @@ async def get_task(
 async def create_task(
     data: TaskCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("task:create")),
 ):
     if data.source_type not in ("base", "finetuned"):
         raise HTTPException(400, "source_type 必须为 base 或 finetuned")
@@ -177,6 +188,7 @@ async def create_task(
         source_name=source_name,
         dataset_id=data.dataset_id,
         gpu_count=data.gpu_count,
+        created_by=current.id,
     )
     db.add(task)
     await db.commit()
@@ -190,12 +202,15 @@ async def create_task(
 async def stop_task(
     task_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("task:stop")),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     if t.status != "running":
         raise HTTPException(400, "只能停止运行中的任务")
     TrainingSimulator.stop_task(task_id)
@@ -206,12 +221,15 @@ async def stop_task(
 async def delete_task(
     task_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("task:delete")),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     if t.status not in ("pending", "failed"):
         raise HTTPException(400, "只能删除 pending 或 failed 状态的任务")
     await db.delete(t)

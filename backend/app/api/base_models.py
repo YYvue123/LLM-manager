@@ -1,12 +1,13 @@
-"""基础模型管理 API"""
+"""基础模型管理 API - 基础模型为平台资源，data_scope 不过滤"""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from pydantic import BaseModel as PydanticBase
 
 from app.database import get_db
-from app.models import BaseModel as BaseModelRecord
-from app.api.deps import get_current_user
+from app.models import BaseModel as BaseModelRecord, User
+from app.api.deps import get_current_user, require_permission
+from app.services.rbac import get_user_data_scope
 from app.models import User
 
 router = APIRouter()
@@ -26,7 +27,7 @@ async def list_base_models(
     page_size: int = Query(10, ge=1, le=100),
     search: str = Query(""),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_permission("base_model:list")),
 ):
     q = select(BaseModelRecord)
     if search:
@@ -35,16 +36,19 @@ async def list_base_models(
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(BaseModelRecord.created_at.desc())
     result = await db.execute(q)
     items = result.scalars().all()
+    creator_ids = {getattr(m, "created_by", None) for m in items if getattr(m, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
     return {
         "items": [
             {
-                "id": m.id,
-                "name": m.name,
-                "source_path": m.source_path,
-                "version": m.version,
-                "size_gb": m.size_gb,
-                "description": m.description,
+                "id": m.id, "name": m.name, "source_path": m.source_path, "version": m.version,
+                "size_gb": m.size_gb, "description": m.description,
                 "created_at": m.created_at.isoformat(),
+                "created_by": getattr(m, "created_by", None),
+                "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
             }
             for m in items
         ],
@@ -55,7 +59,7 @@ async def list_base_models(
 @router.get("/options")
 async def list_all_base_models(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_permission("base_model:list")),
 ):
     """获取全部基础模型（用于下拉选择）"""
     result = await db.execute(select(BaseModelRecord).order_by(BaseModelRecord.name))
@@ -67,20 +71,24 @@ async def list_all_base_models(
 async def get_base_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_permission("base_model:view")),
 ):
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "基础模型不存在")
+    creator_name = "-"
+    if getattr(m, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == m.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
     return {
-        "id": m.id,
-        "name": m.name,
-        "source_path": m.source_path,
-        "version": m.version,
-        "size_gb": m.size_gb,
-        "description": m.description,
+        "id": m.id, "name": m.name, "source_path": m.source_path, "version": m.version,
+        "size_gb": m.size_gb, "description": m.description,
         "created_at": m.created_at.isoformat(),
+        "created_by": getattr(m, "created_by", None),
+        "created_by_username": creator_name,
     }
 
 
@@ -88,7 +96,7 @@ async def get_base_model(
 async def create_base_model(
     data: BaseModelCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("base_model:create")),
 ):
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.name == data.name))
     if result.scalar_one_or_none():
@@ -99,6 +107,7 @@ async def create_base_model(
         version=data.version,
         size_gb=data.size_gb,
         description=data.description,
+        created_by=current.id,
     )
     db.add(m)
     await db.commit()
@@ -111,12 +120,15 @@ async def update_base_model(
     model_id: int,
     data: BaseModelCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("base_model:edit")),
 ):
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "基础模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     m.name = data.name
     m.source_path = data.source_path
     m.version = data.version
@@ -130,12 +142,15 @@ async def update_base_model(
 async def delete_base_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("base_model:delete")),
 ):
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "基础模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     await db.delete(m)
     await db.commit()
     return {"message": "删除成功"}

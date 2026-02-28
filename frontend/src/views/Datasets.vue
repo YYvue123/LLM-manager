@@ -2,7 +2,7 @@
   <div class="datasets-page">
     <div class="page-header">
       <h2 class="page-title">数据集管理</h2>
-      <el-button type="primary" @click="showUpload = true">
+      <el-button v-if="userStore.hasPermission('dataset:create')" type="primary" @click="showUpload = true">
         <el-icon><Upload /></el-icon>
         上传数据集
       </el-button>
@@ -18,6 +18,9 @@
         />
       </div>
       <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无数据集" />
+        </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="180" />
         <el-table-column prop="file_size" label="文件大小" width="120">
@@ -25,13 +28,27 @@
         </el-table-column>
         <el-table-column prop="version" label="版本" width="100" />
         <el-table-column prop="sample_count" label="样本数" width="100" />
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="userStore.hasPermission('dataset:view')" link type="success" @click="handleDownload(row)">下载</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('dataset:delete')"
+              title="确定要删除该数据集吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
           </template>
         </el-table-column>
       </el-table>
@@ -82,26 +99,21 @@
         <el-descriptions-item label="文件大小">{{ formatSize(detail.file_size) }}</el-descriptions-item>
         <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
         <el-descriptions-item label="样本数">{{ detail.sample_count }}</el-descriptions-item>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
 
-    <!-- 删除确认 -->
-    <el-dialog v-model="showDelete" title="确认删除" width="400px">
-      <p>确定要删除数据集「{{ deleteTarget?.name }}」吗？</p>
-      <template #footer>
-        <el-button @click="showDelete = false">取消</el-button>
-        <el-button type="danger" :loading="deleting" @click="confirmDelete">删除</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { datasetsApi } from '@/api'
 
+const userStore = useUserStore()
 const loading = ref(false)
 const items = ref([])
 const total = ref(0)
@@ -119,9 +131,6 @@ const uploading = ref(false)
 
 const showDetail = ref(false)
 const detail = ref(null)
-
-const showDelete = ref(false)
-const deleteTarget = ref(null)
 const deleting = ref(false)
 
 function formatSize(bytes) {
@@ -184,18 +193,26 @@ async function openDetail(id) {
   showDetail.value = true
 }
 
-function handleDelete(row) {
-  deleteTarget.value = row
-  showDelete.value = true
+async function handleDownload(row) {
+  try {
+    const blob = await datasetsApi.download(row.id)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = (row.name || 'dataset') + (row.name?.match(/\.[^.]+$/) ? '' : '.jsonl')
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('下载已开始')
+  } catch (e) {
+    ElMessage.error('下载失败')
+  }
 }
 
-async function confirmDelete() {
-  if (!deleteTarget.value) return
+async function confirmDeleteById(id) {
   deleting.value = true
   try {
-    await datasetsApi.delete(deleteTarget.value.id)
+    await datasetsApi.delete(id)
     ElMessage.success('删除成功')
-    showDelete.value = false
     loadData()
   } finally {
     deleting.value = false

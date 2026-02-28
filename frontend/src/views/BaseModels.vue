@@ -2,7 +2,7 @@
   <div class="base-models-page">
     <div class="page-header">
       <h2 class="page-title">基础模型管理</h2>
-      <el-button type="primary" @click="openCreate">
+      <el-button v-if="userStore.hasPermission('base_model:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         添加基础模型
       </el-button>
@@ -18,6 +18,9 @@
         />
       </div>
       <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无基础模型" />
+        </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column prop="source_path" label="来源路径" min-width="200" />
@@ -27,11 +30,24 @@
         <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="userStore.hasPermission('base_model:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('base_model:delete')"
+              title="确定要删除该基础模型吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
           </template>
         </el-table-column>
       </el-table>
@@ -81,24 +97,20 @@
         <el-descriptions-item label="大小">{{ detail.size_gb }} GB</el-descriptions-item>
         <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
 
-    <el-dialog v-model="showDelete" title="确认删除" width="400px">
-      <p>确定要删除基础模型「{{ deleteTarget?.name }}」吗？</p>
-      <template #footer>
-        <el-button @click="showDelete = false">取消</el-button>
-        <el-button type="danger" :loading="deleting" @click="confirmDelete">删除</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { baseModelsApi } from '@/api'
 
+const userStore = useUserStore()
 const loading = ref(false)
 const items = ref([])
 const total = ref(0)
@@ -118,9 +130,6 @@ const submitting = ref(false)
 
 const showDetail = ref(false)
 const detail = ref(null)
-
-const showDelete = ref(false)
-const deleteTarget = ref(null)
 const deleting = ref(false)
 
 function formatDate(s) {
@@ -188,18 +197,11 @@ async function openDetail(id) {
   showDetail.value = true
 }
 
-function handleDelete(row) {
-  deleteTarget.value = row
-  showDelete.value = true
-}
-
-async function confirmDelete() {
-  if (!deleteTarget.value) return
+async function confirmDeleteById(id) {
   deleting.value = true
   try {
-    await baseModelsApi.delete(deleteTarget.value.id)
+    await baseModelsApi.delete(id)
     ElMessage.success('删除成功')
-    showDelete.value = false
     loadData()
   } finally {
     deleting.value = false

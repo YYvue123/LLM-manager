@@ -4,8 +4,13 @@ LLM 微调平台 - FastAPI 主入口
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, datasets, tasks, models, base_models, users, dashboard
+from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles
 from app.database import init_db, seed_db
+from app.exceptions import register_exception_handlers
+from app.logging_config import setup_logging
+from app.middleware.logging_middleware import LoggingMiddleware
+
+setup_logging()
 
 app = FastAPI(
     title="LLM 微调平台 API",
@@ -13,6 +18,9 @@ app = FastAPI(
     version="1.0.0"
 )
 
+register_exception_handlers(app)
+
+app.add_middleware(LoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -23,8 +31,16 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup():
+    import logging
+    import os
+    from app.config import settings
+    log = logging.getLogger(__name__)
+    log.info("启动中: 创建目录、初始化数据库...")
+    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    os.makedirs(settings.MODELS_DIR, exist_ok=True)
     await init_db()
     await seed_db()
+    log.info("启动完成: UPLOAD_DIR=%s, MODELS_DIR=%s", settings.UPLOAD_DIR, settings.MODELS_DIR)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["仪表盘"])
@@ -33,3 +49,5 @@ app.include_router(tasks.router, prefix="/api/tasks", tags=["任务"])
 app.include_router(base_models.router, prefix="/api/base_models", tags=["基础模型"])
 app.include_router(users.router, prefix="/api/users", tags=["用户管理"])
 app.include_router(models.router, prefix="/api/models", tags=["微调模型"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["通知管理"])
+app.include_router(roles.router, prefix="/api/roles", tags=["角色管理"])

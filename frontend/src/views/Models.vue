@@ -14,6 +14,9 @@
         />
       </div>
       <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无微调模型" />
+        </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column prop="root_base_name" label="根基础模型" width="140" />
@@ -30,13 +33,26 @@
         <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="!row.deployed" link type="success" @click="handleDeploy(row)">一键部署</el-button>
-            <el-button v-else link type="warning" @click="handleUndeploy(row)">停止部署</el-button>
+            <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
+            <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" @click="handleUndeploy(row)">停止部署</el-button>
             <el-button v-if="row.deployed && row.endpoint" link type="info" @click="copyEndpoint(row.endpoint)">复制 endpoint</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('model:delete')"
+              title="确定要删除该微调模型吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
           </template>
         </el-table-column>
       </el-table>
@@ -52,8 +68,9 @@
     </el-card>
 
     <!-- 详情弹窗 -->
-    <el-dialog v-model="showDetail" title="微调模型详情" width="600px">
-      <el-descriptions v-if="detail" :column="1" border>
+    <el-dialog v-model="showDetail" title="微调模型详情" width="640px" @opened="drawMetricsChart">
+      <template v-if="detail">
+        <el-descriptions :column="1" border>
         <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
         <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
         <el-descriptions-item label="根基础模型">{{ detail.root_base_name || '-' }}</el-descriptions-item>
@@ -65,25 +82,29 @@
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
-      </el-descriptions>
-    </el-dialog>
-
-    <el-dialog v-model="showDelete" title="确认删除" width="400px">
-      <p>确定要删除微调模型「{{ deleteTarget?.name }}」吗？</p>
-      <template #footer>
-        <el-button @click="showDelete = false">取消</el-button>
-        <el-button type="danger" :loading="deleting" @click="confirmDelete">删除</el-button>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
+        </el-descriptions>
+        <div v-if="detail.loss_history && detail.loss_history.length" class="detail-section">
+          <h4>训练 Metrics（Loss 曲线）</h4>
+          <div ref="metricsChartRef" class="chart" style="height: 220px"></div>
+        </div>
       </template>
     </el-dialog>
+
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
+import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { modelsApi } from '@/api'
 
+const userStore = useUserStore()
 const loading = ref(false)
+const deployingId = ref(null)
+const metricsChartRef = ref()
 const items = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -92,9 +113,6 @@ const search = ref('')
 
 const showDetail = ref(false)
 const detail = ref(null)
-
-const showDelete = ref(false)
-const deleteTarget = ref(null)
 const deleting = ref(false)
 
 function formatDate(s) {
@@ -122,13 +140,29 @@ async function openDetail(id) {
   showDetail.value = true
 }
 
+function drawMetricsChart() {
+  if (!metricsChartRef.value || !detail.value?.loss_history?.length) return
+  nextTick(() => {
+    const chart = echarts.getInstanceByDom(metricsChartRef.value) || echarts.init(metricsChartRef.value)
+    chart.setOption({
+      xAxis: { type: 'category', data: detail.value.loss_history.map((_, i) => i + 1), name: 'Step' },
+      yAxis: { type: 'value', name: 'Loss' },
+      series: [{ type: 'line', data: detail.value.loss_history, smooth: true }]
+    }, true)
+  })
+}
+
 async function handleDeploy(row) {
+  deployingId.value = row.id
   try {
     const res = await modelsApi.deploy(row.id)
     ElMessage.success('部署成功')
     loadData()
     if (res.endpoint) copyEndpoint(res.endpoint)
   } catch (_) {}
+  finally {
+    deployingId.value = null
+  }
 }
 
 async function handleUndeploy(row) {
@@ -152,13 +186,11 @@ function handleDelete(row) {
   showDelete.value = true
 }
 
-async function confirmDelete() {
-  if (!deleteTarget.value) return
+async function confirmDeleteById(id) {
   deleting.value = true
   try {
-    await modelsApi.delete(deleteTarget.value.id)
+    await modelsApi.delete(id)
     ElMessage.success('删除成功')
-    showDelete.value = false
     loadData()
   } finally {
     deleting.value = false
@@ -173,4 +205,7 @@ onMounted(loadData)
 .page-title { margin: 0; color: #303133; }
 .toolbar { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
+.detail-section { margin-top: 20px; }
+.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: #606266; }
+.chart { min-height: 200px; }
 </style>

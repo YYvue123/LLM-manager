@@ -1,14 +1,16 @@
 import os
 import uuid
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, Query, Form
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from pydantic import BaseModel
 
 from app.database import get_db
-from app.models import Dataset
-from app.api.deps import get_current_user
-from app.models import User
+from app.models import Dataset, User
+from app.api.deps import require_permission
+from app.services.rbac import get_user_data_scope
 from app.config import settings
 
 router = APIRouter()
@@ -19,37 +21,70 @@ class DatasetCreate(BaseModel):
     name: str
     description: str = ""
 
+
 @router.get("")
 async def list_datasets(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     search: str = Query(""),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user)
+    current: User = Depends(require_permission("dataset:list")),
 ):
     q = select(Dataset)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(Dataset.created_by == current.id)
     if search:
         q = q.where(or_(Dataset.name.contains(search), Dataset.description.contains(search)))
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(Dataset.created_at.desc())
     result = await db.execute(q)
     items = result.scalars().all()
+    creator_ids = {getattr(d, "created_by", None) for d in items if getattr(d, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
     return {
-        "items": [{"id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size, "version": d.version, "sample_count": d.sample_count, "created_at": d.created_at.isoformat()} for d in items],
-        "total": total or 0
+        "items": [
+            {
+                "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
+                "version": d.version, "sample_count": d.sample_count,
+                "created_at": d.created_at.isoformat(),
+                "created_by": getattr(d, "created_by", None),
+                "created_by_username": creator_map.get(getattr(d, "created_by", None), "-"),
+            }
+            for d in items
+        ],
+        "total": total or 0,
     }
 
 @router.get("/{dataset_id}")
 async def get_dataset(
     dataset_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user)
+    current: User = Depends(require_permission("dataset:view")),
 ):
     result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
     d = result.scalar_one_or_none()
     if not d:
         raise HTTPException(404, "数据集不存在")
-    return {"id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size, "version": d.version, "sample_count": d.sample_count, "file_path": d.file_path, "created_at": d.created_at.isoformat()}
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+    creator_name = "-"
+    if getattr(d, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == d.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
+    return {
+        "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
+        "version": d.version, "sample_count": d.sample_count, "file_path": d.file_path,
+        "created_at": d.created_at.isoformat(),
+        "created_by": getattr(d, "created_by", None),
+        "created_by_username": creator_name,
+    }
 
 @router.post("/upload")
 async def upload_dataset(
@@ -57,7 +92,7 @@ async def upload_dataset(
     name: str = Form(""),
     description: str = Form(""),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user)
+    current: User = Depends(require_permission("dataset:create")),
 ):
     fname = file.filename or "dataset.jsonl"
     ext = os.path.splitext(fname)[1]
@@ -78,23 +113,49 @@ async def upload_dataset(
         file_path=path,
         file_size=size,
         version="v1.0",
-        sample_count=sample_count
+        sample_count=sample_count,
+        created_by=current.id,
     )
     db.add(ds)
     await db.commit()
     await db.refresh(ds)
     return {"id": ds.id, "name": ds.name, "file_size": size, "version": ds.version, "sample_count": sample_count}
 
-@router.delete("/{dataset_id}")
-async def delete_dataset(
+@router.get("/{dataset_id}/download")
+async def download_dataset(
     dataset_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user)
+    current: User = Depends(require_permission("dataset:view")),
 ):
     result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
     d = result.scalar_one_or_none()
     if not d:
         raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+    if not os.path.exists(d.file_path):
+        raise HTTPException(404, "文件不存在")
+    filename = d.name or "dataset"
+    ext = Path(d.file_path).suffix
+    if not filename.endswith(ext):
+        filename += ext
+    return FileResponse(d.file_path, filename=filename, media_type="application/octet-stream")
+
+
+@router.delete("/{dataset_id}")
+async def delete_dataset(
+    dataset_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:delete")),
+):
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限删除")
     if os.path.exists(d.file_path):
         os.remove(d.file_path)
     await db.delete(d)

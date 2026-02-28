@@ -32,6 +32,14 @@
           <el-icon><Box /></el-icon>
           <span>微调模型</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('notification:list')" index="/notifications">
+          <el-icon><Bell /></el-icon>
+          <span>通知管理</span>
+        </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('role:list')" index="/permissions">
+          <el-icon><Key /></el-icon>
+          <span>权限管理</span>
+        </el-menu-item>
         <el-menu-item index="/users">
           <el-icon><User /></el-icon>
           <span>用户管理</span>
@@ -41,7 +49,10 @@
     <el-container>
       <el-header class="header">
         <div class="header-right">
+          <NotificationCenter />
           <el-tag v-if="userStore.isAdmin()" type="danger" size="small">管理员</el-tag>
+          <el-tag v-else-if="userStore.roleCode === 'researcher'" type="success" size="small">研究员</el-tag>
+          <el-tag v-else type="info" size="small">访客</el-tag>
           <span class="username">{{ userStore.username }}</span>
           <el-button type="danger" plain size="small" @click="handleLogout">退出</el-button>
         </div>
@@ -64,11 +75,17 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
+import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
 
 const userStore = useUserStore()
 const router = useRouter()
+
+onMounted(() => {
+  userStore.fetchUserInfo()
+})
 
 function handleLogout() {
   userStore.logout()

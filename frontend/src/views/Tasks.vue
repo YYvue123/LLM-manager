@@ -2,7 +2,7 @@
   <div class="tasks-page">
     <div class="page-header">
       <h2 class="page-title">任务管理</h2>
-      <el-button type="primary" @click="showCreate = true">
+      <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="showCreate = true">
         <el-icon><Plus /></el-icon>
         创建任务
       </el-button>
@@ -18,6 +18,9 @@
         </el-select>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
+        <template #empty>
+          <el-empty description="暂无任务数据" />
+        </template>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column prop="source_name" label="训练源" width="200">
@@ -37,11 +40,24 @@
         <el-table-column prop="created_at" label="创建时间" width="180">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
-            <el-button v-if="['pending','failed'].includes(row.status)" link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-if="userStore.hasPermission('task:stop') && row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('task:delete') && ['pending','failed'].includes(row.status)"
+              title="确定要删除该任务吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="handleDelete(row)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
           </template>
         </el-table-column>
       </el-table>
@@ -103,6 +119,7 @@
           </el-descriptions-item>
           <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
+          <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
         <div class="detail-section">
           <h4>Loss 曲线</h4>
@@ -118,10 +135,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi } from '@/api'
+
+const userStore = useUserStore()
 
 const loading = ref(false)
 const items = ref([])
@@ -155,6 +175,7 @@ const detail = ref(null)
 const lossChartRef = ref()
 const logBoxRef = ref()
 let detailPollTimer = null
+let listPollTimer = null
 
 function statusType(s) {
   const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger' }
@@ -180,6 +201,9 @@ async function loadData() {
     })
     items.value = res.items
     total.value = res.total
+    const hasRunning = (res.items || []).some((t) => t.status === 'running')
+    if (hasRunning) startListPoll()
+    else stopListPoll()
   } finally {
     loading.value = false
   }
@@ -255,7 +279,22 @@ async function startPollDetail() {
     if (!['running', 'pending'].includes(detail.value.status)) stopPollDetail()
   }
   await poll()
-  detailPollTimer = setInterval(poll, 2000)
+  detailPollTimer = setInterval(poll, 1500)
+}
+
+function startListPoll() {
+  if (listPollTimer) return
+  listPollTimer = setInterval(() => {
+    const hasRunning = items.value.some((t) => t.status === 'running')
+    if (hasRunning) loadData()
+  }, 3000)
+}
+
+function stopListPoll() {
+  if (listPollTimer) {
+    clearInterval(listPollTimer)
+    listPollTimer = null
+  }
 }
 
 function stopPollDetail() {
@@ -285,6 +324,11 @@ async function handleDelete(row) {
 onMounted(() => {
   loadData()
   loadOptions()
+})
+
+onUnmounted(() => {
+  stopPollDetail()
+  stopListPoll()
 })
 </script>
 

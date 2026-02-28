@@ -77,7 +77,7 @@ async function handleSubmit() {
     await formRef.value.validate()
     loading.value = true
     const res = await authApi.login(form)
-    userStore.setAuth(res.access_token, res.username, res.role || 'user')
+    userStore.setAuth(res.access_token, res.username, res.role || 'viewer')
     ElMessage.success('登录成功')
     router.push('/dashboard')
   } catch (e) {

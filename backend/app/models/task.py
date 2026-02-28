@@ -8,6 +8,7 @@ class Task(Base):
     __tablename__ = "tasks"
     
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_by: Mapped[int] = mapped_column(Integer, nullable=True)  # 创建者 user_id
     name: Mapped[str] = mapped_column(String(255))
     # 训练源：二选一
     base_model_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型

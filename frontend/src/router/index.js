@@ -18,6 +18,8 @@ const routes = [
       { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue') },
       { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue') },
       { path: 'models', name: 'Models', component: () => import('@/views/Models.vue') },
+      { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true } },
+      { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list' } },
       { path: 'users', name: 'Users', component: () => import('@/views/Users.vue') }
     ]
   }
@@ -33,6 +35,10 @@ router.beforeEach((to, _from, next) => {
   if (!to.meta.public && !userStore.isLoggedIn()) {
     next('/login')
   } else if (to.path === '/login' && userStore.isLoggedIn()) {
+    next('/dashboard')
+  } else if (to.meta.adminOnly && !userStore.hasPermission('notification:list')) {
+    next('/dashboard')
+  } else if (to.meta.permission && !userStore.hasPermission(to.meta.permission)) {
     next('/dashboard')
   } else {
     next()

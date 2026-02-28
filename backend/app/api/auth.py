@@ -26,7 +26,13 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     if not user or not verify_password(data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     token = create_access_token({"sub": user.username})
-    role = getattr(user, "role", None) or "user"
+    from app.models import Role
+    role = getattr(user, "role", None) or "viewer"
+    if getattr(user, "role_id", None):
+        r = await db.execute(select(Role).where(Role.id == user.role_id))
+        ro = r.scalar_one_or_none()
+        if ro:
+            role = ro.code
     return TokenResponse(access_token=token, username=user.username, role=role)
 
 @router.post("/register")

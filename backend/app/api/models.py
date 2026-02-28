@@ -1,12 +1,14 @@
 """微调模型管理 API"""
+import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 import uuid
 
 from app.database import get_db
-from app.models import FinetunedModel
-from app.api.deps import get_current_user
+from app.models import FinetunedModel, Task, User
+from app.api.deps import get_current_user, require_permission
+from app.services.rbac import get_user_data_scope
 from app.models import User
 
 router = APIRouter()
@@ -18,9 +20,12 @@ async def list_models(
     page_size: int = Query(10, ge=1, le=100),
     search: str = Query(""),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:list")),
 ):
     q = select(FinetunedModel)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(FinetunedModel.created_by == current.id)
     if search:
         q = q.where(
             or_(
@@ -33,18 +38,20 @@ async def list_models(
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(FinetunedModel.created_at.desc())
     result = await db.execute(q)
     items = result.scalars().all()
+    creator_ids = {getattr(m, "created_by", None) for m in items if getattr(m, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
     return {
         "items": [
             {
-                "id": m.id,
-                "name": m.name,
-                "root_base_name": m.root_base_name,
-                "version": m.version,
-                "size_gb": m.size_gb,
-                "lineage": m.lineage,
-                "deployed": bool(m.deployed),
-                "endpoint": m.endpoint,
+                "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
+                "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
+                "deployed": bool(m.deployed), "endpoint": m.endpoint,
                 "created_at": m.created_at.isoformat(),
+                "created_by": getattr(m, "created_by", None),
+                "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
             }
             for m in items
         ],
@@ -55,10 +62,15 @@ async def list_models(
 @router.get("/options")
 async def list_all_models(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:list")),
 ):
     """获取全部微调模型（用于下拉选择，继续微调用）"""
-    result = await db.execute(select(FinetunedModel).order_by(FinetunedModel.created_at.desc()))
+    q = select(FinetunedModel)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(FinetunedModel.created_by == current.id)
+    q = q.order_by(FinetunedModel.created_at.desc())
+    result = await db.execute(q)
     items = result.scalars().all()
     return [{"id": m.id, "name": m.name, "version": m.version, "lineage": m.lineage} for m in items]
 
@@ -67,25 +79,39 @@ async def list_all_models(
 async def get_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:view")),
 ):
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    loss_history = []
+    if m.task_id:
+        tr = await db.execute(select(Task).where(Task.id == m.task_id))
+        t = tr.scalar_one_or_none()
+        if t and t.loss_history:
+            try:
+                loss_history = json.loads(t.loss_history)
+            except Exception:
+                pass
+    creator_name = "-"
+    if getattr(m, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == m.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
     return {
-        "id": m.id,
-        "name": m.name,
-        "root_base_name": m.root_base_name,
-        "version": m.version,
-        "size_gb": m.size_gb,
-        "lineage": m.lineage,
-        "deployed": bool(m.deployed),
-        "endpoint": m.endpoint,
-        "path": m.path,
-        "parent_base_id": m.parent_base_id,
-        "parent_model_id": m.parent_model_id,
+        "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
+        "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
+        "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
+        "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
+        "task_id": m.task_id, "loss_history": loss_history,
         "created_at": m.created_at.isoformat(),
+        "created_by": getattr(m, "created_by", None),
+        "created_by_username": creator_name,
     }
 
 
@@ -93,12 +119,15 @@ async def get_model(
 async def deploy_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:deploy")),
 ):
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     if m.deployed:
         raise HTTPException(400, "模型已部署")
     endpoint = f"http://localhost:8000/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
@@ -112,12 +141,15 @@ async def deploy_model(
 async def undeploy_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:undeploy")),
 ):
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     m.deployed = 0
     m.endpoint = ""
     await db.commit()
@@ -128,12 +160,15 @@ async def undeploy_model(
 async def delete_model(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current: User = Depends(require_permission("model:delete")),
 ):
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
     await db.delete(m)
     await db.commit()
     return {"message": "删除成功"}

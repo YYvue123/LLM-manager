@@ -5,13 +5,13 @@ from datetime import datetime, timedelta
 
 from app.database import get_db
 from app.models import Task, Dataset, User, FinetunedModel
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_permission
 
 router = APIRouter()
 
 
 @router.get("/stats")
-async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
+async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
     total_users = await db.scalar(select(func.count(User.id)))
     total_tasks = await db.scalar(select(func.count(Task.id)))
     running_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "running"))
@@ -36,7 +36,7 @@ async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(get_cu
     }
 
 @router.get("/task-trend")
-async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
+async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
     # 近7天任务趋势（真实数据 + 不足时 mock 补全）
     result = await db.execute(
         select(func.date(Task.created_at).label("date"), func.count(Task.id).label("count"))
@@ -58,7 +58,7 @@ async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(g
     return {"dates": dates, "counts": counts}
 
 @router.get("/gpu-usage")
-async def get_gpu_usage(_: User = Depends(get_current_user)):
+async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view"))):
     import random
     return {
         "gpu_0": random.randint(30, 95),

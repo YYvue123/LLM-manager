@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "collect-permissions": "node scripts/collect-permissions.js",
+    "prebuild": "node scripts/collect-permissions.js"
   },
   "dependencies": {
     "vue": "^3.4.21",

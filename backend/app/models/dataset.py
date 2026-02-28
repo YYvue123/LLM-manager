@@ -8,6 +8,7 @@ class Dataset(Base):
     __tablename__ = "datasets"
     
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_by: Mapped[int] = mapped_column(Integer, nullable=True)  # 上传者 user_id
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(String(500), default="")
     file_path: Mapped[str] = mapped_column(String(500))

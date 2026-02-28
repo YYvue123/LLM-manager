@@ -7,8 +7,10 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
 import App from './App.vue'
 import router from './router'
+import permissionDirective from './directives/permission'
 
 const app = createApp(App)
+app.directive('permission', permissionDirective)
 const pinia = createPinia()
 
 // 注册所有 Element Plus 图标

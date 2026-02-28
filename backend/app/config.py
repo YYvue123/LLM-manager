@@ -1,11 +1,24 @@
-from pydantic_settings import BaseSettings
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend 目录路径，用于 .env 定位
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=_BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
     SECRET_KEY: str = "llm-finetune-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24小时
     DATABASE_URL: str = "sqlite+aiosqlite:///./llm_platform.db"
     UPLOAD_DIR: str = "./uploads"
     MODELS_DIR: str = "./models"
+
 
 settings = Settings()
