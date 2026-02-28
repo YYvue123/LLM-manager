@@ -1,3 +1,258 @@
+结合当前代码结构，建议从以下几方面优化：
+一、页面与交互
+1. 缺失的通用能力
+404 页面：未配置 404 路由，访问无效路径会直接跳到 dashboard
+面包屑：多级菜单下缺少“仪表盘 > 数据集”等导航
+页面标题：未设置 <title>，标签页都显示同一个名字
+骨架屏：只有 loading 和 empty，可增加首屏骨架屏改善体验
+2. 登录与用户
+登录错误提示：API 返回“用户名或密码错误”时，可更明确地展示给用户
+记住我：增加勾选项，延长 token 有效期或使用 refresh token
+个人中心：用户只能改密码/邮箱，缺少单独的个人资料页
+3. 数据展示
+仪表盘数据范围：统计数据是否按当前用户的数据范围过滤，需要确认
+数据集预览：详情中可增加前几条样本预览
+表格排序：可按创建时间、名称等排序
+二、功能增强
+1. 数据集
+批量删除：支持多选后批量删除
+格式校验：上传前校验 JSONL/JSON 格式
+进度显示：大文件上传显示进度条
+2. 任务
+重试失败任务：对 failed 状态支持一键重试
+任务复制：从已有任务快速创建新任务
+3. 用户管理
+批量导入：CSV/Excel 批量创建用户
+密码强度：创建/修改密码时显示强度提示
+4. 通知
+已读/未读：更清晰的未读标识
+通知偏好：按类型筛选或订阅设置
+三、样式与体验
+1. 视觉
+统一设计：定义主色、圆角、阴影等设计变量，统一各页风格
+暗色模式：增加主题切换
+空状态：使用更友好的插画/文案（如“暂无数据集，快去上传吧”）
+2. 响应式
+移动端：侧边栏在移动端可折叠为抽屉
+表格：小屏时可改为卡片式列表
+3. 加载与反馈
+防抖：搜索输入增加防抖，减少请求
+乐观更新：删除等操作可先更新列表，失败再回滚
+四、后端与安全
+1. 接口
+健康检查：增加 /health 用于负载均衡/监控
+请求限流：登录、上传等接口增加限流
+分页最大条数：限制 page_size 上限（如 100）
+2. 生产环境
+CORS：生产环境用具体域名白名单，避免 allow_origins=["*"]
+Token 刷新：实现 refresh token 机制，缩短 access token 有效期
+操作审计：记录关键操作（登录、删除、权限变更等）到日志或数据库
+五、实施优先级建议
+优先级	项目	说明
+高	404 页面	用户体验基础
+高	数据集上传进度	大文件上传体验
+高	生产 CORS 配置	安全性
+中	面包屑	导航体验
+中	动态页面标题	多标签页体验
+中	搜索防抖	减少无效请求
+中	任务重试	实用功能
+低	暗色模式	体验增强
+低	批量操作	效率提升
+建议先做 404 页面、CORS 配置和数据集上传进度，再逐步推进其他项。如果你有优先想做的功能，可以说一下，我可以按优先级帮你具体设计或实现方案。
+
+
+
+
+
+
+
+
+
+阶段 2 已完成，改动总结如下：
+阶段 2 已实现内容
+1. 参数分组
+基础参数：Batch Size、梯度累积步数、训练轮数、最大序列长度
+学习率：学习率、预热比例、学习率调度
+LoRA：启用 LoRA、LoRA Rank、LoRA Alpha、LoRA Dropout
+高级参数：权重衰减、随机种子、BF16、FP16（放入折叠区）
+2. 高级参数折叠
+「高级参数」使用 el-collapse 折叠，默认收起
+点击标题可展开/收起
+3. 预设配置
+LoRA 默认：常用 LoRA 微调参数
+全量微调默认：关闭 LoRA，适合全参数微调
+轻量微调：小 batch、少 epoch，适合快速实验
+自定义：手动调整，复制任务时自动切换到此预设
+4. 其他交互
+关闭 LoRA 时，LoRA Rank / Alpha / Dropout 显示「（关闭 LoRA 时无效）」
+新增「启用 LoRA」开关
+涉及文件：
+backend/app/training_params.py：增加预设与 use_lora
+backend/app/api/tasks.py：spec 增加分组与预设
+frontend/src/views/Tasks.vue：分组展示、折叠区与预设选择
+刷新页面后，在「创建训练任务」弹窗中会看到预设按钮、分组参数和可折叠的「高级参数」区域。
+
+
+
+
+
+阶段 1 和 2 均已实现，当前状态如下。
+已完成功能
+阶段 1：训练参数配置
+后端
+training_params.py：参数默认值、范围与校验
+Task / FinetunedModel 增加 training_config
+GET /tasks/training-params-spec：返回参数规格（control、options、min、max 等）
+创建任务时校验并写入 training_config，任务完成时写入微调模型
+前端
+创建任务弹窗中按 spec 动态渲染：select、slider、input-number、switch
+任务详情展示训练参数
+微调模型详情展示 training_config
+阶段 2：参数分组、折叠与预设
+参数分组：基础 / 学习率 / 优化 / LoRA / 其他
+高级参数折叠：默认收起，支持展开
+预设配置：
+LoRA 默认：LoRA 常用参数
+全量微调默认：关闭 LoRA
+轻量微调：小 batch、少 epoch、低显存
+修改文件一览
+文件	说明
+backend/app/training_params.py	参数规格、分组、预设
+backend/app/api/tasks.py	spec 接口、分组、预设
+frontend/src/views/Tasks.vue	分组 UI、折叠、预设选择、表单控件
+frontend/src/views/Models.vue	模型详情展示 training_config
+后端启动与前端构建均已通过。可以在创建任务时选择预设并调整分组参数，任务详情和微调模型详情中会正确显示训练配置。
+
+
+你的判断是对的，可以从两个方向增强：
+1. 创建任务时的训练参数
+目前只包含：任务名、训练源、数据集、GPU 数量，确实偏少。
+常规微调参数大致可分为：
+类别	参数	说明	常见默认值
+学习率	learning_rate	学习率	2e-5 ~ 5e-5
+warmup_ratio	预热步数占比	0.03 ~ 0.1
+lr_scheduler_type	学习率调度	cosine / linear
+批次	per_device_train_batch_size	单卡 batch size	2 ~ 8
+gradient_accumulation_steps	梯度累积步数	4 ~ 16
+训练步数	num_train_epochs	训练轮数	2 ~ 3
+max_steps	最大步数（与 epoch 二选一）	-
+序列	max_seq_length	最大序列长度	512 ~ 2048
+优化器	weight_decay	权重衰减	0.01
+LoRA	lora_r	LoRA rank	8 ~ 64
+lora_alpha	LoRA alpha	16 ~ 32
+lora_dropout	LoRA dropout	0.05
+其他	seed	随机种子	42
+fp16 / bf16	混合精度	true
+2. 微调模型中展示训练参数
+是的，微调模型详情里应展示当时使用的训练配置，便于：
+复现实验
+对比不同配置的效果
+在已有模型上继续调参迭代
+可以：
+在 finetuned_models 表增加 training_config（JSON 字段）
+任务完成时写入该配置
+在模型详情页以结构化方式展示（如表格或描述列表）
+3. 实现建议
+在保持当前 Mock 的前提下，可以分阶段做：
+阶段 1（简单）
+任务表增加 training_config（JSON）
+创建任务时增加常用字段：learning_rate、epochs、batch_size、max_seq_length、lora_r 等，并存入 training_config
+模型表增加 training_config，任务完成时从任务复制过去
+模型详情页展示这些参数
+阶段 2（完善）
+分组展示参数（基础、学习率、LoRA 等）
+提供「高级参数」折叠区
+提供预设配置（如 LoRA 默认、全量微调默认等）
+4. 小结
+创建任务时增加训练超参数，有利于更贴近真实训练流程。
+微调模型详情中展示对应训练配置，有利于追溯与复现。
+需要的话，可以从阶段 1 开始，按你当前的数据结构和接口设计一套具体改动方案（含表结构、接口和前端展示）。
+
+
+
+
+
+修改已完成，变更总结如下：
+1. 批量删除
+后端（POST /api/datasets/batch-delete）：
+接收 { ids: [1, 2, 3] }
+按数据权限校验每个数据集（data_scope）
+删除物理文件并更新数据库
+返回删除数量
+前端：
+表格增加多选列（仅在有 dataset:delete 权限时显示）
+工具栏增加「批量删除 (N)」按钮，选中至少 1 项时显示
+点击后弹出确认，确认后调用批量删除接口
+2. 上传进度显示
+前端：
+datasetsApi.upload 支持传入 onUploadProgress 回调
+上传超时设置为 5 分钟（300000ms），适用于大文件
+上传弹窗中增加进度条，实时显示上传进度
+上传完成后进度条为 100% 成功状态
+
+
+
+
+
+已完成，变更如下：
+1. 重试失败任务
+后端（POST /api/tasks/{task_id}/retry）：
+仅支持 failed 状态
+将 status、progress、loss_history、logs、error_message 等重置
+再次调用训练模拟器启动任务
+使用 task:create 权限控制
+前端：
+表格中：失败任务行增加「重试」按钮
+详情弹窗：失败任务在底部显示「重试任务」按钮
+详情弹窗：展示失败原因（error_message）
+2. 任务复制
+后端：
+在任务详情接口中增加返回 dataset_id，供复制时预填表单
+前端：
+每行增加「复制」按钮
+点击后请求任务详情，预填创建表单：
+任务名称：原名称-副本
+训练源：基础模型或微调模型（与原任务一致）
+数据集、GPU 数量（与原任务一致）
+打开创建弹窗，用户可修改后提交
+操作权限
+重试、复制均需要 task:create 权限
+
+
+
+相关改动已全部完成，主要包含：
+1. 设计变量（src/styles/variables.css）
+主色：#6366f1（与 Element Plus 主色对齐）
+圆角：--radius-sm 6px、--radius-md 10px、--radius-lg 14px、--radius-xl 18px
+阴影：--shadow-sm / --shadow-md / --shadow-lg / --shadow-hover
+页面标题：--page-title-size: 20px、--page-title-weight: 600
+亮色 / 暗色模式：通过 .dark 类切换背景、文字、边框变量
+2. 暗色模式
+主题 Store（src/stores/theme.js）管理亮/暗切换
+顶部栏右侧增加 ☀️/🌙 切换按钮
+使用 Element Plus 暗色主题（element-plus/theme-chalk/dark/css-vars.css）
+主题持久化到 localStorage
+3. 空状态组件（src/components/EmptyState.vue）
+按类型展示插画与说明文案：
+数据集：上传 JSONL / JSON / CSV / TXT
+基础模型：添加基础模型后创建微调任务
+任务：创建第一个训练任务
+微调模型：完成训练后在此展示
+用户、通知、权限等
+支持可选的「操作」按钮（如「上传数据集」「创建任务」等）
+根据权限控制操作按钮是否显示
+4. 页面标题统一
+全局样式（src/styles/global.css）统一 .page-title
+字号 20px、字重 600，所有页面标题一致
+仪表盘补全 page-header 包裹，与其他页面保持一致
+5. 布局与主题变量
+侧边栏、顶栏、主内容区改用 CSS 变量（如 --bg-sidebar、--bg-page）
+卡片、表格等统一使用 --radius 与 --shadow
+可在本地执行 npm run dev 查看效果，并通过右上角按钮切换亮/暗主题。
+
+
+
+
 企业内部 LLM 微调平台已搭建完成，项目结构和使用方式如下。
 项目结构
 LLM-manager/├── backend/                 # FastAPI 后端│   ├── app/│   │   ├── api/            # 认证、仪表盘、数据集、任务、模型 API│   │   ├── models/         # User, Dataset, Task, Model│   │   ├── services/       # 训练任务模拟器│   │   └── utils/          # JWT 工具│   ├── init_db.py          # 初始化 DB + 默认用户│   ├── run.py│   └── requirements.txt├── frontend/               # Vue3 前端│   ├── src/│   │   ├── api/            # API 封装│   │   ├── layouts/        # 主布局│   │   ├── router/         # 路由与守卫│   │   ├── stores/         # Pinia (user)│   │   ├── utils/          # axios 封装、拦截器、JWT│   │   └── views/          # Login, Dashboard, Datasets, Tasks, Models│   └── package.json└── README.md
@@ -27,7 +282,6 @@ Router：路由守卫，未登录重定向到登录页
 
 
 
-<<<<<<< HEAD
 日志已改为同时输出到控制台和本地文件。
 修改概览
 1. app/config.py
@@ -50,8 +304,6 @@ LOG_BACKUP_COUNT：轮转后保留的备份数量，默认 5
 日志文件路径：backend/logs/app.log（可通过 LOG_DIR 修改）。.gitignore 中已包含 logs/ 和 *.log，本地日志不会提交到版本库。
 
 
-=======
->>>>>>> 340bcb55618f2794365fe0d5a1e48e5c970213b0
 实现已经完成，当前包含以下内容：
 1. 统一异常处理（app/exceptions.py）
 HTTPException：记录 path、method、status、detail，返回统一 JSON
