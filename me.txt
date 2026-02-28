@@ -1,3 +1,34 @@
+
+可以这么理解，总结一下你系统当前的情况和真实场景的差异：
+当前实现（Mock 模拟器）
+从 training_simulator.py 来看，现在是模拟训练，而不是真实训练：
+不生成脚本：不会根据参数生成训练脚本或命令
+不执行真实训练：用固定 20 步 + 随机 loss 模拟过程
+不产出真实权重：不调用 transformers/peft 等库，也不会写入模型文件
+流程大致是：创建任务 → 入库 → 启动 TrainingSimulator.run_task → 模拟进度和 loss → 任务完成后在库里创建一条微调模型记录。
+真实生产场景应有的流程
+在真实场景中，一般会按下面方式工作：
+步骤	真实流程
+1. 创建任务	根据「基础模型/微调模型 + 数据集 + training_config」生成训练命令或脚本
+2. 执行训练	通过 subprocess / K8s Job / Slurm 等执行该命令，启动真实训练进程
+3. 记录过程	从日志、TensorBoard、MLflow 等读取 loss、metrics 并写入数据库
+4. 训练完成	将 LoRA adapter 或全量权重保存到磁盘（如 models/xxx/）
+5. 部署	加载基础模型 + adapter，或直接加载微调后的权重，对外提供服务
+示例命令（示意）：
+python train.py \  --model_name_or_path /path/to/base_model \  --dataset_path /path/to/uploads/dataset.json \  --output_dir /path/to/models/task-123 \  --learning_rate 2e-5 \  --per_device_train_batch_size 4 \  --lora_r 8 --lora_alpha 16 \  --num_train_epochs 3
+总结
+你描述的就是真实场景应该有的完整链路。
+当前系统只实现了「任务创建、进度与 loss 展示、数据库记录」等上层逻辑，底层仍是 Mock 模拟器，还没有接入真实训练脚本和权重保存。
+要改成真实训练，一般需要：一个真实的训练脚本（如基于 transformers + peft）、任务队列或进程管理来执行脚本，以及把训练配置（training_config）正确映射为脚本参数。
+
+
+
+
+
+
+
+
+
 结合当前代码结构，建议从以下几方面优化：
 一、页面与交互
 1. 缺失的通用能力
@@ -61,6 +92,43 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 建议先做 404 页面、CORS 配置和数据集上传进度，再逐步推进其他项。如果你有优先想做的功能，可以说一下，我可以按优先级帮你具体设计或实现方案。
 
 
+
+
+功能已实现，变更总结如下：
+1. 脚本命令生成与展示
+后端
+新增 backend/app/training_script.py，根据模型、数据集、training_config 生成训练命令
+Task 表增加 script_command 字段
+创建任务时自动生成并保存脚本命令
+前端
+任务列表和任务详情中增加「查看命令」按钮
+弹窗展示脚本内容，并提供「复制命令」
+2. 模拟真实训练流程（不真正执行）
+步骤	实现
+1. 创建任务	生成训练命令并写入 script_command
+2. 执行训练	使用 TrainingSimulator 模拟（不真正启动脚本）
+3. 记录过程	生成接近真实的 loss、learning_rate，写入 mlflow_metrics
+4. 训练完成	在 models/task_{id}/ 下生成占位文件：adapter_config.json、adapter_model.safetensors、README.md
+5. 部署	微调模型记录 path，结构支持后续真实部署
+3. MLflow 风格 Metrics
+结构：{ steps, train_loss, eval_loss, learning_rate }
+任务详情：展示 Train Loss / Eval Loss 曲线
+微调模型详情：展示 Loss 曲线及 MLflow Metrics 摘要（步数、最终 loss、模型路径）
+4. 新增/修改文件
+文件	说明
+backend/app/training_script.py	新增，训练命令生成
+backend/app/services/training_simulator.py	重写，模拟 loss/metrics、生成占位权重
+backend/app/models/task.py	新增 script_command、mlflow_metrics
+backend/app/models/model.py	新增 mlflow_metrics
+backend/app/database.py	迁移上述新字段
+backend/app/api/tasks.py	创建任务时生成脚本；返回 script_command、mlflow_metrics
+backend/app/api/models.py	模型详情返回 mlflow_metrics
+frontend/src/views/Tasks.vue	「查看命令」入口与弹窗，图表展示 mlflow 数据
+frontend/src/views/Models.vue	展示 mlflow 曲线与摘要
+后续接入真实 LMFlow 时，只需：
+修改 training_script.py 以输出真实训练命令
+将 TrainingSimulator 改为调用真实训练进程或 LMFlow API
+用 LMFlow / MLflow 返回的数据填充 mlflow_metrics
 
 
 
