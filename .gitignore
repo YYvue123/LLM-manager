@@ -1,0 +1,65 @@
+# ============ Python ============
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.env/
+*.egg-info/
+.eggs/
+*.egg
+
+# ============ Node ============
+node_modules/
+frontend/node_modules/
+
+# ============ Build ============
+dist/
+build/
+frontend/dist/
+
+# ============ Database & Storage ============
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/
+backend/models/
+llm_platform.db
+
+# ============ Env ============
+.env
+.env.*
+!.env.example
+
+# ============ Logs ============
+*.log
+logs/
+
+# ============ IDE ============
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ============ OS ============
+.DS_Store
+Thumbs.db
+
+# ============ Cache ============
+.cache/
+.eslintcache
+.pytest_cache/
+.mypy_cache/
+
+# ============ Cursor ============
+.cursor/
+
+# ============ Temporary ============
+*.tmp
+*.temp
+tmp/
+temp/
+nul

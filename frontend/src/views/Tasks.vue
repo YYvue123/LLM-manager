@@ -1,0 +1,316 @@
+<template>
+  <div class="tasks-page">
+    <div class="page-header">
+      <h2 class="page-title">任务管理</h2>
+      <el-button type="primary" @click="showCreate = true">
+        <el-icon><Plus /></el-icon>
+        创建任务
+      </el-button>
+    </div>
+    <el-card>
+      <div class="toolbar">
+        <el-select v-model="statusFilter" placeholder="状态筛选" clearable style="width: 140px" @change="loadData">
+          <el-option label="全部" value="" />
+          <el-option label="pending" value="pending" />
+          <el-option label="running" value="running" />
+          <el-option label="completed" value="completed" />
+          <el-option label="failed" value="failed" />
+        </el-select>
+      </div>
+      <el-table v-loading="loading" :data="items" stripe>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="名称" min-width="160" />
+        <el-table-column prop="source_name" label="训练源" width="200">
+          <template #default="{ row }">{{ row.source_name || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="gpu_count" label="GPU 数量" width="100" />
+        <el-table-column prop="status" label="状态" width="120">
+          <template #default="{ row }">
+            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="progress" label="进度" width="180">
+          <template #default="{ row }">
+            <el-progress :percentage="Math.round(row.progress)" :status="row.status === 'failed' ? 'exception' : undefined" />
+          </template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="创建时间" width="180">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button v-if="row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
+            <el-button v-if="['pending','failed'].includes(row.status)" link type="danger" @click="handleDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <!-- 创建任务弹窗 -->
+    <el-dialog v-model="showCreate" title="创建训练任务" width="540px" @close="resetCreate">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="100px">
+        <el-form-item label="任务名称" prop="name">
+          <el-input v-model="createForm.name" placeholder="请输入任务名称" />
+        </el-form-item>
+        <el-form-item label="训练源" prop="source_type">
+          <el-radio-group v-model="createForm.source_type" @change="onSourceTypeChange">
+            <el-radio label="base">基础模型</el-radio>
+            <el-radio label="finetuned">微调模型（继续微调）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="createForm.source_type === 'base'" label="选择基础模型" prop="source_id">
+          <el-select v-model="createForm.source_id" placeholder="选择基础模型" style="width: 100%">
+            <el-option v-for="m in baseModels" :key="m.id" :label="`${m.name} (${m.version})`" :value="m.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else label="选择微调模型" prop="source_id">
+          <el-select v-model="createForm.source_id" placeholder="选择微调模型" style="width: 100%">
+            <el-option v-for="m in finetunedModels" :key="m.id" :label="`${m.name} ${m.version}`" :value="m.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据集" prop="dataset_id">
+          <el-select v-model="createForm.dataset_id" placeholder="选择数据集" style="width: 100%">
+            <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="GPU 数量" prop="gpu_count">
+          <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showCreate = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 任务详情弹窗 -->
+    <el-dialog v-model="showDetail" title="任务详情" width="720px" @open="startPollDetail" @close="stopPollDetail">
+      <template v-if="detail">
+        <el-descriptions :column="2" border class="detail-desc">
+          <el-descriptions-item label="任务名称">{{ detail.name }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="statusType(detail.status)">{{ detail.status }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
+          <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
+        </el-descriptions>
+        <div class="detail-section">
+          <h4>Loss 曲线</h4>
+          <div ref="lossChartRef" class="chart" style="height: 220px"></div>
+        </div>
+        <div class="detail-section">
+          <h4>训练日志</h4>
+          <div class="log-box" ref="logBoxRef">{{ detail.logs || '暂无日志' }}</div>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, nextTick } from 'vue'
+import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
+import { tasksApi, datasetsApi, baseModelsApi, modelsApi } from '@/api'
+
+const loading = ref(false)
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const statusFilter = ref('')
+
+const showCreate = ref(false)
+const createFormRef = ref()
+const createForm = reactive({
+  name: '',
+  source_type: 'base',
+  source_id: null,
+  dataset_id: null,
+  gpu_count: 1
+})
+const createRules = {
+  name: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
+  source_type: [{ required: true, message: '请选择训练源类型', trigger: 'change' }],
+  source_id: [{ required: true, message: '请选择模型', trigger: 'change' }],
+  dataset_id: [{ required: true, message: '请选择数据集', trigger: 'change' }]
+}
+const baseModels = ref([])
+const finetunedModels = ref([])
+const datasets = ref([])
+const creating = ref(false)
+
+const showDetail = ref(false)
+const detail = ref(null)
+const lossChartRef = ref()
+const logBoxRef = ref()
+let detailPollTimer = null
+
+function statusType(s) {
+  const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger' }
+  return map[s] || 'info'
+}
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+function onSourceTypeChange() {
+  createForm.source_id = null
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await tasksApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      status: statusFilter.value
+    })
+    items.value = res.items
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadOptions() {
+  try {
+    const [dm, bm, fm] = await Promise.all([
+      datasetsApi.list({ page: 1, page_size: 100 }),
+      baseModelsApi.listAll().catch(() => []),
+      modelsApi.listAll().catch(() => [])
+    ])
+    datasets.value = dm.items || []
+    baseModels.value = Array.isArray(bm) ? bm : []
+    finetunedModels.value = Array.isArray(fm) ? fm : []
+  } catch (e) {
+    datasets.value = []
+    baseModels.value = []
+    finetunedModels.value = []
+  }
+}
+
+function resetCreate() {
+  createForm.name = ''
+  createForm.source_type = 'base'
+  createForm.source_id = null
+  createForm.dataset_id = null
+  createForm.gpu_count = 1
+}
+
+async function submitCreate() {
+  await createFormRef.value.validate()
+  creating.value = true
+  try {
+    await tasksApi.create({
+      name: createForm.name,
+      source_type: createForm.source_type,
+      source_id: Number(createForm.source_id),
+      dataset_id: Number(createForm.dataset_id),
+      gpu_count: Number(createForm.gpu_count) || 1
+    })
+    ElMessage.success('任务已创建')
+    showCreate.value = false
+    loadData()
+  } finally {
+    creating.value = false
+  }
+}
+
+async function openDetail(id) {
+  detail.value = await tasksApi.get(id)
+  showDetail.value = true
+}
+
+function drawLossChart() {
+  if (!lossChartRef.value || !detail.value?.loss_history?.length) return
+  const chart = echarts.getInstanceByDom(lossChartRef.value) || echarts.init(lossChartRef.value)
+  chart.setOption({
+    xAxis: { type: 'category', data: detail.value.loss_history.map((_, i) => i + 1) },
+    yAxis: { type: 'value', name: 'Loss' },
+    series: [{ type: 'line', data: detail.value.loss_history, smooth: true }]
+  }, true)
+}
+
+async function startPollDetail() {
+  if (!detail.value) return
+  const poll = async () => {
+    if (!showDetail.value || !detail.value) return
+    detail.value = await tasksApi.get(detail.value.id)
+    await nextTick()
+    drawLossChart()
+    if (logBoxRef.value) logBoxRef.value.scrollTop = logBoxRef.value.scrollHeight
+    if (!['running', 'pending'].includes(detail.value.status)) stopPollDetail()
+  }
+  await poll()
+  detailPollTimer = setInterval(poll, 2000)
+}
+
+function stopPollDetail() {
+  if (detailPollTimer) {
+    clearInterval(detailPollTimer)
+    detailPollTimer = null
+  }
+}
+
+async function handleStop(row) {
+  try {
+    await tasksApi.stop(row.id)
+    ElMessage.success('已发送停止请求')
+    loadData()
+  } catch (_) {}
+}
+
+async function handleDelete(row) {
+  try {
+    await tasksApi.delete(row.id)
+    ElMessage.success('删除成功')
+    if (showDetail.value && detail.value?.id === row.id) showDetail.value = false
+    loadData()
+  } catch (_) {}
+}
+
+onMounted(() => {
+  loadData()
+  loadOptions()
+})
+</script>
+
+<style scoped>
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-title { margin: 0; color: #303133; }
+.toolbar { margin-bottom: 16px; }
+.pagination { margin-top: 16px; justify-content: flex-end; }
+.detail-desc { margin-bottom: 20px; }
+.detail-section { margin-top: 20px; }
+.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: #606266; }
+.chart { min-height: 200px; }
+.log-box {
+  max-height: 240px;
+  overflow-y: auto;
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 12px;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  border-radius: 4px;
+}
+</style>

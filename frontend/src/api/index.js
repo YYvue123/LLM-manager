@@ -1,0 +1,70 @@
+/**
+ * API 统一封装
+ */
+import request from '@/utils/request'
+
+// 认证
+export const authApi = {
+  login: (data) => request.post('/auth/login', data),
+  register: (data) => request.post('/auth/register', data)
+}
+
+// 仪表盘
+export const dashboardApi = {
+  getStats: () => request.get('/dashboard/stats'),
+  getTaskTrend: () => request.get('/dashboard/task-trend'),
+  getGpuUsage: () => request.get('/dashboard/gpu-usage')
+}
+
+// 数据集
+export const datasetsApi = {
+  list: (params) => request.get('/datasets', { params }),
+  get: (id) => request.get(`/datasets/${id}`),
+  upload: (file, name, description) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('name', name || '')
+    form.append('description', description || '')
+    return request.post('/datasets/upload', form)
+  },
+  delete: (id) => request.delete(`/datasets/${id}`)
+}
+
+// 基础模型
+export const baseModelsApi = {
+  list: (params) => request.get('/base_models', { params }),
+  listAll: () => request.get('/base_models/options'),
+  get: (id) => request.get(`/base_models/${id}`),
+  create: (data) => request.post('/base_models', data),
+  update: (id, data) => request.put(`/base_models/${id}`, data),
+  delete: (id) => request.delete(`/base_models/${id}`)
+}
+
+// 任务
+export const tasksApi = {
+  list: (params) => request.get('/tasks', { params }),
+  get: (id) => request.get(`/tasks/${id}`),
+  create: (data) => request.post('/tasks', data),
+  stop: (id) => request.post(`/tasks/${id}/stop`),
+  delete: (id) => request.delete(`/tasks/${id}`)
+}
+
+// 用户管理
+export const usersApi = {
+  list: (params) => request.get('/users', { params }),
+  getMe: () => request.get('/users/me'),
+  get: (id) => request.get(`/users/${id}`),
+  create: (data) => request.post('/users', data),
+  update: (id, data) => request.put(`/users/${id}`, data),
+  delete: (id) => request.delete(`/users/${id}`)
+}
+
+// 微调模型
+export const modelsApi = {
+  list: (params) => request.get('/models', { params }),
+  listAll: () => request.get('/models/options'),
+  get: (id) => request.get(`/models/${id}`),
+  deploy: (id) => request.post(`/models/${id}/deploy`),
+  undeploy: (id) => request.post(`/models/${id}/undeploy`),
+  delete: (id) => request.delete(`/models/${id}`)
+}

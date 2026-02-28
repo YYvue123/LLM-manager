@@ -1,0 +1,25 @@
+企业内部 LLM 微调平台已搭建完成，项目结构和使用方式如下。
+项目结构
+LLM-manager/├── backend/                 # FastAPI 后端│   ├── app/│   │   ├── api/            # 认证、仪表盘、数据集、任务、模型 API│   │   ├── models/         # User, Dataset, Task, Model│   │   ├── services/       # 训练任务模拟器│   │   └── utils/          # JWT 工具│   ├── init_db.py          # 初始化 DB + 默认用户│   ├── run.py│   └── requirements.txt├── frontend/               # Vue3 前端│   ├── src/│   │   ├── api/            # API 封装│   │   ├── layouts/        # 主布局│   │   ├── router/         # 路由与守卫│   │   ├── stores/         # Pinia (user)│   │   ├── utils/          # axios 封装、拦截器、JWT│   │   └── views/          # Login, Dashboard, Datasets, Tasks, Models│   └── package.json└── README.md
+启动步骤
+1. 后端：
+cd backendpip install -r requirements.txtpython init_db.py      # 创建 admin/admin123python run.py          # http://localhost:8000
+2. 前端：
+cd frontendnpm installnpm run dev            # http://localhost:5173
+3. 登录： 使用 admin / admin123
+功能概览
+页面	说明
+登录	表单校验、错误提示、JWT 持久化
+仪表盘	统计卡片、任务趋势折线图、GPU 使用率
+数据集	上传、分页、搜索、详情弹窗、删除确认、文件大小 / 版本
+任务管理	创建任务、分页、状态筛选、GPU 数、进度条、详情（基础模型、loss 曲线、实时日志）、停止 / 删除
+模型管理	分页、搜索、详情、版本 / 大小、部署状态、一键部署 / 停止、复制 endpoint、删除
+技术实现
+Axios 封装：src/utils/request.js，统一 baseURL、超时
+请求拦截：自动附加 Authorization: Bearer <token>
+响应拦截：401 自动登出并跳转登录，统一错误提示
+API 封装：src/api/index.js 按模块划分（auth、dashboard、datasets、tasks、models）
+Pinia：stores/user.js 管理 token 与用户信息
+Router：路由守卫，未登录重定向到登录页
+训练模拟：异步 mock 训练，约 20 步，模拟 loss 和日志
+训练完成后会自动创建对应模型记录，可在模型管理页面查看和部署。
