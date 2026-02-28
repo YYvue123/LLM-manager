@@ -1,0 +1,29 @@
+"""微调模型 - 基于基础模型或已有微调模型训练得到"""
+from sqlalchemy import String, DateTime, Integer, Float, Text
+from sqlalchemy.orm import Mapped, mapped_column
+from datetime import datetime
+
+from app.database import Base
+
+
+class FinetunedModel(Base):
+    __tablename__ = "finetuned_models"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_by: Mapped[int] = mapped_column(Integer, nullable=True)  # 训练任务创建者
+    name: Mapped[str] = mapped_column(String(255))
+    # 父模型：二选一
+    parent_base_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型 -> version v1.0
+    parent_model_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 来自微调模型 -> version +0.1
+    # 展示用：根基础模型名称
+    root_base_name: Mapped[str] = mapped_column(String(255), default="")
+    version: Mapped[str] = mapped_column(String(50), default="v1.0")
+    size_gb: Mapped[float] = mapped_column(Float, default=7.0)
+    path: Mapped[str] = mapped_column(String(500), default="")
+    deployed: Mapped[int] = mapped_column(Integer, default=0)
+    endpoint: Mapped[str] = mapped_column(String(500), default="")
+    lineage: Mapped[str] = mapped_column(String(500), default="")
+    task_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）
+    mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 训练 metrics（从 task 复制）
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

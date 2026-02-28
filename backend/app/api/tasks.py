@@ -1,0 +1,398 @@
+import json
+import re
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, update, or_, asc, desc
+from pydantic import BaseModel, field_validator
+
+from app.database import get_db, async_session
+from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset
+from app.api.deps import get_current_user, require_permission
+from app.services.rbac import get_user_data_scope
+from app.models import User
+from app.services.training_simulator import TrainingSimulator
+from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
+from app.training_script import generate_training_script
+from app.config import settings
+
+router = APIRouter()
+
+# 训练参数规格（供前端表单渲染），group: basic|lr|optimizer|lora|advanced, advanced=True 放入折叠区
+TRAINING_PARAMS_SPEC = [
+    # 基础
+    {"key": "per_device_train_batch_size", "label": "Batch Size", "control": "select", "default": 4, "group": "basic", "advanced": False,
+     "options": [{"value": 1, "label": "1"}, {"value": 2, "label": "2"}, {"value": 4, "label": "4"}, {"value": 8, "label": "8"}, {"value": 16, "label": "16"}, {"value": 32, "label": "32"}]},
+    {"key": "gradient_accumulation_steps", "label": "梯度累积步数", "control": "slider", "default": 4, "min": 1, "max": 32, "step": 1, "group": "basic", "advanced": False},
+    {"key": "num_train_epochs", "label": "训练轮数", "control": "input-number", "default": 3, "min": 1, "max": 100, "group": "basic", "advanced": False},
+    {"key": "max_seq_length", "label": "最大序列长度", "control": "select", "default": 512, "group": "basic", "advanced": False,
+     "options": [{"value": 128, "label": "128"}, {"value": 256, "label": "256"}, {"value": 512, "label": "512"}, {"value": 1024, "label": "1024"}, {"value": 2048, "label": "2048"}, {"value": 4096, "label": "4096"}, {"value": 8192, "label": "8192"}]},
+    # 学习率
+    {"key": "learning_rate", "label": "学习率", "control": "select", "default": 2e-5, "group": "lr", "advanced": False,
+     "options": [
+         {"value": 5e-6, "label": "5e-6"},
+         {"value": 1e-5, "label": "1e-5"},
+         {"value": 2e-5, "label": "2e-5 (推荐)"},
+         {"value": 3e-5, "label": "3e-5"},
+         {"value": 5e-5, "label": "5e-5"},
+         {"value": 1e-4, "label": "1e-4"},
+         {"value": 2e-4, "label": "2e-4"},
+     ]},
+    {"key": "warmup_ratio", "label": "预热比例", "control": "slider", "default": 0.03, "min": 0, "max": 0.2, "step": 0.01, "group": "lr", "advanced": False},
+    {"key": "lr_scheduler_type", "label": "学习率调度", "control": "select", "default": "cosine", "group": "lr", "advanced": False,
+     "options": [{"value": "cosine", "label": "cosine"}, {"value": "linear", "label": "linear"}, {"value": "constant", "label": "constant"}]},
+    # LoRA
+    {"key": "use_lora", "label": "启用 LoRA", "control": "switch", "default": True, "group": "lora", "advanced": False},
+    {"key": "lora_r", "label": "LoRA Rank", "control": "select", "default": 8, "group": "lora", "advanced": False,
+     "options": [{"value": 4, "label": "4"}, {"value": 8, "label": "8"}, {"value": 16, "label": "16"}, {"value": 32, "label": "32"}, {"value": 64, "label": "64"}, {"value": 128, "label": "128"}]},
+    {"key": "lora_alpha", "label": "LoRA Alpha", "control": "select", "default": 16, "group": "lora", "advanced": False,
+     "options": [{"value": 8, "label": "8"}, {"value": 16, "label": "16"}, {"value": 32, "label": "32"}, {"value": 64, "label": "64"}, {"value": 128, "label": "128"}]},
+    {"key": "lora_dropout", "label": "LoRA Dropout", "control": "slider", "default": 0.05, "min": 0, "max": 0.2, "step": 0.01, "group": "lora", "advanced": False},
+    # 高级（折叠）
+    {"key": "weight_decay", "label": "权重衰减", "control": "slider", "default": 0.01, "min": 0, "max": 0.1, "step": 0.01, "group": "advanced", "advanced": True},
+    {"key": "seed", "label": "随机种子", "control": "input-number", "default": 42, "min": 0, "max": 99999, "group": "advanced", "advanced": True},
+    {"key": "bf16", "label": "BF16 混合精度", "control": "switch", "default": True, "group": "advanced", "advanced": True},
+    {"key": "fp16", "label": "FP16 混合精度", "control": "switch", "default": False, "group": "advanced", "advanced": True},
+]
+
+GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA", "advanced": "高级参数"}
+
+
+@router.get("/training-params-spec")
+async def get_training_params_spec(
+    _: User = Depends(get_current_user),
+):
+    """获取训练参数规格：分组、高级折叠、预设"""
+    presets = [
+        {"id": k, "label": v["label"], "desc": v["desc"], "config": v["config"]}
+        for k, v in TRAINING_PRESETS.items()
+    ]
+    return {
+        "items": TRAINING_PARAMS_SPEC,
+        "groups": GROUP_LABELS,
+        "presets": presets,
+        "defaults": DEFAULT_TRAINING_CONFIG,
+    }
+
+
+class TaskCreate(BaseModel):
+    name: str
+    source_type: str  # "base" | "finetuned"
+    source_id: int  # base_model_id 或 parent_model_id
+    dataset_id: int
+    gpu_count: int = 1
+    training_config: dict | None = None  # 训练超参数，可选
+
+    @field_validator("source_id", "dataset_id", "gpu_count", mode="before")
+    @classmethod
+    def coerce_int(cls, v):
+        if isinstance(v, str) and v.isdigit():
+            return int(v)
+        return v
+
+
+def _next_version(parent_version: str) -> str:
+    """父版本 +0.1，如 v1.2 -> v1.3"""
+    m = re.match(r"v?(\d+)\.(\d+)", parent_version or "v1.0")
+    if m:
+        major, minor = int(m.group(1)), int(m.group(2))
+        return f"v{major}.{minor + 1}"
+    return "v1.1"
+
+
+async def _update_task_callback(task_id: int, data: dict):
+    async with async_session() as db:
+        await db.execute(update(Task).where(Task.id == task_id).values(**data))
+        if data.get("status") == "completed":
+            result = await db.execute(select(Task).where(Task.id == task_id))
+            t = result.scalar_one()
+            # 计算版本和 lineage
+            version = "v1.0"
+            root_base_name = ""
+            lineage = ""
+            if t.base_model_id:
+                # 来自基础模型 -> v1.0
+                br = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == t.base_model_id))
+                base = br.scalar_one_or_none()
+                root_base_name = base.name if base else t.source_name
+                lineage = f"{root_base_name} -> {t.name}-{version}"
+            else:
+                # 来自微调模型 -> version +0.1
+                mr = await db.execute(select(FinetunedModel).where(FinetunedModel.id == t.parent_model_id))
+                parent = mr.scalar_one_or_none()
+                if parent:
+                    version = _next_version(parent.version)
+                    root_base_name = parent.root_base_name
+                    lineage = f"{parent.lineage} -> {t.name}-{version}"
+                else:
+                    version = "v1.1"
+                    root_base_name = t.source_name or ""
+                    lineage = f"{t.source_name} -> {t.name}-{version}"
+            training_config = getattr(t, "training_config", None) or "{}"
+            mlflow_metrics = data.get("mlflow_metrics") or getattr(t, "mlflow_metrics", None) or "{}"
+            model_path = f"{settings.MODELS_DIR}/task_{task_id}"
+            model = FinetunedModel(
+                name=f"{t.name}-ft",
+                parent_base_id=t.base_model_id,
+                parent_model_id=t.parent_model_id,
+                root_base_name=root_base_name,
+                version=version,
+                size_gb=7.0,
+                path=model_path,
+                lineage=lineage,
+                task_id=task_id,
+                training_config=training_config,
+                mlflow_metrics=mlflow_metrics,
+                created_by=getattr(t, "created_by", None),
+            )
+            db.add(model)
+            await db.flush()
+            await db.execute(update(Task).where(Task.id == task_id).values(created_model_id=model.id))
+        await db.commit()
+
+
+def _parse_task_sort(sort_by: str, sort_order: str):
+    col_map = {"created_at": Task.created_at, "name": Task.name, "status": Task.status, "gpu_count": Task.gpu_count, "progress": Task.progress, "id": Task.id}
+    col = col_map.get(sort_by, Task.created_at)
+    return desc(col) if sort_order.lower() == "desc" else asc(col)
+
+
+@router.get("")
+async def list_tasks(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    status: str = Query(""),
+    search: str = Query("", description="搜索任务名称或训练源"),
+    gpu_count: int = Query(None, description="按 GPU 数量筛选"),
+    sort_by: str = Query("created_at", description="created_at, name, status, gpu_count, progress, id"),
+    sort_order: str = Query("desc", description="asc, desc"),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:list")),
+):
+    q = select(Task)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(Task.created_by == current.id)
+    if status:
+        q = q.where(Task.status == status)
+    if search:
+        q = q.where(or_(Task.name.contains(search), Task.source_name.contains(search)))
+    if gpu_count is not None:
+        q = q.where(Task.gpu_count == gpu_count)
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_task_sort(sort_by, sort_order))
+    result = await db.execute(q)
+    items = result.scalars().all()
+    creator_ids = {getattr(t, "created_by", None) for t in items if getattr(t, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
+    return {
+        "items": [
+            {
+                "id": t.id, "name": t.name, "source_name": t.source_name,
+                "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
+                "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
+                "created_model_id": t.created_model_id,
+                "created_at": t.created_at.isoformat(),
+                "created_by": getattr(t, "created_by", None),
+                "created_by_username": creator_map.get(getattr(t, "created_by", None), "-"),
+            }
+            for t in items
+        ],
+        "total": total or 0,
+    }
+
+
+@router.get("/{task_id}")
+async def get_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:view")),
+):
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(404, "任务不存在")
+    loss_history = []
+    try:
+        loss_history = json.loads(t.loss_history or "[]")
+    except Exception:
+        pass
+    creator_name = "-"
+    if getattr(t, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == t.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
+    tc = {}
+    try:
+        tc = json.loads(t.training_config or "{}")
+    except Exception:
+        pass
+    mlflow_metrics = {}
+    try:
+        mlflow_metrics = json.loads(getattr(t, "mlflow_metrics", None) or "{}")
+    except Exception:
+        pass
+    return {
+        "id": t.id, "name": t.name, "source_name": t.source_name,
+        "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
+        "dataset_id": t.dataset_id,
+        "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
+        "training_config": tc,
+        "script_command": getattr(t, "script_command", None) or "",
+        "loss_history": loss_history, "mlflow_metrics": mlflow_metrics,
+        "logs": t.logs or "", "error_message": t.error_message,
+        "created_model_id": t.created_model_id,
+        "created_at": t.created_at.isoformat(),
+        "created_by": getattr(t, "created_by", None),
+        "created_by_username": creator_name,
+    }
+
+
+@router.post("")
+async def create_task(
+    data: TaskCreate,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:create")),
+):
+    if data.source_type not in ("base", "finetuned"):
+        raise HTTPException(400, "source_type 必须为 base 或 finetuned")
+    source_name = ""
+    if data.source_type == "base":
+        r = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == data.source_id))
+        b = r.scalar_one_or_none()
+        if not b:
+            raise HTTPException(404, "基础模型不存在")
+        source_name = b.name
+    else:
+        r = await db.execute(select(FinetunedModel).where(FinetunedModel.id == data.source_id))
+        m = r.scalar_one_or_none()
+        if not m:
+            raise HTTPException(404, "微调模型不存在")
+        source_name = f"{m.name} ({m.version})"
+    cfg = validate_training_config(data.training_config)
+    # 获取数据集路径、模型路径用于生成脚本
+    ds_r = await db.execute(select(Dataset).where(Dataset.id == data.dataset_id))
+    ds = ds_r.scalar_one_or_none()
+    dataset_path = ds.file_path if ds else f"{settings.UPLOAD_DIR}/dataset_{data.dataset_id}.json"
+    if data.source_type == "base":
+        b_r = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == data.source_id))
+        b = b_r.scalar_one_or_none()
+        model_path = b.source_path if b else "unknown"
+    else:
+        m_r = await db.execute(select(FinetunedModel).where(FinetunedModel.id == data.source_id))
+        m = m_r.scalar_one_or_none()
+        model_path = m.path if m and m.path else f"{settings.MODELS_DIR}/finetuned_{data.source_id}"
+    output_dir = f"{settings.MODELS_DIR}/task_{{task_id}}"
+    script_cmd = ""
+    try:
+        script_cmd = generate_training_script(
+            task_id=0,
+            model_path=model_path,
+            model_name=source_name,
+            dataset_path=dataset_path,
+            output_dir=output_dir.replace("{task_id}", "TASK_ID"),
+            training_config=cfg,
+            gpu_count=data.gpu_count,
+        )
+    except Exception:
+        pass
+    task = Task(
+        name=data.name,
+        base_model_id=data.source_id if data.source_type == "base" else None,
+        parent_model_id=data.source_id if data.source_type == "finetuned" else None,
+        source_name=source_name,
+        dataset_id=data.dataset_id,
+        gpu_count=data.gpu_count,
+        training_config=json.dumps(cfg),
+        script_command=script_cmd,
+        created_by=current.id,
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+    task_id = task.id
+    if script_cmd:
+        script_cmd = script_cmd.replace("TASK_ID", str(task_id))
+        await db.execute(update(Task).where(Task.id == task_id).values(script_command=script_cmd))
+        await db.commit()
+    TrainingSimulator.start_task(task_id, _update_task_callback)
+    return {"id": task_id, "name": task.name, "status": "pending"}
+
+
+@router.post("/{task_id}/stop")
+async def stop_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:stop")),
+):
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
+    if t.status != "running":
+        raise HTTPException(400, "只能停止运行中的任务")
+    TrainingSimulator.stop_task(task_id)
+    return {"message": "已发送停止请求"}
+
+
+@router.post("/{task_id}/retry")
+async def retry_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:create")),
+):
+    """重试失败的任务：重置状态并重新启动训练"""
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
+    if t.status != "failed":
+        raise HTTPException(400, "只能重试失败状态的任务")
+    await db.execute(
+        update(Task)
+        .where(Task.id == task_id)
+        .values(
+            status="pending",
+            progress=0.0,
+            loss_history="[]",
+            logs="",
+            error_message="",
+            created_model_id=None,
+            mlflow_metrics="{}",
+        )
+    )
+    await db.commit()
+    TrainingSimulator.start_task(task_id, _update_task_callback)
+    return {"message": "已重新启动任务", "status": "pending"}
+
+
+@router.delete("/{task_id}")
+async def delete_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:delete")),
+):
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
+    if t.status not in ("pending", "failed"):
+        raise HTTPException(400, "只能删除 pending 或 failed 状态的任务")
+    await db.delete(t)
+    await db.commit()
+    return {"message": "删除成功"}

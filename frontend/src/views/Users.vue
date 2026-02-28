@@ -1,0 +1,301 @@
+<template>
+  <div class="users-page">
+    <div class="page-header">
+      <h2 class="page-title">{{ userStore.hasPermission('user:list') ? '用户管理' : '个人中心' }}</h2>
+      <el-button v-if="userStore.hasPermission('user:create')" type="primary" @click="openCreate">
+        <el-icon><Plus /></el-icon>
+        新增用户
+      </el-button>
+    </div>
+    <el-card>
+      <div v-if="userStore.hasPermission('user:list')" class="toolbar">
+        <el-input
+          v-model="search"
+          placeholder="搜索用户名/手机/邮箱"
+          clearable
+          style="width: 220px"
+          @input="loadData"
+        />
+        <el-select v-model="roleFilter" placeholder="角色筛选" clearable style="width: 120px" @change="loadData">
+          <el-option label="全部角色" value="" />
+          <el-option label="管理员" value="admin" />
+          <el-option label="研究员" value="researcher" />
+          <el-option label="访客" value="viewer" />
+        </el-select>
+        <el-select v-model="sortBy" placeholder="排序字段" style="width: 130px" @change="loadData">
+          <el-option label="创建时间" value="created_at" />
+          <el-option label="用户名" value="username" />
+          <el-option label="ID" value="id" />
+          <el-option label="更新时间" value="updated_at" />
+        </el-select>
+        <el-select v-model="sortOrder" placeholder="排序方向" style="width: 110px" @change="loadData">
+          <el-option label="倒序" value="desc" />
+          <el-option label="正序" value="asc" />
+        </el-select>
+        <el-button type="primary" plain @click="loadData">查询</el-button>
+      </div>
+      <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
+        <template #empty>
+          <EmptyState type="user" action-text="新增用户" :show-action="userStore.hasPermission('user:create')" @action="openCreate" />
+        </template>
+        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
+        <el-table-column prop="username" label="用户名" width="140" sortable="custom" />
+        <el-table-column prop="phone" label="手机号" width="140" />
+        <el-table-column prop="email" label="邮箱" min-width="180" />
+        <el-table-column v-if="userStore.hasPermission('user:list')" prop="role" label="角色" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.role === 'admin' ? 'danger' : row.role === 'researcher' ? 'success' : 'info'">
+              {{ row.role === 'admin' ? '管理员' : row.role === 'researcher' ? '研究员' : '访客' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="userStore.hasPermission('user:delete') && row.role !== 'admin' && row.id !== currentUserId" link type="danger" @click="handleDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-if="userStore.hasPermission('user:list') && total > pageSize"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <!-- 新增/编辑弹窗 -->
+    <el-dialog v-model="showForm" :title="formMode === 'create' ? '新增用户' : '编辑用户'" width="480px" @close="resetForm">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="80px">
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="form.username" placeholder="请输入用户名" :disabled="formMode === 'edit'" />
+        </el-form-item>
+        <el-form-item v-if="formMode === 'create'" label="密码" prop="password">
+          <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+        </el-form-item>
+        <el-form-item v-else label="新密码">
+          <el-input v-model="form.password" type="password" placeholder="不修改请留空" show-password />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="form.phone" placeholder="请输入手机号" />
+        </el-form-item>
+        <el-form-item label="邮箱" prop="email">
+          <el-input v-model="form.email" placeholder="请输入邮箱" />
+        </el-form-item>
+        <el-form-item v-if="userStore.hasPermission('user:create') && formMode === 'create'" label="角色" prop="role">
+          <el-select v-model="form.role" placeholder="选择角色" style="width: 100%">
+            <el-option label="访客" value="viewer" />
+            <el-option label="研究员" value="researcher" />
+            <el-option label="管理员" value="admin" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="userStore.hasPermission('user:edit') && formMode === 'edit'" label="角色" prop="role">
+          <el-select v-model="form.role" placeholder="选择角色" style="width: 100%">
+            <el-option label="访客" value="viewer" />
+            <el-option label="研究员" value="researcher" />
+            <el-option label="管理员" value="admin" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showForm = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showDelete" title="确认删除" width="400px">
+      <p>确定要删除用户「{{ deleteTarget?.username }}」吗？</p>
+      <template #footer>
+        <el-button @click="showDelete = false">取消</el-button>
+        <el-button type="danger" :loading="deleting" @click="confirmDelete">删除</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import { usersApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
+
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin())
+const currentUserId = ref(null)
+
+const loading = ref(false)
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const search = ref('')
+const roleFilter = ref('')
+const sortBy = ref('created_at')
+const sortOrder = ref('desc')
+
+const showForm = ref(false)
+const formRef = ref()
+const formMode = ref('create')
+const form = reactive({ username: '', password: '', phone: '', email: '', role: 'viewer' })
+const formRules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, message: '密码至少6位', trigger: 'blur' }
+  ]
+}
+const editId = ref(null)
+const submitting = ref(false)
+
+const showDelete = ref(false)
+const deleteTarget = ref(null)
+const deleting = ref(false)
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+function onSortChange({ prop, order }) {
+  if (!prop) return
+  sortBy.value = prop === 'created_at' ? 'created_at' : prop === 'username' ? 'username' : prop === 'id' ? 'id' : 'created_at'
+  sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  page.value = 1
+  loadData()
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    if (!currentUserId.value) {
+      const me = await usersApi.getMe().catch(() => ({}))
+      currentUserId.value = me?.id
+    }
+    const res = await usersApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      search: search.value,
+      role: roleFilter.value,
+      sort_by: sortBy.value,
+      sort_order: sortOrder.value
+    })
+    items.value = res.items || []
+    total.value = res.total || 0
+  } catch (e) {
+    items.value = []
+    total.value = 0
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  formMode.value = 'create'
+  resetForm()
+  showForm.value = true
+}
+
+function openEdit(row) {
+  formMode.value = 'edit'
+  editId.value = row.id
+  form.username = row.username
+  form.password = ''
+  form.phone = row.phone || ''
+  form.email = row.email || ''
+  form.role = row.role || 'viewer'
+  formRules.password = []
+  showForm.value = true
+}
+
+function resetForm() {
+  formMode.value = 'create'
+  editId.value = null
+  form.username = ''
+  form.password = ''
+  form.phone = ''
+  form.email = ''
+  form.role = 'viewer'
+  formRules.password = [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, message: '密码至少6位', trigger: 'blur' }
+  ]
+}
+
+async function submitForm() {
+  if (formMode.value === 'create') {
+    await formRef.value.validate()
+    if (!form.password || form.password.length < 6) {
+      ElMessage.warning('密码至少6位')
+      return
+    }
+  } else if (form.password && form.password.length < 6) {
+    ElMessage.warning('修改密码时至少6位')
+    return
+  }
+  submitting.value = true
+  try {
+    if (formMode.value === 'create') {
+      await usersApi.create({
+        username: form.username,
+        password: form.password,
+        phone: form.phone,
+        email: form.email,
+        role: form.role
+      })
+      ElMessage.success('新增成功')
+    } else {
+      const data = { phone: form.phone, email: form.email }
+      if (isAdmin.value) data.role = form.role
+      if (form.password) data.password = form.password
+      await usersApi.update(editId.value, data)
+      ElMessage.success('更新成功')
+    }
+    showForm.value = false
+    loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+function handleDelete(row) {
+  deleteTarget.value = row
+  showDelete.value = true
+}
+
+async function confirmDelete() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    await usersApi.delete(deleteTarget.value.id)
+    ElMessage.success('删除成功')
+    showDelete.value = false
+    loadData()
+  } finally {
+    deleting.value = false
+  }
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.toolbar { margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pagination { margin-top: 16px; justify-content: flex-end; }
+</style>

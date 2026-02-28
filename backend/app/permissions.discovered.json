@@ -1,0 +1,21 @@
+[
+  "base_model:create",
+  "base_model:delete",
+  "base_model:edit",
+  "dataset:create",
+  "dataset:delete",
+  "dataset:view",
+  "model:delete",
+  "model:deploy",
+  "model:undeploy",
+  "notification:list",
+  "role:list",
+  "system_monitor:view",
+  "task:create",
+  "task:delete",
+  "task:stop",
+  "user:create",
+  "user:delete",
+  "user:edit",
+  "user:list"
+]

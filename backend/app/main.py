@@ -1,0 +1,61 @@
+"""
+LLM 微调平台 - FastAPI 主入口
+"""
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor
+from app.database import init_db, seed_db
+from app.config import settings
+from app.exceptions import register_exception_handlers
+from app.logging_config import setup_logging
+from app.middleware.logging_middleware import LoggingMiddleware
+
+setup_logging(
+    level=settings.LOG_LEVEL,
+    log_dir=settings.LOG_DIR,
+    max_bytes=settings.LOG_MAX_BYTES,
+    backup_count=settings.LOG_BACKUP_COUNT,
+)
+
+app = FastAPI(
+    title="LLM 微调平台 API",
+    description="企业内部 LLM 微调平台",
+    version="1.0.0"
+)
+
+register_exception_handlers(app)
+
+app.add_middleware(LoggingMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.on_event("startup")
+async def startup():
+    import logging
+    import os
+    from app.config import settings
+    log = logging.getLogger(__name__)
+    log.info("启动中: 创建目录、初始化数据库...")
+    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    os.makedirs(settings.MODELS_DIR, exist_ok=True)
+    os.makedirs(settings.LOG_DIR, exist_ok=True)
+    await init_db()
+    await seed_db()
+    log.info("启动完成: UPLOAD_DIR=%s, MODELS_DIR=%s, LOG_DIR=%s", settings.UPLOAD_DIR, settings.MODELS_DIR, settings.LOG_DIR)
+
+app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["仪表盘"])
+app.include_router(datasets.router, prefix="/api/datasets", tags=["数据集"])
+app.include_router(tasks.router, prefix="/api/tasks", tags=["任务"])
+app.include_router(base_models.router, prefix="/api/base_models", tags=["基础模型"])
+app.include_router(users.router, prefix="/api/users", tags=["用户管理"])
+app.include_router(models.router, prefix="/api/models", tags=["微调模型"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["通知管理"])
+app.include_router(roles.router, prefix="/api/roles", tags=["角色管理"])
+app.include_router(system_monitor.router, prefix="/api/system", tags=["系统监控"])

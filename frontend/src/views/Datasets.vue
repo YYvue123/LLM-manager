@@ -1,0 +1,380 @@
+<template>
+  <div class="datasets-page">
+    <div class="page-header">
+      <h2 class="page-title">数据集管理</h2>
+      <el-button v-if="userStore.hasPermission('dataset:create')" type="primary" @click="showUpload = true">
+        <el-icon><Upload /></el-icon>
+        上传数据集
+      </el-button>
+    </div>
+    <el-card>
+      <div class="toolbar">
+        <el-input
+          v-model="search"
+          placeholder="搜索数据集名称或描述"
+          clearable
+          style="width: 260px"
+          @input="loadData"
+        />
+        <el-popconfirm
+          v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
+          :title="`确定要删除选中的 ${selectedIds.length} 个数据集吗？`"
+          confirm-button-text="删除"
+          cancel-button-text="取消"
+          @confirm="handleBatchDelete"
+        >
+          <template #reference>
+            <el-button type="danger" plain :loading="batchDeleting">
+              批量删除 ({{ selectedIds.length }})
+            </el-button>
+          </template>
+        </el-popconfirm>
+      </div>
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="items"
+        stripe
+        :default-sort="{ prop: sortBy, order: sortOrder === 'asc' ? 'ascending' : 'descending' }"
+        @selection-change="onSelectionChange"
+        @sort-change="onSortChange"
+      >
+        <el-table-column v-if="userStore.hasPermission('dataset:delete')" type="selection" width="50" />
+        <template #empty>
+          <EmptyState type="dataset" action-text="上传数据集" :show-action="userStore.hasPermission('dataset:create')" @action="showUpload = true" />
+        </template>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="名称" min-width="180" sortable="custom" />
+        <el-table-column prop="file_size" label="文件大小" width="120" sortable="custom">
+          <template #default="{ row }">{{ formatSize(row.file_size) }}</template>
+        </el-table-column>
+        <el-table-column prop="version" label="版本" width="100" />
+        <el-table-column prop="sample_count" label="样本数" width="100" sortable="custom" />
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button v-if="userStore.hasPermission('dataset:view')" link type="success" @click="handleDownload(row)">下载</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('dataset:delete')"
+              title="确定要删除该数据集吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <!-- 上传弹窗 -->
+    <el-dialog v-model="showUpload" title="上传数据集" width="500px" @close="resetUpload">
+      <el-form ref="uploadFormRef" :model="uploadForm" :rules="uploadRules" label-width="80px">
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="uploadForm.name" placeholder="可选，默认使用文件名" />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="uploadForm.description" type="textarea" rows="2" placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="文件" required>
+          <el-upload
+            ref="uploadRef"
+            :auto-upload="false"
+            :limit="1"
+            :on-change="onFileChange"
+            accept=".jsonl,.json,.csv,.txt"
+          >
+            <el-button type="primary">选择文件</el-button>
+          </el-upload>
+        </el-form-item>
+        <div v-if="uploading" class="upload-progress">
+          <el-progress :percentage="uploadProgress" :status="uploadProgress === 100 ? 'success' : undefined" />
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="uploading" @click="showUpload = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" :disabled="!uploadFile" @click="submitUpload">上传</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 详情弹窗 -->
+    <el-dialog v-model="showDetail" title="数据集详情" width="680px">
+      <el-descriptions v-if="detail" :column="1" border>
+        <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
+        <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
+        <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="文件大小">{{ formatSize(detail.file_size) }}</el-descriptions-item>
+        <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+        <el-descriptions-item label="样本数">{{ detail.sample_count }}</el-descriptions-item>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
+      </el-descriptions>
+      <div v-if="detail" class="preview-section">
+        <h4>样本预览（前 {{ previewSamples.length }} 条）</h4>
+        <div v-if="previewLoading" class="preview-loading">
+          <el-icon class="is-loading"><Loading /></el-icon>
+          <span>加载中...</span>
+        </div>
+        <div v-else-if="previewSamples.length > 0" class="preview-table-wrap">
+          <el-table :data="previewSamples" size="small" max-height="200" border>
+            <el-table-column
+              v-for="key in previewColumns"
+              :key="String(key)"
+              :prop="key"
+              :label="key"
+              min-width="120"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                {{ formatPreviewCell(row[key]) }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+        <el-empty v-else description="暂无样本数据" :image-size="60" />
+      </div>
+    </el-dialog>
+
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
+import { useUserStore } from '@/stores/user'
+import { datasetsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
+
+const userStore = useUserStore()
+const loading = ref(false)
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const search = ref('')
+const sortBy = ref('created_at')
+const sortOrder = ref('desc')
+
+const showUpload = ref(false)
+const uploadRef = ref()
+const uploadFormRef = ref()
+const uploadForm = reactive({ name: '', description: '' })
+const uploadRules = {}
+const uploadFile = ref(null)
+const uploading = ref(false)
+
+const showDetail = ref(false)
+const detail = ref(null)
+const previewSamples = ref([])
+const previewLoading = ref(false)
+
+const previewColumns = computed(() => {
+  const keys = new Set()
+  previewSamples.value.forEach((s) => Object.keys(s || {}).forEach((k) => keys.add(k)))
+  return Array.from(keys)
+})
+
+function formatPreviewCell(val) {
+  if (val == null) return '-'
+  if (typeof val === 'object') return JSON.stringify(val).slice(0, 100)
+  return String(val)
+}
+const deleting = ref(false)
+const tableRef = ref()
+const selectedIds = ref([])
+const batchDeleting = ref(false)
+const uploadProgress = ref(0)
+
+function formatSize(bytes) {
+  if (!bytes) return '0 B'
+  const k = 1024
+  const units = ['B', 'KB', 'MB', 'GB']
+  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + units[i]
+}
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+function onFileChange(file) {
+  uploadFile.value = file.raw
+  uploadProgress.value = 0
+}
+
+function onSelectionChange(selection) {
+  selectedIds.value = selection.map((r) => r.id)
+}
+
+function onSortChange({ prop, order }) {
+  if (!prop) return
+  sortBy.value = prop
+  sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  page.value = 1
+  loadData()
+}
+
+function resetUpload() {
+  uploadForm.name = ''
+  uploadForm.description = ''
+  uploadFile.value = null
+  uploadProgress.value = 0
+  uploadRef.value?.clearFiles()
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await datasetsApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      search: search.value,
+      sort_by: sortBy.value,
+      sort_order: sortOrder.value
+    })
+    items.value = res.items
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submitUpload() {
+  if (!uploadFile.value) {
+    ElMessage.warning('请选择文件')
+    return
+  }
+  uploading.value = true
+  uploadProgress.value = 0
+  try {
+    await datasetsApi.upload(
+      uploadFile.value,
+      uploadForm.name,
+      uploadForm.description,
+      (e) => {
+        if (e.total) {
+          uploadProgress.value = Math.round((e.loaded / e.total) * 100)
+        }
+      }
+    )
+    ElMessage.success('上传成功')
+    showUpload.value = false
+    resetUpload()
+    loadData()
+  } finally {
+    uploading.value = false
+    uploadProgress.value = 0
+  }
+}
+
+async function openDetail(id) {
+  detail.value = await datasetsApi.get(id)
+  showDetail.value = true
+  previewSamples.value = []
+  previewLoading.value = true
+  try {
+    const res = await datasetsApi.preview(id, 5)
+    previewSamples.value = res.samples || []
+  } catch {
+    previewSamples.value = []
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+async function handleDownload(row) {
+  try {
+    const blob = await datasetsApi.download(row.id)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = (row.name || 'dataset') + (row.name?.match(/\.[^.]+$/) ? '' : '.jsonl')
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('下载已开始')
+  } catch (e) {
+    ElMessage.error('下载失败')
+  }
+}
+
+async function confirmDeleteById(id) {
+  deleting.value = true
+  try {
+    await datasetsApi.delete(id)
+    ElMessage.success('删除成功')
+    loadData()
+  } finally {
+    deleting.value = false
+  }
+}
+
+async function handleBatchDelete() {
+  if (selectedIds.value.length === 0) return
+  batchDeleting.value = true
+  try {
+    const res = await datasetsApi.batchDelete(selectedIds.value)
+    ElMessage.success(res.message || '删除成功')
+    tableRef.value?.clearSelection()
+    selectedIds.value = []
+    loadData()
+  } finally {
+    batchDeleting.value = false
+  }
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.upload-progress {
+  margin-top: 12px;
+  padding: 8px 0;
+}
+.preview-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.preview-section h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+}
+.preview-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.preview-table-wrap {
+  overflow-x: auto;
+}
+.pagination { margin-top: 16px; justify-content: flex-end; }
+</style>

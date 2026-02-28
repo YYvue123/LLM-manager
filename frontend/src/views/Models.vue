@@ -1,0 +1,309 @@
+<template>
+  <div class="models-page">
+    <div class="page-header">
+      <h2 class="page-title">微调模型管理</h2>
+    </div>
+    <el-card>
+      <div class="toolbar">
+        <el-input
+          v-model="search"
+          placeholder="搜索模型名称、基础模型或 lineage"
+          clearable
+          style="width: 260px"
+          @input="loadData"
+        />
+        <el-select v-model="deployedFilter" placeholder="部署状态" clearable style="width: 120px" @change="loadData">
+          <el-option label="全部" value="" />
+          <el-option label="已部署" value="true" />
+          <el-option label="未部署" value="false" />
+        </el-select>
+        <el-select v-model="sortBy" placeholder="排序字段" style="width: 140px" @change="loadData">
+          <el-option label="创建时间" value="created_at" />
+          <el-option label="名称" value="name" />
+          <el-option label="版本" value="version" />
+          <el-option label="模型大小" value="size_gb" />
+          <el-option label="部署状态" value="deployed" />
+          <el-option label="根基础模型" value="root_base_name" />
+        </el-select>
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px" @change="loadData">
+          <el-option label="倒序" value="desc" />
+          <el-option label="正序" value="asc" />
+        </el-select>
+        <el-button type="primary" plain @click="loadData">查询</el-button>
+      </div>
+      <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
+        <template #empty>
+          <EmptyState type="model" />
+        </template>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="名称" min-width="160" sortable="custom" />
+        <el-table-column prop="root_base_name" label="根基础模型" width="140" sortable="custom" />
+        <el-table-column prop="version" label="版本" width="100" sortable="custom" />
+        <el-table-column prop="size_gb" label="模型大小" width="100" sortable="custom">
+          <template #default="{ row }">{{ row.size_gb }} GB</template>
+        </el-table-column>
+        <el-table-column prop="lineage" label="Lineage" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="deployed" label="部署状态" width="100" sortable="custom">
+          <template #default="{ row }">
+            <el-tag :type="row.deployed ? 'success' : 'info'">{{ row.deployed ? '已部署' : '未部署' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="280" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
+            <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" @click="handleUndeploy(row)">停止部署</el-button>
+            <el-button v-if="row.deployed && row.endpoint" link type="info" @click="copyEndpoint(row.endpoint)">复制 endpoint</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('model:delete')"
+              title="确定要删除该微调模型吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <!-- 详情弹窗 -->
+    <el-dialog v-model="showDetail" title="微调模型详情" width="640px" @opened="drawMetricsChart">
+      <template v-if="detail">
+        <el-descriptions :column="1" border>
+        <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
+        <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
+        <el-descriptions-item label="根基础模型">{{ detail.root_base_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+        <el-descriptions-item label="模型大小">{{ detail.size_gb }} GB</el-descriptions-item>
+        <el-descriptions-item label="Lineage">{{ detail.lineage || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="部署状态">
+          <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
+        </el-descriptions>
+        <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
+          <h4>训练参数</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item v-for="(val, key) in detail.training_config" :key="key" :label="formatTrainingParamLabel(key)">
+              {{ formatTrainingParamValue(val) }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+        <div v-if="(detail.loss_history && detail.loss_history.length) || (detail.mlflow_metrics && detail.mlflow_metrics.train_loss?.length)" class="detail-section">
+          <h4>训练 Metrics（Loss 曲线）</h4>
+          <div ref="metricsChartRef" class="chart" style="height: 220px"></div>
+        </div>
+        <div v-if="detail.mlflow_metrics && Object.keys(detail.mlflow_metrics).length" class="detail-section">
+          <h4>MLflow Metrics 摘要</h4>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item v-if="detail.mlflow_metrics.train_loss?.length" label="训练步数">{{ detail.mlflow_metrics.steps?.length || detail.mlflow_metrics.train_loss?.length }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.mlflow_metrics.train_loss?.length" label="最终 Train Loss">{{ detail.mlflow_metrics.train_loss?.slice(-1)[0] }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.mlflow_metrics.eval_loss?.length" label="Eval 记录数">{{ detail.mlflow_metrics.eval_loss?.length }}</el-descriptions-item>
+            <el-descriptions-item v-if="detail.path" label="模型路径">{{ detail.path }}</el-descriptions-item>
+          </el-descriptions>
+        </div>
+      </template>
+    </el-dialog>
+
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, nextTick } from 'vue'
+import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import { modelsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
+
+const userStore = useUserStore()
+const loading = ref(false)
+const deployingId = ref(null)
+const metricsChartRef = ref()
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const search = ref('')
+const deployedFilter = ref('')
+const sortBy = ref('created_at')
+const sortOrder = ref('desc')
+
+const showDetail = ref(false)
+const detail = ref(null)
+const deleting = ref(false)
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+function onSortChange({ prop, order }) {
+  if (!prop) return
+  sortBy.value = prop
+  sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  page.value = 1
+  loadData()
+}
+
+const TRAINING_PARAM_LABELS = {
+  use_lora: '启用 LoRA',
+  learning_rate: '学习率',
+  warmup_ratio: '预热比例',
+  lr_scheduler_type: '学习率调度',
+  per_device_train_batch_size: 'Batch Size',
+  gradient_accumulation_steps: '梯度累积步数',
+  num_train_epochs: '训练轮数',
+  max_seq_length: '最大序列长度',
+  weight_decay: '权重衰减',
+  lora_r: 'LoRA Rank',
+  lora_alpha: 'LoRA Alpha',
+  lora_dropout: 'LoRA Dropout',
+  seed: '随机种子',
+  bf16: 'BF16',
+  fp16: 'FP16'
+}
+
+function formatTrainingParamLabel(key) {
+  return TRAINING_PARAM_LABELS[key] || key
+}
+
+function formatTrainingParamValue(val) {
+  if (typeof val === 'boolean') return val ? '是' : '否'
+  if (typeof val === 'number' && val < 0.001 && val > 0) return val.toExponential(2)
+  return String(val)
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await modelsApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      search: search.value,
+      deployed: deployedFilter.value,
+      sort_by: sortBy.value,
+      sort_order: sortOrder.value
+    })
+    items.value = res.items
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+async function openDetail(id) {
+  detail.value = await modelsApi.get(id)
+  showDetail.value = true
+}
+
+function drawMetricsChart() {
+  if (!metricsChartRef.value) return
+  const d = detail.value
+  const mm = d?.mlflow_metrics || {}
+  const steps = mm.steps || (d?.loss_history?.length ? d.loss_history.map((_, i) => i + 1) : [])
+  const trainLoss = mm.train_loss || d?.loss_history || []
+  if (!steps.length || !trainLoss.length) return
+  nextTick(() => {
+    const chart = echarts.getInstanceByDom(metricsChartRef.value) || echarts.init(metricsChartRef.value)
+    const series = [{ name: 'Train Loss', type: 'line', data: trainLoss, smooth: true }]
+    if (mm.eval_loss?.length) {
+      const evalMap = Object.fromEntries((mm.eval_loss || []).map((e) => [e.step, e.value]))
+      const evalData = steps.map((s) => evalMap[s] ?? null)
+      series.push({ name: 'Eval Loss', type: 'line', data: evalData, smooth: true })
+    }
+    chart.setOption({
+      legend: { data: series.map((s) => s.name) },
+      xAxis: { type: 'category', data: steps, name: 'Step' },
+      yAxis: { type: 'value', name: 'Loss' },
+      series
+    }, true)
+  })
+}
+
+async function handleDeploy(row) {
+  deployingId.value = row.id
+  try {
+    const res = await modelsApi.deploy(row.id)
+    ElMessage.success('部署成功')
+    loadData()
+    if (res.endpoint) copyEndpoint(res.endpoint)
+  } catch (_) {}
+  finally {
+    deployingId.value = null
+  }
+}
+
+async function handleUndeploy(row) {
+  try {
+    await modelsApi.undeploy(row.id)
+    ElMessage.success('已停止部署')
+    loadData()
+  } catch (_) {}
+}
+
+function copyEndpoint(endpoint) {
+  navigator.clipboard.writeText(endpoint).then(() => {
+    ElMessage.success('Endpoint 已复制到剪贴板')
+  }).catch(() => {
+    ElMessage.error('复制失败')
+  })
+}
+
+function handleDelete(row) {
+  deleteTarget.value = row
+  showDelete.value = true
+}
+
+async function confirmDeleteById(id) {
+  deleting.value = true
+  try {
+    await modelsApi.delete(id)
+    ElMessage.success('删除成功')
+    loadData()
+  } finally {
+    deleting.value = false
+  }
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.toolbar > * { flex-shrink: 0; }
+.models-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
+.pagination { margin-top: 16px; justify-content: flex-end; }
+.detail-section { margin-top: 20px; }
+.detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
+.chart { min-height: 200px; }
+</style>

@@ -1,0 +1,102 @@
+/**
+ * API 统一封装
+ */
+import request from '@/utils/request'
+
+// 认证
+export const authApi = {
+  login: (data) => request.post('/auth/login', data),
+  register: (data) => request.post('/auth/register', data)
+}
+
+// 仪表盘
+export const dashboardApi = {
+  getStats: () => request.get('/dashboard/stats'),
+  getTaskTrend: () => request.get('/dashboard/task-trend'),
+  getGpuUsage: () => request.get('/dashboard/gpu-usage')
+}
+
+// 数据集
+export const datasetsApi = {
+  list: (params) => request.get('/datasets', { params }),
+  get: (id) => request.get(`/datasets/${id}`),
+  preview: (id, limit = 5) => request.get(`/datasets/${id}/preview`, { params: { limit } }),
+  download: (id) => request.get(`/datasets/${id}/download`, { responseType: 'blob' }),
+  upload: (file, name, description, onUploadProgress) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('name', name || '')
+    form.append('description', description || '')
+    return request.post('/datasets/upload', form, {
+      timeout: 300000,
+      onUploadProgress: onUploadProgress || undefined
+    })
+  },
+  delete: (id) => request.delete(`/datasets/${id}`),
+  batchDelete: (ids) => request.post('/datasets/batch-delete', { ids })
+}
+
+// 基础模型
+export const baseModelsApi = {
+  list: (params) => request.get('/base_models', { params }),
+  listAll: () => request.get('/base_models/options'),
+  get: (id) => request.get(`/base_models/${id}`),
+  create: (data) => request.post('/base_models', data),
+  update: (id, data) => request.put(`/base_models/${id}`, data),
+  delete: (id) => request.delete(`/base_models/${id}`)
+}
+
+// 任务
+export const tasksApi = {
+  list: (params) => request.get('/tasks', { params }),
+  get: (id) => request.get(`/tasks/${id}`),
+  getTrainingParamsSpec: () => request.get('/tasks/training-params-spec'),
+  create: (data) => request.post('/tasks', data),
+  stop: (id) => request.post(`/tasks/${id}/stop`),
+  retry: (id) => request.post(`/tasks/${id}/retry`),
+  delete: (id) => request.delete(`/tasks/${id}`)
+}
+
+// 角色与权限
+export const rolesApi = {
+  list: () => request.get('/roles'),
+  listPermissions: () => request.get('/roles/permissions'),
+  get: (id) => request.get(`/roles/${id}`),
+  update: (id, data) => request.put(`/roles/${id}`, data)
+}
+
+// 用户管理
+export const usersApi = {
+  list: (params) => request.get('/users', { params }),
+  getMe: () => request.get('/users/me'),
+  get: (id) => request.get(`/users/${id}`),
+  create: (data) => request.post('/users', data),
+  update: (id, data) => request.put(`/users/${id}`, data),
+  delete: (id) => request.delete(`/users/${id}`)
+}
+
+// 微调模型
+export const modelsApi = {
+  list: (params) => request.get('/models', { params }),
+  listAll: () => request.get('/models/options'),
+  get: (id) => request.get(`/models/${id}`),
+  deploy: (id) => request.post(`/models/${id}/deploy`),
+  undeploy: (id) => request.post(`/models/${id}/undeploy`),
+  delete: (id) => request.delete(`/models/${id}`)
+}
+
+// 系统监控
+export const systemApi = {
+  getStats: () => request.get('/system/stats')
+}
+
+// 通知
+export const notificationsApi = {
+  listMine: (params) => request.get('/notifications/mine', { params }),
+  getUnreadCount: () => request.get('/notifications/mine/unread-count'),
+  markRead: (id) => request.post(`/notifications/mine/${id}/read`),
+  markAllRead: () => request.post('/notifications/mine/read-all'),
+  list: (params) => request.get('/notifications', { params }),
+  create: (data) => request.post('/notifications', data),
+  delete: (id) => request.delete(`/notifications/${id}`)
+}

@@ -1,0 +1,264 @@
+<template>
+  <div class="base-models-page">
+    <div class="page-header">
+      <h2 class="page-title">基础模型管理</h2>
+      <el-button v-if="userStore.hasPermission('base_model:create')" type="primary" @click="openCreate">
+        <el-icon><Plus /></el-icon>
+        添加基础模型
+      </el-button>
+    </div>
+    <el-card>
+      <div class="toolbar">
+        <el-input
+          v-model="search"
+          placeholder="搜索名称、描述或来源路径"
+          clearable
+          style="width: 240px"
+          @input="loadData"
+        />
+        <el-input
+          v-model="versionFilter"
+          placeholder="版本关键词"
+          clearable
+          style="width: 140px"
+          @input="loadData"
+        />
+        <el-select v-model="sortBy" placeholder="排序" style="width: 130px" @change="loadData">
+          <el-option label="创建时间" value="created_at" />
+          <el-option label="名称" value="name" />
+          <el-option label="版本" value="version" />
+          <el-option label="大小(GB)" value="size_gb" />
+        </el-select>
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px" @change="loadData">
+          <el-option label="倒序" value="desc" />
+          <el-option label="正序" value="asc" />
+        </el-select>
+        <el-button type="primary" plain @click="loadData">查询</el-button>
+      </div>
+      <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
+        <template #empty>
+          <EmptyState type="base_model" action-text="添加基础模型" :show-action="userStore.hasPermission('base_model:create')" @action="openCreate" />
+        </template>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="名称" min-width="160" sortable="custom" />
+        <el-table-column prop="source_path" label="来源路径" min-width="200" />
+        <el-table-column prop="version" label="版本" width="100" sortable="custom" />
+        <el-table-column prop="size_gb" label="大小(GB)" width="100" sortable="custom" />
+        <el-table-column prop="description" label="描述" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column prop="created_by_username" label="创建人" width="100">
+          <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
+            <el-button v-if="userStore.hasPermission('base_model:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('base_model:delete')"
+              title="确定要删除该基础模型吗？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              @confirm="confirmDeleteById(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+        @change="loadData"
+      />
+    </el-card>
+
+    <!-- 新增/编辑弹窗 -->
+    <el-dialog v-model="showForm" :title="formMode === 'create' ? '添加基础模型' : '编辑基础模型'" width="520px" @close="resetForm">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px">
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="form.name" placeholder="如 Qwen2-7B" :disabled="formMode === 'edit'" />
+        </el-form-item>
+        <el-form-item label="来源路径" prop="source_path">
+          <el-input v-model="form.source_path" placeholder="HuggingFace path 或本地路径" />
+        </el-form-item>
+        <el-form-item label="版本" prop="version">
+          <el-input v-model="form.version" placeholder="如 v1.0" />
+        </el-form-item>
+        <el-form-item label="大小(GB)" prop="size_gb">
+          <el-input-number v-model="form.size_gb" :min="0.1" :step="0.5" />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="form.description" type="textarea" rows="2" placeholder="可选" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showForm = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 详情弹窗 -->
+    <el-dialog v-model="showDetail" title="基础模型详情" width="520px">
+      <el-descriptions v-if="detail" :column="1" border>
+        <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
+        <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
+        <el-descriptions-item label="来源路径">{{ detail.source_path || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+        <el-descriptions-item label="大小">{{ detail.size_gb }} GB</el-descriptions-item>
+        <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
+        <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import { baseModelsApi } from '@/api'
+import EmptyState from '@/components/EmptyState.vue'
+
+const userStore = useUserStore()
+const loading = ref(false)
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(10)
+const search = ref('')
+const versionFilter = ref('')
+const sortBy = ref('created_at')
+const sortOrder = ref('desc')
+
+const showForm = ref(false)
+const formRef = ref()
+const formMode = ref('create')
+const form = reactive({ name: '', source_path: '', version: 'v1.0', size_gb: 7, description: '' })
+const formRules = {
+  name: [{ required: true, message: '请输入名称', trigger: 'blur' }]
+}
+const editId = ref(null)
+const submitting = ref(false)
+
+const showDetail = ref(false)
+const detail = ref(null)
+const deleting = ref(false)
+
+function formatDate(s) {
+  if (!s) return '-'
+  return new Date(s).toLocaleString('zh-CN')
+}
+
+function onSortChange({ prop, order }) {
+  if (!prop) return
+  sortBy.value = prop
+  sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  page.value = 1
+  loadData()
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const res = await baseModelsApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+      search: search.value,
+      version: versionFilter.value,
+      sort_by: sortBy.value,
+      sort_order: sortOrder.value
+    })
+    items.value = res.items
+    total.value = res.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  formMode.value = 'create'
+  resetForm()
+  showForm.value = true
+}
+
+function openEdit(row) {
+  formMode.value = 'edit'
+  editId.value = row.id
+  form.name = row.name
+  form.source_path = row.source_path || ''
+  form.version = row.version || 'v1.0'
+  form.size_gb = row.size_gb || 7
+  form.description = row.description || ''
+  showForm.value = true
+}
+
+function resetForm() {
+  editId.value = null
+  form.name = ''
+  form.source_path = ''
+  form.version = 'v1.0'
+  form.size_gb = 7
+  form.description = ''
+}
+
+async function submitForm() {
+  await formRef.value.validate()
+  submitting.value = true
+  try {
+    if (formMode.value === 'create') {
+      await baseModelsApi.create(form)
+      ElMessage.success('添加成功')
+    } else {
+      await baseModelsApi.update(editId.value, form)
+      ElMessage.success('更新成功')
+    }
+    showForm.value = false
+    loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function openDetail(id) {
+  detail.value = await baseModelsApi.get(id)
+  showDetail.value = true
+}
+
+async function confirmDeleteById(id) {
+  deleting.value = true
+  try {
+    await baseModelsApi.delete(id)
+    ElMessage.success('删除成功')
+    loadData()
+  } finally {
+    deleting.value = false
+  }
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.toolbar > * { flex-shrink: 0; }
+.base-models-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
+.pagination { margin-top: 16px; justify-content: flex-end; }
+</style>

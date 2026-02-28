@@ -1,0 +1,271 @@
+import os
+import uuid
+import json
+import csv
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, Query, Form
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, or_, asc, desc
+from pydantic import BaseModel
+
+from app.database import get_db
+from app.models import Dataset, User
+from app.api.deps import require_permission
+from app.services.rbac import get_user_data_scope
+from app.config import settings
+
+router = APIRouter()
+
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
+class DatasetCreate(BaseModel):
+    name: str
+    description: str = ""
+
+
+def _parse_sort(sort_by: str, sort_order: str):
+    """解析排序字段和方向，返回 SQLAlchemy order_by 子句"""
+    col_map = {
+        "created_at": Dataset.created_at,
+        "name": Dataset.name,
+        "file_size": Dataset.file_size,
+        "sample_count": Dataset.sample_count,
+        "version": Dataset.version,
+    }
+    col = col_map.get(sort_by, Dataset.created_at)
+    return desc(col) if sort_order.lower() == "desc" else asc(col)
+
+
+@router.get("")
+async def list_datasets(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    search: str = Query(""),
+    sort_by: str = Query("created_at", description="排序字段: created_at, name, file_size, sample_count, version"),
+    sort_order: str = Query("desc", description="排序方向: asc, desc"),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:list")),
+):
+    q = select(Dataset)
+    scope = await get_user_data_scope(db, current)
+    if scope == "own":
+        q = q.where(Dataset.created_by == current.id)
+    if search:
+        q = q.where(or_(Dataset.name.contains(search), Dataset.description.contains(search)))
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_sort(sort_by, sort_order))
+    result = await db.execute(q)
+    items = result.scalars().all()
+    creator_ids = {getattr(d, "created_by", None) for d in items if getattr(d, "created_by", None)}
+    creator_map = {}
+    if creator_ids:
+        ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
+        creator_map = {r[0]: r[1] for r in ur.all()}
+    return {
+        "items": [
+            {
+                "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
+                "version": d.version, "sample_count": d.sample_count,
+                "created_at": d.created_at.isoformat(),
+                "created_by": getattr(d, "created_by", None),
+                "created_by_username": creator_map.get(getattr(d, "created_by", None), "-"),
+            }
+            for d in items
+        ],
+        "total": total or 0,
+    }
+
+def _read_preview_samples(file_path: str, limit: int) -> list:
+    """从数据集文件中读取前 limit 条样本"""
+    ext = Path(file_path).suffix.lower()
+    samples = []
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            if ext == ".jsonl":
+                for i, line in enumerate(f):
+                    if i >= limit:
+                        break
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        samples.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        samples.append({"raw": line[:200]})
+            elif ext == ".json":
+                data = json.load(f)
+                arr = data if isinstance(data, list) else [data]
+                samples = arr[:limit]
+            elif ext == ".csv":
+                reader = csv.DictReader(f)
+                for i, row in enumerate(reader):
+                    if i >= limit:
+                        break
+                    samples.append(dict(row))
+            else:
+                for i, line in enumerate(f):
+                    if i >= limit:
+                        break
+                    line = line.strip()
+                    if line:
+                        samples.append({"text": line[:500]})
+    except Exception:
+        pass
+    return samples
+
+
+@router.get("/{dataset_id}/preview")
+async def get_dataset_preview(
+    dataset_id: int,
+    limit: int = Query(5, ge=1, le=20, description="预览样本数量"),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:view")),
+):
+    """获取数据集前几条样本预览"""
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+    if not os.path.exists(d.file_path):
+        raise HTTPException(404, "文件不存在")
+    samples = _read_preview_samples(d.file_path, limit)
+    return {"samples": samples}
+
+
+@router.get("/{dataset_id}")
+async def get_dataset(
+    dataset_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:view")),
+):
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+    creator_name = "-"
+    if getattr(d, "created_by", None):
+        ur = await db.execute(select(User.username).where(User.id == d.created_by))
+        u = ur.scalar_one_or_none()
+        if u:
+            creator_name = u[0]
+    return {
+        "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
+        "version": d.version, "sample_count": d.sample_count, "file_path": d.file_path,
+        "created_at": d.created_at.isoformat(),
+        "created_by": getattr(d, "created_by", None),
+        "created_by_username": creator_name,
+    }
+
+@router.post("/upload")
+async def upload_dataset(
+    file: UploadFile,
+    name: str = Form(""),
+    description: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:create")),
+):
+    fname = file.filename or "dataset.jsonl"
+    ext = os.path.splitext(fname)[1]
+    if ext not in [".jsonl", ".json", ".csv", ".txt"]:
+        raise HTTPException(400, "仅支持 .jsonl .json .csv .txt 格式")
+    
+    path = os.path.join(settings.UPLOAD_DIR, f"{uuid.uuid4().hex}{ext}")
+    content = await file.read()
+    with open(path, "wb") as f:
+        f.write(content)
+    size = len(content)
+    # 模拟样本数
+    sample_count = min(10000, max(100, size // 200))
+    
+    ds = Dataset(
+        name=name or fname,
+        description=description,
+        file_path=path,
+        file_size=size,
+        version="v1.0",
+        sample_count=sample_count,
+        created_by=current.id,
+    )
+    db.add(ds)
+    await db.commit()
+    await db.refresh(ds)
+    return {"id": ds.id, "name": ds.name, "file_size": size, "version": ds.version, "sample_count": sample_count}
+
+@router.get("/{dataset_id}/download")
+async def download_dataset(
+    dataset_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:view")),
+):
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+    if not os.path.exists(d.file_path):
+        raise HTTPException(404, "文件不存在")
+    filename = d.name or "dataset"
+    ext = Path(d.file_path).suffix
+    if not filename.endswith(ext):
+        filename += ext
+    return FileResponse(d.file_path, filename=filename, media_type="application/octet-stream")
+
+
+class BatchDeleteBody(BaseModel):
+    ids: list[int]
+
+
+@router.post("/batch-delete")
+async def batch_delete_datasets(
+    body: BatchDeleteBody,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:delete")),
+):
+    """批量删除数据集"""
+    if not body.ids:
+        raise HTTPException(400, "请选择要删除的数据集")
+    scope = await get_user_data_scope(db, current)
+    result = await db.execute(select(Dataset).where(Dataset.id.in_(body.ids)))
+    items = result.scalars().all()
+    deleted = 0
+    for d in items:
+        if scope == "own" and getattr(d, "created_by", None) != current.id:
+            continue
+        if os.path.exists(d.file_path):
+            try:
+                os.remove(d.file_path)
+            except OSError:
+                pass
+        await db.delete(d)
+        deleted += 1
+    await db.commit()
+    return {"message": f"已删除 {deleted} 个数据集", "deleted": deleted}
+
+
+@router.delete("/{dataset_id}")
+async def delete_dataset(
+    dataset_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:delete")),
+):
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限删除")
+    if os.path.exists(d.file_path):
+        os.remove(d.file_path)
+    await db.delete(d)
+    await db.commit()
+    return {"message": "删除成功"}
