@@ -111,6 +111,10 @@ npm run dev          # 启动前端，默认 http://localhost:5173（代理 /api
 | `DATABASE_URL` | 数据库连接 | `sqlite+aiosqlite:///./llm_platform.db` |
 | `UPLOAD_DIR` | 数据集上传目录 | `./uploads` |
 | `MODELS_DIR` | 微调模型存储目录 | `./models` |
+| `LOG_DIR` | 日志目录 | `./logs` |
+| `LOG_LEVEL` | 日志级别 | `DEBUG` |
+| `LOG_MAX_BYTES` | 单日志文件最大字节（轮转） | `10485760` (10MB) |
+| `LOG_BACKUP_COUNT` | 轮转保留备份数 | `5` |
 
 ### 部署步骤
 
@@ -140,7 +144,7 @@ npm run dev          # 启动前端，默认 http://localhost:5173（代理 /api
 
 4. **目录与权限**
 
-   - 后端启动时会自动创建 `uploads`、`models` 目录（若不存在）
+   - 后端启动时会自动创建 `uploads`、`models`、`logs` 目录（若不存在）
    - 确保运行后端进程的用户对项目目录有读写权限
 
 ### Nginx 示例
@@ -181,8 +185,10 @@ server {
 
 ### 日志配置
 
-- 控制台输出，格式：`时间 | 级别 | 模块:函数:行号 | 消息`
-- 默认 DEBUG 级别，便于开发排查
+- **控制台 + 文件**：同时输出到 stdout 和 `LOG_DIR/app.log`
+- **按大小轮转**：单文件默认 10MB，保留 5 个备份（`app.log.1` … `app.log.5`）
+- 格式：`时间 | 级别 | 模块:函数:行号 | 消息`
+- 默认 DEBUG 级别，可通过 `LOG_LEVEL` 调整
 - 已降低 uvicorn、sqlalchemy 的日志噪音
 
 ---

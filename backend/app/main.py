@@ -6,11 +6,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles
 from app.database import init_db, seed_db
+from app.config import settings
 from app.exceptions import register_exception_handlers
 from app.logging_config import setup_logging
 from app.middleware.logging_middleware import LoggingMiddleware
 
-setup_logging()
+setup_logging(
+    level=settings.LOG_LEVEL,
+    log_dir=settings.LOG_DIR,
+    max_bytes=settings.LOG_MAX_BYTES,
+    backup_count=settings.LOG_BACKUP_COUNT,
+)
 
 app = FastAPI(
     title="LLM 微调平台 API",
@@ -38,9 +44,10 @@ async def startup():
     log.info("启动中: 创建目录、初始化数据库...")
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     os.makedirs(settings.MODELS_DIR, exist_ok=True)
+    os.makedirs(settings.LOG_DIR, exist_ok=True)
     await init_db()
     await seed_db()
-    log.info("启动完成: UPLOAD_DIR=%s, MODELS_DIR=%s", settings.UPLOAD_DIR, settings.MODELS_DIR)
+    log.info("启动完成: UPLOAD_DIR=%s, MODELS_DIR=%s, LOG_DIR=%s", settings.UPLOAD_DIR, settings.MODELS_DIR, settings.LOG_DIR)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["仪表盘"])

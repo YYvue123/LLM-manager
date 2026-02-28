@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./llm_platform.db"
     UPLOAD_DIR: str = "./uploads"
     MODELS_DIR: str = "./models"
+    LOG_DIR: str = "./logs"
+    LOG_LEVEL: str = "DEBUG"
+    LOG_MAX_BYTES: int = 10 * 1024 * 1024  # 10MB
+    LOG_BACKUP_COUNT: int = 5
 
 
 settings = Settings()
