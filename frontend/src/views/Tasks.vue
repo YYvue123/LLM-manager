@@ -14,20 +14,24 @@
           placeholder="搜索任务名称或训练源"
           clearable
           style="width: 220px"
-          @input="loadData"
         />
-        <el-select v-model="statusFilter" placeholder="状态筛选" clearable style="width: 120px" @change="loadData">
+        <el-select v-model="statusFilter" placeholder="状态筛选" clearable style="width: 120px">
           <el-option label="全部状态" value="" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
           <el-option label="已完成" value="completed" />
           <el-option label="失败" value="failed" />
         </el-select>
-        <el-select v-model="gpuFilter" placeholder="GPU 数量" clearable style="width: 110px" @change="loadData">
+        <el-select v-model="gpuFilter" placeholder="GPU 数量" clearable style="width: 110px">
           <el-option label="全部" value="" />
           <el-option v-for="n in 8" :key="n" :label="`${n} 卡`" :value="n" />
         </el-select>
-        <el-select v-model="sortBy" placeholder="排序" style="width: 130px" @change="loadData">
+        <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
+          <el-option label="全部" :value="null" />
+          <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
+        </el-select>
+        <el-date-picker v-model="createdAtRange" type="daterange" range-separator="至" start-placeholder="创建时间起" end-placeholder="创建时间止" value-format="YYYY-MM-DD" clearable style="width: 240px" />
+        <el-select v-model="sortBy" placeholder="排序" style="width: 130px">
           <el-option label="创建时间" value="created_at" />
           <el-option label="名称" value="name" />
           <el-option label="状态" value="status" />
@@ -35,11 +39,11 @@
           <el-option label="进度" value="progress" />
           <el-option label="ID" value="id" />
         </el-select>
-        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px" @change="loadData">
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px">
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
+        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -290,7 +294,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { DocumentCopy } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
-import { tasksApi, datasetsApi, baseModelsApi, modelsApi } from '@/api'
+import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
@@ -303,6 +307,9 @@ const pageSize = ref(10)
 const statusFilter = ref('')
 const search = ref('')
 const gpuFilter = ref('')
+const creatorFilter = ref(null)
+const creatorOptions = ref([])
+const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
 
@@ -346,6 +353,11 @@ function statusType(s) {
   return map[s] || 'info'
 }
 
+function handleQuery() {
+  page.value = 1
+  loadData()
+}
+
 function onSortChange({ prop, order }) {
   if (!prop) return
   sortBy.value = prop
@@ -366,15 +378,14 @@ function onSourceTypeChange() {
 async function loadData() {
   loading.value = true
   try {
-    const res = await tasksApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      status: statusFilter.value,
-      search: search.value,
-      gpu_count: gpuFilter.value ? Number(gpuFilter.value) : undefined,
-      sort_by: sortBy.value,
-      sort_order: sortOrder.value
-    })
+    const params = { page: page.value, page_size: pageSize.value, status: statusFilter.value, search: search.value, sort_by: sortBy.value, sort_order: sortOrder.value }
+    if (gpuFilter.value) params.gpu_count = Number(gpuFilter.value)
+    if (creatorFilter.value != null) params.created_by = creatorFilter.value
+    if (createdAtRange.value && createdAtRange.value.length === 2) {
+      params.created_at_start = createdAtRange.value[0]
+      params.created_at_end = createdAtRange.value[1]
+    }
+    const res = await tasksApi.list(params)
     items.value = res.items
     total.value = res.total
     const hasRunning = (res.items || []).some((t) => t.status === 'running')
@@ -387,15 +398,17 @@ async function loadData() {
 
 async function loadOptions() {
   try {
-    const [dm, bm, fm, specRes] = await Promise.all([
+    const [dm, bm, fm, specRes, usersOpt] = await Promise.all([
       datasetsApi.list({ page: 1, page_size: 100 }),
       baseModelsApi.listAll().catch(() => []),
       modelsApi.listAll().catch(() => []),
-      tasksApi.getTrainingParamsSpec().catch(() => ({ items: [] }))
+      tasksApi.getTrainingParamsSpec().catch(() => ({ items: [] })),
+      usersApi.listOptions().catch(() => [])
     ])
     datasets.value = dm.items || []
     baseModels.value = Array.isArray(bm) ? bm : []
     finetunedModels.value = Array.isArray(fm) ? fm : []
+    creatorOptions.value = Array.isArray(usersOpt) ? usersOpt : []
     trainingParamsSpec.value = specRes?.items || []
     trainingPresets.value = specRes?.presets || []
     trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA', advanced: '高级参数' }

@@ -14,31 +14,31 @@
           placeholder="搜索标题或内容"
           clearable
           style="width: 220px"
-          @input="loadData"
         />
-        <el-select v-model="typeFilter" placeholder="类型筛选" clearable style="width: 120px" @change="loadData">
+        <el-select v-model="typeFilter" placeholder="类型筛选" clearable style="width: 120px">
           <el-option label="全部类型" value="" />
           <el-option label="提示" value="info" />
           <el-option label="成功" value="success" />
           <el-option label="警告" value="warning" />
           <el-option label="错误" value="error" />
         </el-select>
-        <el-select v-model="targetFilter" placeholder="目标筛选" clearable style="width: 130px" @change="loadData">
+        <el-select v-model="targetFilter" placeholder="目标筛选" clearable style="width: 130px">
           <el-option label="全部" value="" />
           <el-option label="广播（全体用户）" value="all" />
           <el-option label="指定用户" value="user" />
         </el-select>
-        <el-select v-model="sortBy" placeholder="排序" style="width: 130px" @change="loadData">
+        <el-date-picker v-model="createdAtRange" type="daterange" range-separator="至" start-placeholder="创建时间起" end-placeholder="创建时间止" value-format="YYYY-MM-DD" clearable style="width: 240px" />
+        <el-select v-model="sortBy" placeholder="排序" style="width: 130px">
           <el-option label="发送时间" value="created_at" />
           <el-option label="标题" value="title" />
           <el-option label="类型" value="type" />
           <el-option label="ID" value="id" />
         </el-select>
-        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px" @change="loadData">
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px">
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
+        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -129,6 +129,7 @@ const pageSize = ref(10)
 const search = ref('')
 const typeFilter = ref('')
 const targetFilter = ref('')
+const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
 
@@ -147,20 +148,22 @@ function formatDate(s) {
 async function loadData() {
   loading.value = true
   try {
-    const res = await notificationsApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      search: search.value,
-      type: typeFilter.value,
-      target: targetFilter.value,
-      sort_by: sortBy.value,
-      sort_order: sortOrder.value
-    })
+    const params = { page: page.value, page_size: pageSize.value, search: search.value, type: typeFilter.value, target: targetFilter.value, sort_by: sortBy.value, sort_order: sortOrder.value }
+    if (createdAtRange.value && createdAtRange.value.length === 2) {
+      params.created_at_start = createdAtRange.value[0]
+      params.created_at_end = createdAtRange.value[1]
+    }
+    const res = await notificationsApi.list(params)
     items.value = res.items || []
     total.value = res.total || 0
   } finally {
     loading.value = false
   }
+}
+
+function handleQuery() {
+  page.value = 1
+  loadData()
 }
 
 function onSortChange({ prop, order }) {

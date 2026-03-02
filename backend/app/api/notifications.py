@@ -155,6 +155,8 @@ async def list_all_notifications(
     search: str = Query("", description="搜索标题或内容"),
     type_filter: str = Query("", alias="type", description="类型筛选: info, success, warning, error"),
     target_filter: str = Query("", alias="target", description="目标: all=广播, user=指定用户"),
+    created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
+    created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
     sort_by: str = Query("created_at", description="created_at, title, type, id"),
     sort_order: str = Query("desc", description="asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -170,6 +172,11 @@ async def list_all_notifications(
         q = q.where(Notification.user_id.is_(None))
     elif target_filter == "user":
         q = q.where(Notification.user_id.isnot(None))
+    if created_at_start:
+        q = q.where(Notification.created_at >= created_at_start)
+    if created_at_end:
+        end_val = created_at_end + " 23:59:59" if " " not in created_at_end else created_at_end
+        q = q.where(Notification.created_at <= end_val)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.order_by(_parse_notif_sort(sort_by, sort_order)).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(q)

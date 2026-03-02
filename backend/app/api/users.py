@@ -47,12 +47,26 @@ def _parse_user_sort(sort_by: str, sort_order: str):
     return desc(col) if sort_order.lower() == "desc" else asc(col)
 
 
+@router.get("/options")
+async def list_user_options(
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(get_current_user),
+):
+    """获取全部用户选项（用于下拉选择），登录用户可用"""
+    result = await db.execute(select(User.id, User.username).order_by(User.username))
+    rows = result.all()
+    return [{"id": r[0], "username": r[1]} for r in rows]
+
+
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     search: str = Query(""),
     role_filter: str = Query("", alias="role"),
+    created_by: int = Query(None, description="创建人 user_id"),
+    created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
+    created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
     sort_by: str = Query("created_at", description="created_at, username, id, updated_at"),
     sort_order: str = Query("desc", description="asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -75,6 +89,13 @@ async def list_users(
     if role_filter:
         sub = select(Role.id).where(Role.code == role_filter)
         q = q.where(User.role_id.in_(sub))
+    if created_by is not None:
+        q = q.where(User.created_by == created_by)
+    if created_at_start:
+        q = q.where(User.created_at >= created_at_start)
+    if created_at_end:
+        end_val = created_at_end + " 23:59:59" if " " not in created_at_end else created_at_end
+        q = q.where(User.created_at <= end_val)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     order_col = _parse_user_sort(sort_by, sort_order)
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(order_col)

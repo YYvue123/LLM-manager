@@ -11,11 +11,47 @@
       <div class="toolbar">
         <el-input
           v-model="search"
-          placeholder="搜索数据集名称或描述"
+          placeholder="名称或描述"
           clearable
-          style="width: 260px"
-          @input="loadData"
+          style="width: 140px"
         />
+        <el-input
+          v-model="versionFilter"
+          placeholder="版本关键词"
+          clearable
+          style="width: 120px"
+        />
+        <el-input-number
+          v-model="sampleCountMin"
+          placeholder="样本数≥"
+          :min="0"
+          controls-position="right"
+          style="width: 110px"
+        />
+        <el-input-number
+          v-model="sampleCountMax"
+          placeholder="样本数≤"
+          :min="0"
+          controls-position="right"
+          style="width: 110px"
+        />
+        <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
+          <el-option label="全部" :value="null" />
+          <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
+        </el-select>
+        <el-date-picker v-model="createdAtRange" type="daterange" range-separator="至" start-placeholder="创建时间起" end-placeholder="创建时间止" value-format="YYYY-MM-DD" clearable style="width: 240px" />
+        <el-select v-model="sortBy" placeholder="排序" style="width: 130px">
+          <el-option label="创建时间" value="created_at" />
+          <el-option label="名称" value="name" />
+          <el-option label="文件大小" value="file_size" />
+          <el-option label="样本数" value="sample_count" />
+          <el-option label="版本" value="version" />
+        </el-select>
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px">
+          <el-option label="倒序" value="desc" />
+          <el-option label="正序" value="asc" />
+        </el-select>
+        <el-button type="primary" @click="handleQuery">查询</el-button>
         <el-popconfirm
           v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
           :title="`确定要删除选中的 ${selectedIds.length} 个数据集吗？`"
@@ -161,7 +197,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
-import { datasetsApi } from '@/api'
+import { datasetsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
@@ -171,6 +207,12 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const search = ref('')
+const versionFilter = ref('')
+const sampleCountMin = ref(null)
+const sampleCountMax = ref(null)
+const creatorFilter = ref(null)
+const creatorOptions = ref([])
+const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
 
@@ -226,6 +268,11 @@ function onSelectionChange(selection) {
   selectedIds.value = selection.map((r) => r.id)
 }
 
+function handleQuery() {
+  page.value = 1
+  loadData()
+}
+
 function onSortChange({ prop, order }) {
   if (!prop) return
   sortBy.value = prop
@@ -245,13 +292,22 @@ function resetUpload() {
 async function loadData() {
   loading.value = true
   try {
-    const res = await datasetsApi.list({
+    const params = {
       page: page.value,
       page_size: pageSize.value,
-      search: search.value,
+      search: search.value || undefined,
       sort_by: sortBy.value,
       sort_order: sortOrder.value
-    })
+    }
+    if (versionFilter.value) params.version = versionFilter.value
+    if (sampleCountMin.value != null) params.sample_count_min = sampleCountMin.value
+    if (sampleCountMax.value != null) params.sample_count_max = sampleCountMax.value
+    if (creatorFilter.value != null) params.created_by = creatorFilter.value
+    if (createdAtRange.value && createdAtRange.value.length === 2) {
+      params.created_at_start = createdAtRange.value[0]
+      params.created_at_end = createdAtRange.value[1]
+    }
+    const res = await datasetsApi.list(params)
     items.value = res.items
     total.value = res.total
   } finally {
@@ -342,13 +398,21 @@ async function handleBatchDelete() {
   }
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  try {
+    creatorOptions.value = await usersApi.listOptions() || []
+  } catch {
+    creatorOptions.value = []
+  }
+  loadData()
+})
 </script>
 
 <style scoped>
 .toolbar {
   margin-bottom: 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }

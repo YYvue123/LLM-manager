@@ -33,6 +33,9 @@ async def list_base_models(
     page_size: int = Query(10, ge=1, le=100),
     search: str = Query(""),
     version_filter: str = Query("", alias="version", description="版本筛选"),
+    created_by: int = Query(None, description="创建人 user_id"),
+    created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
+    created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
     sort_by: str = Query("created_at", description="created_at, name, version, size_gb"),
     sort_order: str = Query("desc", description="asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -43,6 +46,13 @@ async def list_base_models(
         q = q.where(or_(BaseModelRecord.name.contains(search), BaseModelRecord.description.contains(search), BaseModelRecord.source_path.contains(search)))
     if version_filter:
         q = q.where(BaseModelRecord.version.contains(version_filter))
+    if created_by is not None:
+        q = q.where(BaseModelRecord.created_by == created_by)
+    if created_at_start:
+        q = q.where(BaseModelRecord.created_at >= created_at_start)
+    if created_at_end:
+        end_val = created_at_end + " 23:59:59" if " " not in created_at_end else created_at_end
+        q = q.where(BaseModelRecord.created_at <= end_val)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_base_sort(sort_by, sort_order))
     result = await db.execute(q)

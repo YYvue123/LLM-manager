@@ -41,7 +41,15 @@ def _parse_sort(sort_by: str, sort_order: str):
 async def list_datasets(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
-    search: str = Query(""),
+    search: str = Query("", description="名称或描述关键词"),
+    version: str = Query("", description="版本关键词"),
+    sample_count_min: int = Query(None, ge=0, description="样本数下限"),
+    sample_count_max: int = Query(None, ge=0, description="样本数上限"),
+    file_size_min: int = Query(None, ge=0, description="文件大小下限(bytes)"),
+    file_size_max: int = Query(None, ge=0, description="文件大小上限(bytes)"),
+    created_by: int = Query(None, description="创建人 user_id"),
+    created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
+    created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
     sort_by: str = Query("created_at", description="排序字段: created_at, name, file_size, sample_count, version"),
     sort_order: str = Query("desc", description="排序方向: asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -53,6 +61,23 @@ async def list_datasets(
         q = q.where(Dataset.created_by == current.id)
     if search:
         q = q.where(or_(Dataset.name.contains(search), Dataset.description.contains(search)))
+    if version:
+        q = q.where(Dataset.version.contains(version))
+    if sample_count_min is not None:
+        q = q.where(Dataset.sample_count >= sample_count_min)
+    if sample_count_max is not None:
+        q = q.where(Dataset.sample_count <= sample_count_max)
+    if file_size_min is not None:
+        q = q.where(Dataset.file_size >= file_size_min)
+    if file_size_max is not None:
+        q = q.where(Dataset.file_size <= file_size_max)
+    if created_by is not None:
+        q = q.where(Dataset.created_by == created_by)
+    if created_at_start:
+        q = q.where(Dataset.created_at >= created_at_start)
+    if created_at_end:
+        end_val = created_at_end + " 23:59:59" if " " not in created_at_end else created_at_end
+        q = q.where(Dataset.created_at <= end_val)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_sort(sort_by, sort_order))
     result = await db.execute(q)

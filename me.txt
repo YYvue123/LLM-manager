@@ -143,6 +143,52 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+所有修改已完成，变更总结如下：
+1. 修复 "Input should be less than or equal to 100"
+原因：调用 usersApi.list({ page_size: 200 }) 时，后端 page_size 最大为 100。
+处理：新增 GET /users/options 接口，返回全部用户的 id、username，供下拉使用，前端改为调用该接口，不再依赖带分页的 list 接口。
+2. 数据集创建人下拉显示全部用户
+后端：新增 GET /users/options，返回所有用户的 { id, username }。
+前端：数据集页面通过 usersApi.listOptions() 获取用户列表，填充创建人下拉。
+3. 各页面增加创建时间和创建人筛选
+页面	创建人	创建时间
+数据集	✅ 已有	✅ 日期范围选择器
+基础模型	✅ 新增	✅ 日期范围选择器
+任务管理	✅ 新增	✅ 日期范围选择器
+微调模型	✅ 新增	✅ 日期范围选择器
+通知管理	-（无创建人）	✅ 日期范围选择器
+用户管理	✅ 新增	✅ 日期范围选择器
+后端：6 个 list 接口均增加 created_by、created_at_start、created_at_end 参数（通知管理仅有时间范围）。
+前端：上述页面新增创建人下拉和创建时间范围选择器（el-date-picker，type="daterange"）。
+
+
+
+
+
+已完成，变更总结如下：
+1. 数据集：更丰富的条件搜索
+后端（backend/app/api/datasets.py）新增参数：
+version：版本关键词
+sample_count_min / sample_count_max：样本数范围
+file_size_min / file_size_max：文件大小范围（bytes）
+created_by：创建人（user_id）
+前端（Datasets.vue）新增筛选项：
+名称或描述、版本关键词
+样本数下限 / 上限
+创建人下拉
+排序字段、排序方向
+2. 全部改为点击「查询」按钮再查询
+页面	修改
+数据集	去掉 @input、@change，改为点击「查询」触发
+基础模型	去掉 @input、@change，改为点击「查询」
+任务管理	去掉 @input、@change，改为点击「查询」
+微调模型	去掉 @input、@change，改为点击「查询」
+通知管理	去掉 @input、@change，改为点击「查询」
+用户管理	去掉 @input、@change，改为点击「查询」
+说明：分页切换、表头排序仍会立即请求，只有搜索和筛选需要点「查询」才发请求。
+
+
+
 
 
 

@@ -10,14 +10,18 @@
           placeholder="搜索模型名称、基础模型或 lineage"
           clearable
           style="width: 260px"
-          @input="loadData"
         />
-        <el-select v-model="deployedFilter" placeholder="部署状态" clearable style="width: 120px" @change="loadData">
+        <el-select v-model="deployedFilter" placeholder="部署状态" clearable style="width: 120px">
           <el-option label="全部" value="" />
           <el-option label="已部署" value="true" />
           <el-option label="未部署" value="false" />
         </el-select>
-        <el-select v-model="sortBy" placeholder="排序字段" style="width: 140px" @change="loadData">
+        <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
+          <el-option label="全部" :value="null" />
+          <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
+        </el-select>
+        <el-date-picker v-model="createdAtRange" type="daterange" range-separator="至" start-placeholder="创建时间起" end-placeholder="创建时间止" value-format="YYYY-MM-DD" clearable style="width: 240px" />
+        <el-select v-model="sortBy" placeholder="排序字段" style="width: 140px">
           <el-option label="创建时间" value="created_at" />
           <el-option label="名称" value="name" />
           <el-option label="版本" value="version" />
@@ -25,11 +29,11 @@
           <el-option label="部署状态" value="deployed" />
           <el-option label="根基础模型" value="root_base_name" />
         </el-select>
-        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px" @change="loadData">
+        <el-select v-model="sortOrder" placeholder="方向" style="width: 90px">
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
+        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -134,7 +138,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { modelsApi } from '@/api'
+import { modelsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
@@ -147,6 +151,9 @@ const page = ref(1)
 const pageSize = ref(10)
 const search = ref('')
 const deployedFilter = ref('')
+const creatorFilter = ref(null)
+const creatorOptions = ref([])
+const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
 
@@ -157,6 +164,11 @@ const deleting = ref(false)
 function formatDate(s) {
   if (!s) return '-'
   return new Date(s).toLocaleString('zh-CN')
+}
+
+function handleQuery() {
+  page.value = 1
+  loadData()
 }
 
 function onSortChange({ prop, order }) {
@@ -198,14 +210,13 @@ function formatTrainingParamValue(val) {
 async function loadData() {
   loading.value = true
   try {
-    const res = await modelsApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      search: search.value,
-      deployed: deployedFilter.value,
-      sort_by: sortBy.value,
-      sort_order: sortOrder.value
-    })
+    const params = { page: page.value, page_size: pageSize.value, search: search.value, deployed: deployedFilter.value, sort_by: sortBy.value, sort_order: sortOrder.value }
+    if (creatorFilter.value != null) params.created_by = creatorFilter.value
+    if (createdAtRange.value && createdAtRange.value.length === 2) {
+      params.created_at_start = createdAtRange.value[0]
+      params.created_at_end = createdAtRange.value[1]
+    }
+    const res = await modelsApi.list(params)
     items.value = res.items
     total.value = res.total
   } finally {
@@ -287,7 +298,12 @@ async function confirmDeleteById(id) {
   }
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  try {
+    creatorOptions.value = await usersApi.listOptions() || []
+  } catch { creatorOptions.value = [] }
+  loadData()
+})
 </script>
 
 <style scoped>

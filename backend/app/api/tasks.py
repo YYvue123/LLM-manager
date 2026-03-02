@@ -163,6 +163,9 @@ async def list_tasks(
     status: str = Query(""),
     search: str = Query("", description="搜索任务名称或训练源"),
     gpu_count: int = Query(None, description="按 GPU 数量筛选"),
+    created_by: int = Query(None, description="创建人 user_id"),
+    created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
+    created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
     sort_by: str = Query("created_at", description="created_at, name, status, gpu_count, progress, id"),
     sort_order: str = Query("desc", description="asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -178,6 +181,13 @@ async def list_tasks(
         q = q.where(or_(Task.name.contains(search), Task.source_name.contains(search)))
     if gpu_count is not None:
         q = q.where(Task.gpu_count == gpu_count)
+    if created_by is not None:
+        q = q.where(Task.created_by == created_by)
+    if created_at_start:
+        q = q.where(Task.created_at >= created_at_start)
+    if created_at_end:
+        end_val = created_at_end + " 23:59:59" if " " not in created_at_end else created_at_end
+        q = q.where(Task.created_at <= end_val)
     total = await db.scalar(select(func.count()).select_from(q.subquery()))
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_task_sort(sort_by, sort_order))
     result = await db.execute(q)

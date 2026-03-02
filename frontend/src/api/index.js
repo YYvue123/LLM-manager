@@ -68,6 +68,7 @@ export const rolesApi = {
 // 用户管理
 export const usersApi = {
   list: (params) => request.get('/users', { params }),
+  listOptions: () => request.get('/users/options'),
   getMe: () => request.get('/users/me'),
   get: (id) => request.get(`/users/${id}`),
   create: (data) => request.post('/users', data),

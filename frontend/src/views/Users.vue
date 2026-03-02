@@ -14,25 +14,29 @@
           placeholder="搜索用户名/手机/邮箱"
           clearable
           style="width: 220px"
-          @input="loadData"
         />
-        <el-select v-model="roleFilter" placeholder="角色筛选" clearable style="width: 120px" @change="loadData">
+        <el-select v-model="roleFilter" placeholder="角色筛选" clearable style="width: 120px">
           <el-option label="全部角色" value="" />
           <el-option label="管理员" value="admin" />
           <el-option label="研究员" value="researcher" />
           <el-option label="访客" value="viewer" />
         </el-select>
-        <el-select v-model="sortBy" placeholder="排序字段" style="width: 130px" @change="loadData">
+        <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
+          <el-option label="全部" :value="null" />
+          <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
+        </el-select>
+        <el-date-picker v-model="createdAtRange" type="daterange" range-separator="至" start-placeholder="创建时间起" end-placeholder="创建时间止" value-format="YYYY-MM-DD" clearable style="width: 240px" />
+        <el-select v-model="sortBy" placeholder="排序字段" style="width: 130px">
           <el-option label="创建时间" value="created_at" />
           <el-option label="用户名" value="username" />
           <el-option label="ID" value="id" />
           <el-option label="更新时间" value="updated_at" />
         </el-select>
-        <el-select v-model="sortOrder" placeholder="排序方向" style="width: 110px" @change="loadData">
+        <el-select v-model="sortOrder" placeholder="排序方向" style="width: 110px">
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
+        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -141,6 +145,9 @@ const page = ref(1)
 const pageSize = ref(10)
 const search = ref('')
 const roleFilter = ref('')
+const creatorFilter = ref(null)
+const creatorOptions = ref([])
+const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
 
@@ -167,6 +174,11 @@ function formatDate(s) {
   return new Date(s).toLocaleString('zh-CN')
 }
 
+function handleQuery() {
+  page.value = 1
+  loadData()
+}
+
 function onSortChange({ prop, order }) {
   if (!prop) return
   sortBy.value = prop === 'created_at' ? 'created_at' : prop === 'username' ? 'username' : prop === 'id' ? 'id' : 'created_at'
@@ -182,14 +194,13 @@ async function loadData() {
       const me = await usersApi.getMe().catch(() => ({}))
       currentUserId.value = me?.id
     }
-    const res = await usersApi.list({
-      page: page.value,
-      page_size: pageSize.value,
-      search: search.value,
-      role: roleFilter.value,
-      sort_by: sortBy.value,
-      sort_order: sortOrder.value
-    })
+    const params = { page: page.value, page_size: pageSize.value, search: search.value, role: roleFilter.value, sort_by: sortBy.value, sort_order: sortOrder.value }
+    if (creatorFilter.value != null) params.created_by = creatorFilter.value
+    if (createdAtRange.value && createdAtRange.value.length === 2) {
+      params.created_at_start = createdAtRange.value[0]
+      params.created_at_end = createdAtRange.value[1]
+    }
+    const res = await usersApi.list(params)
     items.value = res.items || []
     total.value = res.total || 0
   } catch (e) {
@@ -286,7 +297,14 @@ async function confirmDelete() {
   }
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  if (userStore.hasPermission('user:list')) {
+    try {
+      creatorOptions.value = await usersApi.listOptions() || []
+    } catch { creatorOptions.value = [] }
+  }
+  loadData()
+})
 </script>
 
 <style scoped>
