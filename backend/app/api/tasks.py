@@ -6,7 +6,7 @@ from sqlalchemy import select, func, update, or_, asc, desc
 from pydantic import BaseModel, field_validator
 
 from app.database import get_db, async_session
-from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset
+from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
@@ -102,6 +102,22 @@ def _next_version(parent_version: str) -> str:
 async def _update_task_callback(task_id: int, data: dict):
     async with async_session() as db:
         await db.execute(update(Task).where(Task.id == task_id).values(**data))
+        # 训练完成/失败时推送通知给任务创建者
+        if data.get("status") in ("completed", "failed"):
+            result = await db.execute(select(Task).where(Task.id == task_id))
+            t = result.scalar_one_or_none()
+            if t and getattr(t, "created_by", None):
+                n_type = "success" if data.get("status") == "completed" else "error"
+                title = "训练任务完成" if data.get("status") == "completed" else "训练任务失败"
+                msg = t.name
+                if data.get("status") == "failed" and data.get("error_message"):
+                    msg = f"{t.name}\n原因: {data.get('error_message')}"
+                db.add(Notification(
+                    user_id=t.created_by,
+                    title=title,
+                    message=msg,
+                    type=n_type,
+                ))
         if data.get("status") == "completed":
             result = await db.execute(select(Task).where(Task.id == task_id))
             t = result.scalar_one()

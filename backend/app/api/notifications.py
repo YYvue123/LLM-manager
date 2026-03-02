@@ -38,7 +38,7 @@ async def list_my_notifications(
     ).order_by(Notification.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(q)
     items = result.scalars().all()
-    # 查已读
+    # 查已读（从 notification_reads 表持久化，跨设备/浏览器同步）
     read_ids = set()
     if items:
         rid_result = await db.execute(
@@ -47,7 +47,7 @@ async def list_my_notifications(
                 NotificationRead.notification_id.in_([n.id for n in items])
             )
         )
-        read_ids = set(rid_result.scalars().all())
+        read_ids = {int(r[0]) for r in rid_result.all()}
     return {
         "items": [
             {
