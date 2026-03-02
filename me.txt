@@ -142,6 +142,21 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+已完成，变更如下：
+微调模型下载功能
+后端
+GET /models/{model_id}/files：返回该模型目录下可下载文件列表
+GET /models/{model_id}/download?file=xxx：下载指定文件
+支持的文件：
+adapter_config.json
+adapter_model.safetensors
+README.md
+前端
+操作列新增 「下载」 下拉按钮
+点击后请求文件列表，展示可选文件
+选择文件后触发下载，文件名格式：{模型名}-{版本}-{文件名}
+
+
 
 所有修改已完成，变更总结如下：
 1. 修复 "Input should be less than or equal to 100"

@@ -1,10 +1,13 @@
 """微调模型管理 API"""
 import json
+import os
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 import uuid
 
+from app.config import settings
 from app.database import get_db
 from app.models import FinetunedModel, Task, User
 from app.api.deps import get_current_user, require_permission
@@ -154,6 +157,69 @@ async def get_model(
         "created_by": getattr(m, "created_by", None),
         "created_by_username": creator_name,
     }
+
+
+def _get_model_dir(m) -> str | None:
+    """获取模型文件目录的绝对路径，不存在返回 None"""
+    if not m.path:
+        if m.task_id:
+            return os.path.abspath(os.path.join(settings.MODELS_DIR, f"task_{m.task_id}"))
+        return None
+    p = os.path.abspath(m.path) if os.path.isabs(m.path) else os.path.abspath(os.path.join(settings.MODELS_DIR, os.path.basename(m.path)))
+    return p if os.path.isdir(p) else None
+
+
+@router.get("/{model_id}/files")
+async def list_model_files(
+    model_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:view")),
+):
+    """列出模型目录下的可下载文件"""
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    model_dir = _get_model_dir(m)
+    if not model_dir:
+        return {"files": []}
+    allowed = ("adapter_config.json", "adapter_model.safetensors", "README.md")
+    files = []
+    for f in allowed:
+        fp = os.path.join(model_dir, f)
+        if os.path.isfile(fp):
+            files.append({"name": f, "size": os.path.getsize(fp)})
+    return {"files": files}
+
+
+@router.get("/{model_id}/download")
+async def download_model_file(
+    model_id: int,
+    file: str = Query(..., description="文件名，如 adapter_config.json"),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:view")),
+):
+    """下载模型目录下的指定文件"""
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    allowed = ("adapter_config.json", "adapter_model.safetensors", "README.md")
+    if file not in allowed:
+        raise HTTPException(400, f"仅支持下载: {', '.join(allowed)}")
+    model_dir = _get_model_dir(m)
+    if not model_dir:
+        raise HTTPException(404, "模型文件目录不存在")
+    fp = os.path.join(model_dir, file)
+    if not os.path.isfile(fp):
+        raise HTTPException(404, f"文件 {file} 不存在")
+    return FileResponse(fp, filename=f"{m.name}-{m.version}-{file}".replace(" ", "-"))
 
 
 @router.post("/{model_id}/deploy")

@@ -58,23 +58,36 @@
         <el-table-column prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="360" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
-            <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" @click="handleUndeploy(row)">停止部署</el-button>
-            <el-button v-if="row.deployed && row.endpoint" link type="info" @click="copyEndpoint(row.endpoint)">复制 endpoint</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('model:delete')"
-              title="确定要删除该微调模型吗？"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              @confirm="confirmDeleteById(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
+              <el-dropdown trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
+                <el-button link type="primary" size="small">下载</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="!modelFiles[row.id]?.length" disabled>暂无文件</el-dropdown-item>
+                    <el-dropdown-item v-for="f in (modelFiles[row.id] || [])" :key="f.name" @click="handleDownloadFile(row, f.name)">
+                      {{ f.name }} ({{ formatFileSize(f.size) }})
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+              <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
+              <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" @click="handleUndeploy(row)">停止部署</el-button>
+              <el-button v-if="row.deployed && row.endpoint" link type="info" size="small" @click="copyEndpoint(row.endpoint)">复制 endpoint</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('model:delete')"
+                title="确定要删除该微调模型吗？"
+                confirm-button-text="删除"
+                cancel-button-text="取消"
+                @confirm="confirmDeleteById(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -151,6 +164,7 @@ const page = ref(1)
 const pageSize = ref(10)
 const search = ref('')
 const deployedFilter = ref('')
+const modelFiles = ref({})
 const creatorFilter = ref(null)
 const creatorOptions = ref([])
 const createdAtRange = ref(null)
@@ -164,6 +178,38 @@ const deleting = ref(false)
 function formatDate(s) {
   if (!s) return '-'
   return new Date(s).toLocaleString('zh-CN')
+}
+
+function formatFileSize(bytes) {
+  if (!bytes) return '0 B'
+  const k = 1024
+  const units = ['B', 'KB', 'MB', 'GB']
+  const i = Math.min(3, Math.floor(Math.log(bytes) / Math.log(k)))
+  return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + units[i]
+}
+
+async function loadModelFiles(modelId) {
+  try {
+    const res = await modelsApi.listFiles(modelId)
+    modelFiles.value = { ...modelFiles.value, [modelId]: res.files || [] }
+  } catch {
+    modelFiles.value = { ...modelFiles.value, [modelId]: [] }
+  }
+}
+
+async function handleDownloadFile(row, filename) {
+  try {
+    const blob = await modelsApi.downloadFile(row.id, filename)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${row.name}-${row.version}-${filename}`.replace(/\s/g, '-')
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('下载已开始')
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '下载失败')
+  }
 }
 
 function handleQuery() {
@@ -322,4 +368,11 @@ onMounted(async () => {
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
+.op-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.op-btns .el-button { margin: 0; }
 </style>
