@@ -64,7 +64,7 @@ GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA / QLoR
 
 @router.get("/training-params-spec")
 async def get_training_params_spec(
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_permission("task:create")),
 ):
     """获取训练参数规格：分组、高级折叠、预设"""
     presets = [
@@ -126,7 +126,7 @@ async def estimate_training(
     use_lora: bool = Query(True),
     quantization_bits: int = Query(0, ge=0, le=8),
     gpu_count: int = Query(1, ge=1, le=8),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_permission("task:create")),
 ):
     """显存与训练时间预估"""
     return _estimate_vram_and_time(

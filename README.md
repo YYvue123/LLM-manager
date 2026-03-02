@@ -356,6 +356,11 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 - 模型下载：新增 `model:download` 权限，列表「下载」下拉需此权限；`GET /models/{id}/download` 接口校验
 - 新增 Cursor 规则 `.cursor/rules/permission-workflow.mdc`：约定新增页面/按钮时的权限配置流程（前端 hasPermission、后端 require_permission、permissions.json、rbac.py、collect-permissions）
 
+**API 权限加固**
+- `GET /tasks/training-params-spec`、`GET /tasks/estimate` 改为 `require_permission("task:create")`，仅可创建任务的用户可调用
+- `GET /users/options`：有 `user:list` 返回全部用户，否则仅返回当前用户，避免信息泄露
+- 权限审计报告见 `backend/API_PERMISSION_AUDIT.md`
+
 **Bug 修复**
 - 详情弹窗中创建人、数据集、验证集显示不全：后端 `scalar_one_or_none()` 返回标量时误用 `[0]` 导致只返回首字符，已修复
 - 前端详情 `el-descriptions` 增加 `full-content` 样式、`label-width`，确保长文本完整显示

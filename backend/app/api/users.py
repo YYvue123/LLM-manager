@@ -52,10 +52,13 @@ async def list_user_options(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(get_current_user),
 ):
-    """获取全部用户选项（用于下拉选择），登录用户可用"""
-    result = await db.execute(select(User.id, User.username).order_by(User.username))
-    rows = result.all()
-    return [{"id": r[0], "username": r[1]} for r in rows]
+    """获取用户选项（用于下拉选择）。有 user:list 返回全部，否则仅返回当前用户"""
+    perms = await get_user_permissions(db, current)
+    if "user:list" in perms:
+        result = await db.execute(select(User.id, User.username).order_by(User.username))
+        rows = result.all()
+        return [{"id": r[0], "username": r[1]} for r in rows]
+    return [{"id": current.id, "username": current.username}]
 
 
 @router.get("")
