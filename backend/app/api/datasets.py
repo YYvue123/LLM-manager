@@ -179,7 +179,7 @@ async def get_dataset(
         ur = await db.execute(select(User.username).where(User.id == d.created_by))
         u = ur.scalar_one_or_none()
         if u:
-            creator_name = u[0]
+            creator_name = u
     return {
         "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
         "version": d.version, "sample_count": d.sample_count, "file_path": d.file_path,

@@ -153,7 +153,7 @@
 
     <!-- 详情弹窗 -->
     <el-dialog v-model="showDetail" title="数据集详情" width="680px">
-      <el-descriptions v-if="detail" :column="1" border>
+      <el-descriptions v-if="detail" :column="1" border class="detail-desc full-content" label-align="left" :label-width="100">
         <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
         <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
         <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
@@ -409,6 +409,13 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.detail-desc { margin-bottom: 16px; }
+.full-content :deep(.el-descriptions__content),
+.full-content :deep(.el-descriptions__label) {
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
 .toolbar {
   margin-bottom: 16px;
   display: flex;

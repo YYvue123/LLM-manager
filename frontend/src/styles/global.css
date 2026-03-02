@@ -57,3 +57,22 @@
   flex-shrink: 0;
   margin-left: 4px;
 }
+
+/* 详情弹窗 el-descriptions 内容完整显示（覆盖 Element 可能导致截断的样式） */
+.full-content.el-descriptions .el-descriptions__table {
+  table-layout: auto !important;
+}
+.full-content.el-descriptions .el-descriptions__content {
+  overflow: visible !important;
+  text-overflow: unset !important;
+  min-width: 80px !important;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal !important;
+}
+.full-content.el-descriptions .el-descriptions__label {
+  width: auto;
+  min-width: 80px;
+  word-break: break-word;
+  white-space: normal;
+}

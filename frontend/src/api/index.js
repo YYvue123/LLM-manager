@@ -84,6 +84,7 @@ export const modelsApi = {
   get: (id) => request.get(`/models/${id}`),
   listFiles: (id) => request.get(`/models/${id}/files`),
   downloadFile: (id, file) => request.get(`/models/${id}/download`, { params: { file }, responseType: 'blob' }),
+  chat: (id, data) => request.post(`/models/${id}/chat`, data),
   deploy: (id) => request.post(`/models/${id}/deploy`),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),
   delete: (id) => request.delete(`/models/${id}`)

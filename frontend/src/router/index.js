@@ -6,22 +6,22 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Login.vue'),
-    meta: { public: true }
+    meta: { public: true, title: '登录' }
   },
   {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
     redirect: '/dashboard',
     children: [
-      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard.vue') },
-      { path: 'datasets', name: 'Datasets', component: () => import('@/views/Datasets.vue') },
-      { path: 'system-monitor', name: 'SystemMonitor', component: () => import('@/views/SystemMonitor.vue'), meta: { permission: 'system_monitor:view' } },
-      { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue') },
-      { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue') },
-      { path: 'models', name: 'Models', component: () => import('@/views/Models.vue') },
-      { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true } },
-      { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list' } },
-      { path: 'users', name: 'Users', component: () => import('@/views/Users.vue') }
+      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '仪表盘' } },
+      { path: 'datasets', name: 'Datasets', component: () => import('@/views/Datasets.vue'), meta: { title: '数据集' } },
+      { path: 'system-monitor', name: 'SystemMonitor', component: () => import('@/views/SystemMonitor.vue'), meta: { permission: 'system_monitor:view', title: '系统监控' } },
+      { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue'), meta: { title: '基础模型' } },
+      { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue'), meta: { title: '任务管理' } },
+      { path: 'models', name: 'Models', component: () => import('@/views/Models.vue'), meta: { title: '微调模型' } },
+      { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true, title: '通知管理' } },
+      { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },
+      { path: 'users', name: 'Users', component: () => import('@/views/Users.vue'), meta: { title: '用户管理' } }
     ]
   }
 ]
@@ -44,6 +44,11 @@ router.beforeEach((to, _from, next) => {
   } else {
     next()
   }
+})
+
+router.afterEach((to) => {
+  const title = to.meta.title
+  document.title = title ? `${title} - LLM 微调平台` : 'LLM 微调平台'
 })
 
 export default router

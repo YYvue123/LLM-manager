@@ -10,6 +10,7 @@ DEFAULT_TRAINING_CONFIG = {
     "gradient_accumulation_steps": 4,
     "num_train_epochs": 3,
     "max_seq_length": 512,
+    "train_split_ratio": 1.0,  # 训练集比例，1.0=不划分，0.9=90%训练10%验证
     "weight_decay": 0.01,
     "use_lora": True,
     "quantization_bits": 0,  # 0=无量化, 4=QLoRA 4bit, 8=QLoRA 8bit
@@ -30,6 +31,7 @@ TRAINING_PARAMS_BOUNDS = {
     "gradient_accumulation_steps": (1, 128),
     "num_train_epochs": (1, 100),
     "max_seq_length": (128, 8192),
+    "train_split_ratio": (0.5, 1.0),
     "weight_decay": (0.0, 0.5),
     "use_lora": (True, False),
     "quantization_bits": (0, 4, 8),

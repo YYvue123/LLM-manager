@@ -27,6 +27,8 @@ TRAINING_PARAMS_SPEC = [
     {"key": "num_train_epochs", "label": "训练轮数", "control": "input-number", "default": 3, "min": 1, "max": 100, "group": "basic", "advanced": False},
     {"key": "max_seq_length", "label": "最大序列长度", "control": "select", "default": 512, "group": "basic", "advanced": False,
      "options": [{"value": 128, "label": "128"}, {"value": 256, "label": "256"}, {"value": 512, "label": "512"}, {"value": 1024, "label": "1024"}, {"value": 2048, "label": "2048"}, {"value": 4096, "label": "4096"}, {"value": 8192, "label": "8192"}]},
+    {"key": "train_split_ratio", "label": "训练/验证集划分", "control": "select", "default": 1.0, "group": "basic", "advanced": False,
+     "options": [{"value": 1.0, "label": "不划分"}, {"value": 0.95, "label": "95% 训练 / 5% 验证"}, {"value": 0.9, "label": "90% 训练 / 10% 验证"}, {"value": 0.85, "label": "85% 训练 / 15% 验证"}, {"value": 0.8, "label": "80% 训练 / 20% 验证"}]},
     # 学习率
     {"key": "learning_rate", "label": "学习率", "control": "select", "default": 2e-5, "group": "lr", "advanced": False,
      "options": [
@@ -145,6 +147,7 @@ class TaskCreate(BaseModel):
     source_type: str  # "base" | "finetuned"
     source_id: int  # base_model_id 或 parent_model_id
     dataset_id: int
+    val_dataset_id: int | None = None  # 可选，按文件指定验证集
     gpu_count: int = 1
     training_config: dict | None = None  # 训练超参数，可选
 
@@ -291,6 +294,12 @@ async def list_tasks(
     if creator_ids:
         ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
         creator_map = {r[0]: r[1] for r in ur.all()}
+    dataset_ids = {t.dataset_id for t in items}
+    dataset_ids.update(t.val_dataset_id for t in items if getattr(t, "val_dataset_id", None))
+    dataset_map = {}
+    if dataset_ids:
+        ds_r = await db.execute(select(Dataset.id, Dataset.name).where(Dataset.id.in_(dataset_ids)))
+        dataset_map = {r[0]: r[1] for r in ds_r.all()}
     def _fmt_duration(sec):
         if sec is None or sec < 0:
             return None
@@ -304,7 +313,9 @@ async def list_tasks(
         "items": [
             {
                 "id": t.id, "name": t.name, "source_name": t.source_name,
-                "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
+                "dataset_id": t.dataset_id, "dataset_name": dataset_map.get(t.dataset_id, "-"),
+                "val_dataset_id": getattr(t, "val_dataset_id", None),
+                "val_dataset_name": dataset_map.get(t.val_dataset_id, "-") if getattr(t, "val_dataset_id", None) else "-",
                 "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
                 "created_model_id": t.created_model_id,
                 "training_duration_seconds": getattr(t, "training_duration_seconds", None),
@@ -342,7 +353,7 @@ async def get_task(
         ur = await db.execute(select(User.username).where(User.id == t.created_by))
         u = ur.scalar_one_or_none()
         if u:
-            creator_name = u[0]
+            creator_name = u
     tc = {}
     try:
         tc = json.loads(t.training_config or "{}")
@@ -363,10 +374,21 @@ async def get_task(
             return f"{h}时{m}分{s}秒"
         return f"{m}分{s}秒"
 
+    dataset_name, val_dataset_name = "-", "-"
+    if t.dataset_id:
+        dr = await db.execute(select(Dataset.name).where(Dataset.id == t.dataset_id))
+        dn = dr.scalar_one_or_none()
+        dataset_name = dn if dn else "-"
+    if getattr(t, "val_dataset_id", None):
+        vr = await db.execute(select(Dataset.name).where(Dataset.id == t.val_dataset_id))
+        vn = vr.scalar_one_or_none()
+        val_dataset_name = vn if vn else "-"
+
     return {
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
-        "dataset_id": t.dataset_id,
+        "dataset_id": t.dataset_id, "dataset_name": dataset_name,
+        "val_dataset_id": getattr(t, "val_dataset_id", None), "val_dataset_name": val_dataset_name,
         "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
         "training_config": tc,
         "script_command": getattr(t, "script_command", None) or "",
@@ -403,10 +425,18 @@ async def create_task(
             raise HTTPException(404, "微调模型不存在")
         source_name = f"{m.name} ({m.version})"
     cfg = validate_training_config(data.training_config)
+    if data.val_dataset_id and data.val_dataset_id == data.dataset_id:
+        raise HTTPException(400, "验证集不能与训练集相同")
     # 获取数据集路径、模型路径用于生成脚本
     ds_r = await db.execute(select(Dataset).where(Dataset.id == data.dataset_id))
     ds = ds_r.scalar_one_or_none()
     dataset_path = ds.file_path if ds else f"{settings.UPLOAD_DIR}/dataset_{data.dataset_id}.json"
+    val_dataset_path = None
+    if data.val_dataset_id:
+        val_r = await db.execute(select(Dataset).where(Dataset.id == data.val_dataset_id))
+        val_ds = val_r.scalar_one_or_none()
+        if val_ds:
+            val_dataset_path = val_ds.file_path
     if data.source_type == "base":
         b_r = await db.execute(select(BaseModelRecord).where(BaseModelRecord.id == data.source_id))
         b = b_r.scalar_one_or_none()
@@ -426,6 +456,7 @@ async def create_task(
             output_dir=output_dir.replace("{task_id}", "TASK_ID"),
             training_config=cfg,
             gpu_count=data.gpu_count,
+            val_dataset_path=val_dataset_path,
         )
     except Exception:
         pass
@@ -435,6 +466,7 @@ async def create_task(
         parent_model_id=data.source_id if data.source_type == "finetuned" else None,
         source_name=source_name,
         dataset_id=data.dataset_id,
+        val_dataset_id=data.val_dataset_id,
         gpu_count=data.gpu_count,
         training_config=json.dumps(cfg),
         script_command=script_cmd,

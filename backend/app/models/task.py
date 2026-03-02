@@ -15,6 +15,7 @@ class Task(Base):
     parent_model_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 来自微调模型（继续微调）
     source_name: Mapped[str] = mapped_column(String(255), default="")    # 展示用：基础/父模型名称
     dataset_id: Mapped[int] = mapped_column(Integer)
+    val_dataset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 可选验证集，按文件指定时使用
     gpu_count: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(50), default="pending")  # pending, running, completed, failed
     progress: Mapped[float] = mapped_column(Float, default=0.0)

@@ -165,7 +165,7 @@ async def get_user(
         cr = await db.execute(select(User.username).where(User.id == u.created_by))
         r = cr.scalar_one_or_none()
         if r:
-            d["created_by_username"] = r[0]
+            d["created_by_username"] = r
     return d
 
 

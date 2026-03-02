@@ -13,6 +13,7 @@ def generate_training_script(
     output_dir: str,
     training_config: dict,
     gpu_count: int = 1,
+    val_dataset_path: str | None = None,
 ) -> str:
     """
     生成训练脚本命令（LMFlow / HuggingFace 风格）
@@ -34,6 +35,15 @@ def generate_training_script(
     lora_dropout = training_config.get("lora_dropout", 0.05)
     bf16 = training_config.get("bf16", True)
     fp16 = training_config.get("fp16", False)
+    train_split = training_config.get("train_split_ratio", 1.0)
+
+    # 数据集划分：按文件指定验证集 或 自动划分比例
+    if val_dataset_path:
+        data_line = f'  --data_path "{dataset_path}" \\\n  --eval_data_path "{val_dataset_path}" \\'
+    elif train_split < 1.0:
+        data_line = f'  --data_path "{dataset_path}" \\\n  --train_split_ratio {train_split} \\'
+    else:
+        data_line = f'  --data_path "{dataset_path}" \\'
 
     # 精度
     if fp16:
@@ -56,7 +66,7 @@ def generate_training_script(
 
 python scripts/train.py \\
   --model_name_or_path "{model_path}" \\
-  --data_path "{dataset_path}" \\
+  {data_line}
   --output_dir "{output_dir}" \\
   --learning_rate {lr} \\
   --per_device_train_batch_size {batch} \\

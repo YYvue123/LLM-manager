@@ -323,3 +323,34 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 ## API 文档
 
 启动后端后访问：`http://localhost:8000/docs`（Swagger UI）
+
+---
+
+## 更新记录
+
+### 2025-02
+
+**数据集、验证集展示**
+- 任务管理：列表新增「数据集」「验证集」列，详情中增加对应字段；`list_tasks`、`get_task` 返回 `dataset_name`、`val_dataset_name`
+- 微调模型：列表新增「数据集」「验证集」列（通过 `task_id` 关联），详情中增加对应字段；`list_models`、`get_model` 返回 `dataset_name`、`val_dataset_name`
+
+**在线推理测试**
+- 后端：新增 `POST /models/{id}/chat`，请求体 `{"prompt": "..."}`，返回 `{"content": "...", "model": "...", "prompt": "..."}`；当前为模拟响应，接入 vLLM 等推理服务后可改为真实调用
+- 前端：列表操作列、详情弹窗底部新增「推理测试」按钮；点击打开弹窗，输入 prompt → 发送 → 展示模型回复
+
+**训练/验证集划分**
+- 自动划分：新增参数 `train_split_ratio`（不划分 / 95:5 / 90:10 / 85:15 / 80:20），训练脚本生成 `--train_split_ratio`
+- 按文件指定：新增可选字段 `val_dataset_id`，可单独选择验证集；选择后优先于 `train_split_ratio`，训练脚本生成 `--eval_data_path`；验证集不可与训练集相同
+- 当已按文件指定验证集时，「训练/验证集划分」置灰并提示「（已按文件指定验证集时无效）」
+- 验证集标签旁增加问号图标，hover 提示说明
+
+**训练时长**
+- Task 新增 `training_started_at`、`training_duration_seconds`；状态变为 running 时记录开始时间，完成/失败时计算总时长
+- 列表与详情展示训练时长（如「2分30秒」「1时15分20秒」）
+
+**动态页面标题**
+- 各路由增加 `meta.title`，路由切换后设置 `document.title`，格式：「{页面名称} - LLM 微调平台」
+
+**Bug 修复**
+- 详情弹窗中创建人、数据集、验证集显示不全：后端 `scalar_one_or_none()` 返回标量时误用 `[0]` 导致只返回首字符，已修复
+- 前端详情 `el-descriptions` 增加 `full-content` 样式、`label-width`，确保长文本完整显示

@@ -46,6 +46,12 @@
         <el-table-column prop="size_gb" label="模型大小" width="100" sortable="custom">
           <template #default="{ row }">{{ row.size_gb }} GB</template>
         </el-table-column>
+        <el-table-column prop="dataset_name" label="数据集" width="120">
+          <template #default="{ row }">{{ row.dataset_name || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="val_dataset_name" label="验证集" width="120">
+          <template #default="{ row }">{{ row.val_dataset_name || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="lineage" label="Lineage" min-width="220" show-overflow-tooltip />
         <el-table-column prop="deployed" label="部署状态" width="100" sortable="custom">
           <template #default="{ row }">
@@ -62,6 +68,7 @@
           <template #default="{ row }">
             <div class="op-btns">
               <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
+              <el-button link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
               <el-dropdown trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
                 <el-button link type="primary" size="small">下载</el-button>
                 <template #dropdown>
@@ -105,12 +112,14 @@
     <!-- 详情弹窗 -->
     <el-dialog v-model="showDetail" title="微调模型详情" width="640px" @opened="drawMetricsChart">
       <template v-if="detail">
-        <el-descriptions :column="1" border>
+        <el-descriptions :column="1" border class="detail-desc full-content" label-align="left" :label-width="100">
         <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
         <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
         <el-descriptions-item label="根基础模型">{{ detail.root_base_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
         <el-descriptions-item label="模型大小">{{ detail.size_gb }} GB</el-descriptions-item>
+        <el-descriptions-item label="数据集">{{ detail.dataset_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="Lineage">{{ detail.lineage || '-' }}</el-descriptions-item>
         <el-descriptions-item label="部署状态">
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
@@ -141,8 +150,35 @@
           </el-descriptions>
         </div>
       </template>
+      <template #footer>
+        <el-button type="primary" plain @click="openInference(detail)">推理测试</el-button>
+        <el-button @click="showDetail = false">关闭</el-button>
+      </template>
     </el-dialog>
 
+    <!-- 推理测试弹窗 -->
+    <el-dialog v-model="showInference" title="在线推理测试" width="560px" :close-on-click-modal="false">
+      <template v-if="inferenceModel">
+        <div class="inference-model-name">{{ inferenceModel.name }} {{ inferenceModel.version }}</div>
+        <el-input
+          v-model="inferencePrompt"
+          type="textarea"
+          :rows="4"
+          placeholder="输入 prompt 测试模型回复..."
+          class="inference-prompt"
+        />
+        <div v-if="inferenceResult" class="inference-result">
+          <div class="inference-result-label">模型回复：</div>
+          <div class="inference-result-content">{{ inferenceResult }}</div>
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="showInference = false">关闭</el-button>
+        <el-button type="primary" :loading="inferenceLoading" @click="runInference">
+          发送
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -174,6 +210,11 @@ const sortOrder = ref('desc')
 const showDetail = ref(false)
 const detail = ref(null)
 const deleting = ref(false)
+const showInference = ref(false)
+const inferenceModel = ref(null)
+const inferencePrompt = ref('')
+const inferenceResult = ref('')
+const inferenceLoading = ref(false)
 
 function formatDate(s) {
   if (!s) return '-'
@@ -227,6 +268,7 @@ function onSortChange({ prop, order }) {
 
 const TRAINING_PARAM_LABELS = {
   use_lora: '启用 LoRA',
+  quantization_bits: '量化位数',
   learning_rate: '学习率',
   warmup_ratio: '预热比例',
   lr_scheduler_type: '学习率调度',
@@ -234,6 +276,7 @@ const TRAINING_PARAM_LABELS = {
   gradient_accumulation_steps: '梯度累积步数',
   num_train_epochs: '训练轮数',
   max_seq_length: '最大序列长度',
+  train_split_ratio: '训练/验证集划分',
   weight_decay: '权重衰减',
   lora_r: 'LoRA Rank',
   lora_alpha: 'LoRA Alpha',
@@ -273,6 +316,30 @@ async function loadData() {
 async function openDetail(id) {
   detail.value = await modelsApi.get(id)
   showDetail.value = true
+}
+
+function openInference(row) {
+  inferenceModel.value = row
+  inferencePrompt.value = ''
+  inferenceResult.value = ''
+  showInference.value = true
+}
+
+async function runInference() {
+  if (!inferenceModel.value || !inferencePrompt.value.trim()) {
+    ElMessage.warning('请输入 prompt')
+    return
+  }
+  inferenceLoading.value = true
+  inferenceResult.value = ''
+  try {
+    const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim() })
+    inferenceResult.value = res.content || '(无回复)'
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '推理失败')
+  } finally {
+    inferenceLoading.value = false
+  }
 }
 
 function drawMetricsChart() {
@@ -365,6 +432,13 @@ onMounted(async () => {
 .toolbar > * { flex-shrink: 0; }
 .models-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
+.detail-desc { margin-bottom: 16px; }
+.full-content :deep(.el-descriptions__content),
+.full-content :deep(.el-descriptions__label) {
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
@@ -375,4 +449,26 @@ onMounted(async () => {
   gap: 0 12px;
 }
 .op-btns .el-button { margin: 0; }
+.inference-model-name {
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 12px;
+}
+.inference-prompt { margin-bottom: 16px; }
+.inference-result {
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+.inference-result-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 8px;
+}
+.inference-result-content {
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 </style>

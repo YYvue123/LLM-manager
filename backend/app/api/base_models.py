@@ -103,7 +103,7 @@ async def get_base_model(
         ur = await db.execute(select(User.username).where(User.id == m.created_by))
         u = ur.scalar_one_or_none()
         if u:
-            creator_name = u[0]
+            creator_name = u
     return {
         "id": m.id, "name": m.name, "source_path": m.source_path, "version": m.version,
         "size_gb": m.size_gb, "description": m.description,

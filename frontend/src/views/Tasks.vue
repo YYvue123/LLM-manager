@@ -54,6 +54,12 @@
         <el-table-column prop="source_name" label="训练源" width="200">
           <template #default="{ row }">{{ row.source_name || '-' }}</template>
         </el-table-column>
+        <el-table-column prop="dataset_name" label="数据集" width="120">
+          <template #default="{ row }">{{ row.dataset_name || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="val_dataset_name" label="验证集" width="120">
+          <template #default="{ row }">{{ row.val_dataset_name || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="gpu_count" label="GPU 数量" width="100" sortable="custom" />
         <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }">
@@ -134,6 +140,17 @@
             <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="验证集">
+          <template #label>
+            <span>验证集</span>
+            <el-tooltip content="按文件指定验证集，不选则使用下方训练/验证划分比例" placement="top">
+              <el-icon class="label-tip"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </template>
+          <el-select v-model="createForm.val_dataset_id" placeholder="不指定（使用训练/验证划分）" clearable style="width: 100%">
+            <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" :disabled="d.id === createForm.dataset_id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="GPU 数量" prop="gpu_count">
           <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" />
         </el-form-item>
@@ -155,6 +172,9 @@
                 <el-form-item :label="spec.label" :prop="'training_config.' + spec.key">
                   <template v-if="isLoraParam(spec.key) && !createForm.training_config.use_lora">
                     <span class="disabled-hint">（关闭 LoRA 时无效）</span>
+                  </template>
+                  <template v-else-if="spec.key === 'train_split_ratio' && createForm.val_dataset_id">
+                    <span class="disabled-hint">（已按文件指定验证集时无效）</span>
                   </template>
                   <template v-else>
                     <el-select
@@ -244,12 +264,14 @@
     <!-- 任务详情弹窗 -->
     <el-dialog v-model="showDetail" title="任务详情" width="720px" @open="startPollDetail" @close="stopPollDetail">
       <template v-if="detail">
-        <el-descriptions :column="2" border class="detail-desc">
+        <el-descriptions :column="2" border class="detail-desc full-content" label-align="left" :label-width="100">
           <el-descriptions-item label="任务名称">{{ detail.name }}</el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag :type="statusType(detail.status)">{{ detail.status }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
+          <el-descriptions-item label="数据集">{{ detail.dataset_name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
           <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
@@ -304,7 +326,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
-import { DocumentCopy } from '@element-plus/icons-vue'
+import { DocumentCopy, QuestionFilled } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
@@ -336,6 +358,7 @@ const createForm = reactive({
   source_type: 'base',
   source_id: null,
   dataset_id: null,
+  val_dataset_id: null,
   gpu_count: 1,
   training_config: {}
 })
@@ -506,6 +529,7 @@ function resetCreate() {
   createForm.source_type = 'base'
   createForm.source_id = null
   createForm.dataset_id = null
+  createForm.val_dataset_id = null
   createForm.gpu_count = 1
   selectedPreset.value = 'lora_default'
   estimateResult.value = null
@@ -523,6 +547,7 @@ const TRAINING_PARAM_LABELS = {
   gradient_accumulation_steps: '梯度累积步数',
   num_train_epochs: '训练轮数',
   max_seq_length: '最大序列长度',
+  train_split_ratio: '训练/验证集划分',
   weight_decay: '权重衰减',
   lora_r: 'LoRA Rank',
   lora_alpha: 'LoRA Alpha',
@@ -551,6 +576,7 @@ async function submitCreate() {
       source_type: createForm.source_type,
       source_id: Number(createForm.source_id),
       dataset_id: Number(createForm.dataset_id),
+      val_dataset_id: createForm.val_dataset_id ? Number(createForm.val_dataset_id) : null,
       gpu_count: Number(createForm.gpu_count) || 1,
       training_config: { ...createForm.training_config }
     })
@@ -673,6 +699,7 @@ async function handleCopy(row) {
   createForm.source_type = full.base_model_id ? 'base' : 'finetuned'
   createForm.source_id = full.base_model_id || full.parent_model_id
   createForm.dataset_id = full.dataset_id
+  createForm.val_dataset_id = full.val_dataset_id ?? null
   createForm.gpu_count = full.gpu_count || 1
   const defaults = {}
   for (const s of trainingParamsSpec.value) defaults[s.key] = s.default
@@ -739,6 +766,12 @@ onUnmounted(() => {
 .estimate-box h5 { margin: 0 0 8px; font-size: 13px; color: #606266; }
 .estimate-row { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: #303133; }
 .detail-desc { margin-bottom: 20px; }
+.full-content :deep(.el-descriptions__content),
+.full-content :deep(.el-descriptions__label) {
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
@@ -776,6 +809,7 @@ onUnmounted(() => {
 }
 .param-group .el-collapse { --el-collapse-header-bg-color: transparent; }
 .disabled-hint { font-size: 12px; color: var(--el-text-color-placeholder); }
+.label-tip { margin-left: 4px; font-size: 14px; color: var(--el-text-color-secondary); cursor: help; vertical-align: middle; }
 .script-box {
   max-height: 400px;
   overflow: auto;

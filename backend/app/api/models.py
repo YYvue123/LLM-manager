@@ -2,6 +2,7 @@
 import json
 import os
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
@@ -9,7 +10,7 @@ import uuid
 
 from app.config import settings
 from app.database import get_db
-from app.models import FinetunedModel, Task, User
+from app.models import FinetunedModel, Task, User, Dataset
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
@@ -69,12 +70,31 @@ async def list_models(
     if creator_ids:
         ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
         creator_map = {r[0]: r[1] for r in ur.all()}
+    task_ids = [m.task_id for m in items if m.task_id]
+    task_dataset_map = {}
+    if task_ids:
+        tr = await db.execute(select(Task.id, Task.dataset_id, Task.val_dataset_id).where(Task.id.in_(task_ids)))
+        task_rows = {r[0]: (r[1], r[2]) for r in tr.all()}
+        all_ds_ids = set()
+        for tid, (did, vid) in task_rows.items():
+            if did:
+                all_ds_ids.add(did)
+            if vid:
+                all_ds_ids.add(vid)
+        ds_map = {}
+        if all_ds_ids:
+            dsr = await db.execute(select(Dataset.id, Dataset.name).where(Dataset.id.in_(all_ds_ids)))
+            ds_map = {r[0]: r[1] for r in dsr.all()}
+        for tid, (did, vid) in task_rows.items():
+            task_dataset_map[tid] = (ds_map.get(did, "-") if did else "-", ds_map.get(vid, "-") if vid else "-")
     return {
         "items": [
             {
                 "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
                 "deployed": bool(m.deployed), "endpoint": m.endpoint,
+                "dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[0] if m.task_id else "-",
+                "val_dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[1] if m.task_id else "-",
                 "created_at": m.created_at.isoformat(),
                 "created_by": getattr(m, "created_by", None),
                 "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
@@ -139,18 +159,31 @@ async def get_model(
         ur = await db.execute(select(User.username).where(User.id == m.created_by))
         u = ur.scalar_one_or_none()
         if u:
-            creator_name = u[0]
+            creator_name = u
     training_config = {}
     try:
         training_config = json.loads(getattr(m, "training_config", None) or "{}")
     except Exception:
         pass
+    dataset_name, val_dataset_name = "-", "-"
+    if m.task_id:
+        tr = await db.execute(select(Task.dataset_id, Task.val_dataset_id).where(Task.id == m.task_id))
+        task_row = tr.first()
+        if task_row and task_row[0]:
+            dr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[0]))
+            dn = dr.scalars().first()
+            dataset_name = dn if dn else "-"
+        if task_row and task_row[1]:
+            vr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[1]))
+            vn = vr.scalars().first()
+            val_dataset_name = vn if vn else "-"
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
         "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
-        "task_id": m.task_id, "loss_history": loss_history,
+        "task_id": m.task_id, "dataset_name": dataset_name, "val_dataset_name": val_dataset_name,
+        "loss_history": loss_history,
         "mlflow_metrics": mlflow_metrics,
         "training_config": training_config,
         "created_at": m.created_at.isoformat(),
@@ -220,6 +253,33 @@ async def download_model_file(
     if not os.path.isfile(fp):
         raise HTTPException(404, f"文件 {file} 不存在")
     return FileResponse(fp, filename=f"{m.name}-{m.version}-{file}".replace(" ", "-"))
+
+
+class ChatRequest(BaseModel):
+    prompt: str
+
+
+@router.post("/{model_id}/chat")
+async def chat_inference(
+    model_id: int,
+    body: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:view")),
+):
+    """在线推理测试：输入 prompt，返回模型回复（当前为模拟响应，接入真实推理服务后可替换）"""
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    prompt = (body.prompt or "").strip()
+    if not prompt:
+        raise HTTPException(400, "请输入 prompt")
+    # 模拟推理响应（接入 vLLM/OpenAI 兼容 API 后可替换为真实调用）
+    mock_content = f"[模拟回复] 针对您的问题「{prompt[:50]}{'...' if len(prompt) > 50 else ''}」，当前为 Mock 推理模式。接入真实推理服务后此处将返回模型的实际输出。"
+    return {"content": mock_content, "model": m.name, "prompt": prompt}
 
 
 @router.post("/{model_id}/deploy")
