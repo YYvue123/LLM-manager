@@ -295,6 +295,29 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+已完成以下修改：
+1. 新增 Cursor 权限规则
+已创建 .cursor/rules/permission-workflow.mdc，在新增页面或按钮时，只要编辑 frontend/src/**/*.vue、backend/app/api/**/*.py 等文件，规则会自动生效，提醒完成权限相关步骤。
+规则要点：
+前端按钮加 v-if="userStore.hasPermission('resource:action')"
+后端 API 加 require_permission("resource:action")
+在 permissions.json 中增加对应权限
+在 permission_loader.py 中补充 action 名称
+在 rbac.py 中为角色分配新权限
+执行 npm run collect-permissions 更新权限收集
+2. 为下载按钮增加权限控制
+文件	修改
+permissions.json	新增 model:download（模型下载）
+permission_loader.py	增加 "download": "下载"
+models.py	下载接口改用 require_permission("model:download")
+rbac.py	研究员、访客角色增加 model:download
+Models.vue	下载下拉菜单增加 v-if="userStore.hasPermission('model:download')"
+已执行 npm run collect-permissions，model:download 已写入 permissions.discovered.json。
+后续建议：新增功能时，先在提示中加上 @permission-workflow 或说明「需要加权限控制」，即可让 AI 按该规则完成前端、后端、权限配置和收集。
+
+
+
+
 变更已完成，总结如下：
 1. 数据集、验证集展示
 任务管理

@@ -61,7 +61,7 @@ RESEARCHER_PERMISSIONS = [
     "dataset:list", "dataset:view", "dataset:create", "dataset:delete",
     "base_model:list", "base_model:view",
     "task:list", "task:view", "task:create", "task:stop", "task:delete",
-    "model:list", "model:view", "model:deploy", "model:undeploy", "model:delete",
+    "model:list", "model:view", "model:inference", "model:download", "model:deploy", "model:undeploy", "model:delete",
     "notification:view_mine",
 ]
 
@@ -71,7 +71,7 @@ VIEWER_PERMISSIONS = [
     "dataset:list", "dataset:view",
     "base_model:list", "base_model:view",
     "task:list", "task:view",
-    "model:list", "model:view",
+    "model:list", "model:view", "model:inference", "model:download",
     "notification:view_mine",
 ]
 

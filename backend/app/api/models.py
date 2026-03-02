@@ -233,7 +233,7 @@ async def download_model_file(
     model_id: int,
     file: str = Query(..., description="文件名，如 adapter_config.json"),
     db: AsyncSession = Depends(get_db),
-    current: User = Depends(require_permission("model:view")),
+    current: User = Depends(require_permission("model:download")),
 ):
     """下载模型目录下的指定文件"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
@@ -264,7 +264,7 @@ async def chat_inference(
     model_id: int,
     body: ChatRequest,
     db: AsyncSession = Depends(get_db),
-    current: User = Depends(require_permission("model:view")),
+    current: User = Depends(require_permission("model:inference")),
 ):
     """在线推理测试：输入 prompt，返回模型回复（当前为模拟响应，接入真实推理服务后可替换）"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))

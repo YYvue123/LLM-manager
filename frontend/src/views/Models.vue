@@ -68,8 +68,8 @@
           <template #default="{ row }">
             <div class="op-btns">
               <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
-              <el-button link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
-              <el-dropdown trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
+              <el-button v-if="userStore.hasPermission('model:inference')" link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
+              <el-dropdown v-if="userStore.hasPermission('model:download')" trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
                 <el-button link type="primary" size="small">下载</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
@@ -151,7 +151,7 @@
         </div>
       </template>
       <template #footer>
-        <el-button type="primary" plain @click="openInference(detail)">推理测试</el-button>
+        <el-button v-if="userStore.hasPermission('model:inference')" type="primary" plain @click="openInference(detail)">推理测试</el-button>
         <el-button @click="showDetail = false">关闭</el-button>
       </template>
     </el-dialog>

@@ -351,6 +351,11 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **动态页面标题**
 - 各路由增加 `meta.title`，路由切换后设置 `document.title`，格式：「{页面名称} - LLM 微调平台」
 
+**权限**
+- 推理测试：新增 `model:inference` 权限，列表/详情「推理测试」按钮需此权限；`POST /models/{id}/chat` 接口校验
+- 模型下载：新增 `model:download` 权限，列表「下载」下拉需此权限；`GET /models/{id}/download` 接口校验
+- 新增 Cursor 规则 `.cursor/rules/permission-workflow.mdc`：约定新增页面/按钮时的权限配置流程（前端 hasPermission、后端 require_permission、permissions.json、rbac.py、collect-permissions）
+
 **Bug 修复**
 - 详情弹窗中创建人、数据集、验证集显示不全：后端 `scalar_one_or_none()` 返回标量时误用 `[0]` 导致只返回首字符，已修复
 - 前端详情 `el-descriptions` 增加 `full-content` 样式、`label-width`，确保长文本完整显示

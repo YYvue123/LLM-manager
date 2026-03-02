@@ -55,7 +55,9 @@ Thumbs.db
 .mypy_cache/
 
 # ============ Cursor ============
-.cursor/
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/*
 
 # ============ Temporary ============
 *.tmp

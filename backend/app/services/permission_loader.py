@@ -12,6 +12,8 @@ ACTION_NAMES = {
     "delete": "删除",
     "deploy": "部署",
     "undeploy": "停止部署",
+    "inference": "推理测试",
+    "download": "下载",
     "stop": "停止",
 }
 

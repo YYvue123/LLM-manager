@@ -7,6 +7,8 @@
   "dataset:view",
   "model:delete",
   "model:deploy",
+  "model:download",
+  "model:inference",
   "model:undeploy",
   "notification:list",
   "role:list",
