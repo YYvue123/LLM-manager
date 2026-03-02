@@ -98,7 +98,7 @@ async def list_all_models(
     q = q.order_by(FinetunedModel.created_at.desc())
     result = await db.execute(q)
     items = result.scalars().all()
-    return [{"id": m.id, "name": m.name, "version": m.version, "lineage": m.lineage} for m in items]
+    return [{"id": m.id, "name": m.name, "version": m.version, "lineage": m.lineage, "size_gb": m.size_gb} for m in items]
 
 
 @router.get("/{model_id}")

@@ -65,6 +65,9 @@
             <el-progress :percentage="Math.round(row.progress)" :status="row.status === 'failed' ? 'exception' : undefined" />
           </template>
         </el-table-column>
+        <el-table-column prop="training_duration_display" label="训练时长" width="110">
+          <template #default="{ row }">{{ row.training_duration_display || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
@@ -223,6 +226,14 @@
             </el-collapse>
           </template>
         </div>
+        <div v-if="estimateResult" class="estimate-box">
+          <h5>显存/时间预估</h5>
+          <div class="estimate-row">
+            <span>单卡显存：约 {{ estimateResult.vram_per_gpu_gb }} GB</span>
+            <span>预计步数：{{ estimateResult.estimated_steps }}</span>
+            <span>预计耗时：约 {{ estimateResult.estimated_time_minutes }} 分钟</span>
+          </div>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -240,6 +251,7 @@
           </el-descriptions-item>
           <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
+          <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
         <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
@@ -289,7 +301,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { DocumentCopy } from '@element-plus/icons-vue'
@@ -338,6 +350,7 @@ const finetunedModels = ref([])
 const datasets = ref([])
 const creating = ref(false)
 const retryingId = ref(null)
+const estimateResult = ref(null)
 
 const showDetail = ref(false)
 const detail = ref(null)
@@ -439,7 +452,35 @@ const orderedGroups = computed(() => {
 })
 
 function isLoraParam(key) {
-  return ['lora_r', 'lora_alpha', 'lora_dropout'].includes(key)
+  return ['lora_r', 'lora_alpha', 'lora_dropout', 'quantization_bits'].includes(key)
+}
+
+async function fetchEstimate() {
+  if (!showCreate.value || !createForm.source_id || !createForm.dataset_id) {
+    estimateResult.value = null
+    return
+  }
+  const cfg = createForm.training_config || {}
+  const modelSize = createForm.source_type === 'base'
+    ? (baseModels.value.find((m) => m.id === createForm.source_id)?.size_gb ?? 7)
+    : (finetunedModels.value.find((m) => m.id === createForm.source_id)?.size_gb ?? 7)
+  const sampleCount = datasets.value.find((d) => d.id === createForm.dataset_id)?.sample_count ?? 1000
+  try {
+    const res = await tasksApi.estimate({
+      model_size_gb: modelSize,
+      sample_count: sampleCount,
+      batch_size: cfg.per_device_train_batch_size ?? 4,
+      grad_accum: cfg.gradient_accumulation_steps ?? 4,
+      epochs: cfg.num_train_epochs ?? 3,
+      max_seq_length: cfg.max_seq_length ?? 512,
+      use_lora: cfg.use_lora ?? true,
+      quantization_bits: cfg.quantization_bits ?? 0,
+      gpu_count: createForm.gpu_count ?? 1
+    })
+    estimateResult.value = res
+  } catch {
+    estimateResult.value = null
+  }
 }
 
 function initTrainingConfigDefaults() {
@@ -467,12 +508,14 @@ function resetCreate() {
   createForm.dataset_id = null
   createForm.gpu_count = 1
   selectedPreset.value = 'lora_default'
+  estimateResult.value = null
   initTrainingConfigDefaults()
   applyPreset('lora_default')
 }
 
 const TRAINING_PARAM_LABELS = {
   use_lora: '启用 LoRA',
+  quantization_bits: '量化位数',
   learning_rate: '学习率',
   warmup_ratio: '预热比例',
   lr_scheduler_type: '学习率调度',
@@ -649,6 +692,14 @@ async function handleDelete(row) {
   } catch (_) {}
 }
 
+watch(
+  () => [showCreate.value, createForm.source_id, createForm.source_type, createForm.dataset_id, createForm.gpu_count, createForm.training_config],
+  () => {
+    if (showCreate.value) fetchEstimate()
+  },
+  { deep: true }
+)
+
 onMounted(() => {
   loadData()
   loadOptions()
@@ -679,6 +730,14 @@ onUnmounted(() => {
 .toolbar > * { flex-shrink: 0; }
 .tasks-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
+.estimate-box {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: #f5f7fa;
+  border-radius: 6px;
+}
+.estimate-box h5 { margin: 0 0 8px; font-size: 13px; color: #606266; }
+.estimate-row { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: #303133; }
 .detail-desc { margin-bottom: 20px; }
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }

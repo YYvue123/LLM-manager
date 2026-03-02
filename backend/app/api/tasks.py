@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update, or_, asc, desc
@@ -40,8 +41,10 @@ TRAINING_PARAMS_SPEC = [
     {"key": "warmup_ratio", "label": "预热比例", "control": "slider", "default": 0.03, "min": 0, "max": 0.2, "step": 0.01, "group": "lr", "advanced": False},
     {"key": "lr_scheduler_type", "label": "学习率调度", "control": "select", "default": "cosine", "group": "lr", "advanced": False,
      "options": [{"value": "cosine", "label": "cosine"}, {"value": "linear", "label": "linear"}, {"value": "constant", "label": "constant"}]},
-    # LoRA
+    # LoRA / QLoRA
     {"key": "use_lora", "label": "启用 LoRA", "control": "switch", "default": True, "group": "lora", "advanced": False},
+    {"key": "quantization_bits", "label": "量化位数 (QLoRA)", "control": "select", "default": 0, "group": "lora", "advanced": False,
+     "options": [{"value": 0, "label": "无"}, {"value": 4, "label": "4bit (QLoRA)"}, {"value": 8, "label": "8bit"}]},
     {"key": "lora_r", "label": "LoRA Rank", "control": "select", "default": 8, "group": "lora", "advanced": False,
      "options": [{"value": 4, "label": "4"}, {"value": 8, "label": "8"}, {"value": 16, "label": "16"}, {"value": 32, "label": "32"}, {"value": 64, "label": "64"}, {"value": 128, "label": "128"}]},
     {"key": "lora_alpha", "label": "LoRA Alpha", "control": "select", "default": 16, "group": "lora", "advanced": False,
@@ -54,7 +57,7 @@ TRAINING_PARAMS_SPEC = [
     {"key": "fp16", "label": "FP16 混合精度", "control": "switch", "default": False, "group": "advanced", "advanced": True},
 ]
 
-GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA", "advanced": "高级参数"}
+GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA / QLoRA", "advanced": "高级参数"}
 
 
 @router.get("/training-params-spec")
@@ -72,6 +75,69 @@ async def get_training_params_spec(
         "presets": presets,
         "defaults": DEFAULT_TRAINING_CONFIG,
     }
+
+
+def _estimate_vram_and_time(
+    model_size_gb: float,
+    sample_count: int,
+    batch_size: int,
+    grad_accum: int,
+    epochs: int,
+    max_seq_length: int,
+    use_lora: bool,
+    quantization_bits: int,
+    gpu_count: int,
+) -> dict:
+    """粗略预估显存(GB)和训练时间(分钟)"""
+    # 显存预估（单卡，经验公式）
+    if not use_lora:
+        vram_gb = model_size_gb * 5.5 + batch_size * max_seq_length * 0.004  # 全量微调
+    elif quantization_bits == 4:
+        vram_gb = model_size_gb * 0.6 + batch_size * max_seq_length * 0.003 + 2  # QLoRA 4bit
+    elif quantization_bits == 8:
+        vram_gb = model_size_gb * 1.2 + batch_size * max_seq_length * 0.003 + 1.5  # QLoRA 8bit
+    else:
+        vram_gb = model_size_gb * 2.2 + batch_size * max_seq_length * 0.003 + 1  # LoRA
+
+    effective_batch = batch_size * grad_accum * gpu_count
+    steps = max(1, int((sample_count / effective_batch) * epochs)) if sample_count > 0 else 100 * epochs
+    # 每步约 2-4 秒（7B 级别），按模型规模缩放
+    sec_per_step = 2.5 * (model_size_gb / 7.0) ** 0.6
+    time_minutes = round(steps * sec_per_step / 60, 1)
+
+    return {
+        "vram_gb": round(vram_gb, 1),
+        "vram_per_gpu_gb": round(vram_gb / gpu_count, 1),
+        "estimated_steps": steps,
+        "estimated_time_minutes": time_minutes,
+    }
+
+
+@router.get("/estimate")
+async def estimate_training(
+    model_size_gb: float = Query(7.0, ge=0.1, le=500, description="模型大小(GB)"),
+    sample_count: int = Query(1000, ge=1, le=10000000),
+    batch_size: int = Query(4, ge=1, le=64),
+    grad_accum: int = Query(4, ge=1, le=128),
+    epochs: int = Query(3, ge=1, le=100),
+    max_seq_length: int = Query(512, ge=128, le=8192),
+    use_lora: bool = Query(True),
+    quantization_bits: int = Query(0, ge=0, le=8),
+    gpu_count: int = Query(1, ge=1, le=8),
+    _: User = Depends(get_current_user),
+):
+    """显存与训练时间预估"""
+    return _estimate_vram_and_time(
+        model_size_gb=model_size_gb,
+        sample_count=sample_count,
+        batch_size=batch_size,
+        grad_accum=grad_accum,
+        epochs=epochs,
+        max_seq_length=max_seq_length,
+        use_lora=use_lora,
+        quantization_bits=quantization_bits,
+        gpu_count=gpu_count,
+    )
 
 
 class TaskCreate(BaseModel):
@@ -101,6 +167,18 @@ def _next_version(parent_version: str) -> str:
 
 async def _update_task_callback(task_id: int, data: dict):
     async with async_session() as db:
+        # 训练开始：记录开始时间
+        if data.get("status") == "running":
+            data = {**data, "training_started_at": datetime.utcnow()}
+        # 训练结束：计算时长
+        if data.get("status") in ("completed", "failed"):
+            r = await db.execute(select(Task).where(Task.id == task_id))
+            t = r.scalar_one_or_none()
+            started = getattr(t, "training_started_at", None) if t else None
+            if started:
+                duration = (datetime.utcnow() - started).total_seconds()
+                data = {**data, "training_duration_seconds": duration}
+
         await db.execute(update(Task).where(Task.id == task_id).values(**data))
         # 训练完成/失败时推送通知给任务创建者
         if data.get("status") in ("completed", "failed"):
@@ -213,6 +291,15 @@ async def list_tasks(
     if creator_ids:
         ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
         creator_map = {r[0]: r[1] for r in ur.all()}
+    def _fmt_duration(sec):
+        if sec is None or sec < 0:
+            return None
+        m, s = int(sec // 60), int(sec % 60)
+        if m >= 60:
+            h, m = m // 60, m % 60
+            return f"{h}时{m}分{s}秒"
+        return f"{m}分{s}秒"
+
     return {
         "items": [
             {
@@ -220,6 +307,8 @@ async def list_tasks(
                 "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
                 "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
                 "created_model_id": t.created_model_id,
+                "training_duration_seconds": getattr(t, "training_duration_seconds", None),
+                "training_duration_display": _fmt_duration(getattr(t, "training_duration_seconds", None)),
                 "created_at": t.created_at.isoformat(),
                 "created_by": getattr(t, "created_by", None),
                 "created_by_username": creator_map.get(getattr(t, "created_by", None), "-"),
@@ -264,6 +353,16 @@ async def get_task(
         mlflow_metrics = json.loads(getattr(t, "mlflow_metrics", None) or "{}")
     except Exception:
         pass
+
+    def _fmt_duration(sec):
+        if sec is None or sec < 0:
+            return None
+        m, s = int(sec // 60), int(sec % 60)
+        if m >= 60:
+            h, m = m // 60, m % 60
+            return f"{h}时{m}分{s}秒"
+        return f"{m}分{s}秒"
+
     return {
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
@@ -274,6 +373,8 @@ async def get_task(
         "loss_history": loss_history, "mlflow_metrics": mlflow_metrics,
         "logs": t.logs or "", "error_message": t.error_message,
         "created_model_id": t.created_model_id,
+        "training_duration_seconds": getattr(t, "training_duration_seconds", None),
+        "training_duration_display": _fmt_duration(getattr(t, "training_duration_seconds", None)),
         "created_at": t.created_at.isoformat(),
         "created_by": getattr(t, "created_by", None),
         "created_by_username": creator_name,

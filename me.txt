@@ -243,6 +243,47 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+已完成，变更总结如下：
+训练时长
+数据模型（Task）
+新增 training_started_at：训练开始时间
+新增 training_duration_seconds：训练总时长（秒）
+回调逻辑（_update_task_callback）
+状态变为 running 时记录 training_started_at
+状态变为 completed 或 failed 时，根据 training_started_at 计算并写入 training_duration_seconds
+API
+列表与详情接口增加 training_duration_seconds、training_duration_display（如 "2分30秒"、"1时15分20秒"）
+前端
+任务列表新增「训练时长」列
+任务详情中展示训练时长
+数据库
+新增 training_started_at、training_duration_seconds 的迁移
+
+
+
+功能已实现，变更总结如下：
+1. QLoRA 支持（4/8bit 量化 + LoRA）
+后端
+training_params.py：新增 quantization_bits（0=无, 4=QLoRA 4bit, 8=QLoRA 8bit）
+新增预设：QLoRA 4bit、QLoRA 8bit
+validate_training_config：关闭 LoRA 时自动将 quantization_bits 设为 0
+training_script.py：生成训练命令时增加 --quantization_bits 4/8
+前端
+LoRA 组增加「量化位数」下拉：无 / 4bit (QLoRA) / 8bit
+关闭 LoRA 时，量化位数为灰色并标注「（关闭 LoRA 时无效）」
+2. 显存/时间预估
+后端
+新增 GET /tasks/estimate，参数：model_size_gb、sample_count、batch_size、grad_accum、epochs、max_seq_length、use_lora、quantization_bits、gpu_count
+返回：vram_gb、vram_per_gpu_gb、estimated_steps、estimated_time_minutes
+公式按全量微调、LoRA、QLoRA 4/8bit 分别估算显存
+前端
+创建任务弹窗底部增加「显存/时间预估」
+选择模型、数据集并修改训练参数后自动刷新预估
+展示：单卡显存、预计步数、预计耗时
+base_models/options、models/options 增加 size_gb 字段以获取模型大小
+
+
+
 两项修改已完成，变更如下：
 1. 训练完成通知
 位置：backend/app/api/tasks.py 中的 _update_task_callback

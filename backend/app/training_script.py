@@ -28,6 +28,7 @@ def generate_training_script(
     weight_decay = training_config.get("weight_decay", 0.01)
     seed = training_config.get("seed", 42)
     use_lora = training_config.get("use_lora", True)
+    quantization_bits = int(training_config.get("quantization_bits", 0))
     lora_r = training_config.get("lora_r", 8)
     lora_alpha = training_config.get("lora_alpha", 16)
     lora_dropout = training_config.get("lora_dropout", 0.05)
@@ -42,11 +43,12 @@ def generate_training_script(
     else:
         precision = ""
 
-    # LoRA 参数
+    # LoRA / QLoRA 参数
+    lora_args = ""
     if use_lora:
         lora_args = f" --use_lora --lora_r {lora_r} --lora_alpha {lora_alpha} --lora_dropout {lora_dropout}"
-    else:
-        lora_args = ""
+        if quantization_bits in (4, 8):
+            lora_args += f" --quantization_bits {quantization_bits}"
 
     cmd = f"""# 训练命令 - 任务 ID: {task_id}
 # 模型: {model_name}

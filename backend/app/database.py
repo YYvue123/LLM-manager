@@ -29,6 +29,8 @@ async def init_db():
             ("tasks", "script_command", "ALTER TABLE tasks ADD COLUMN script_command TEXT DEFAULT ''"),
             ("tasks", "mlflow_metrics", "ALTER TABLE tasks ADD COLUMN mlflow_metrics TEXT DEFAULT '{}'"),
             ("finetuned_models", "mlflow_metrics", "ALTER TABLE finetuned_models ADD COLUMN mlflow_metrics TEXT DEFAULT '{}'"),
+            ("tasks", "training_started_at", "ALTER TABLE tasks ADD COLUMN training_started_at DATETIME"),
+            ("tasks", "training_duration_seconds", "ALTER TABLE tasks ADD COLUMN training_duration_seconds REAL"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))

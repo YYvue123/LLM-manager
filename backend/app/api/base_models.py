@@ -85,7 +85,7 @@ async def list_all_base_models(
     """获取全部基础模型（用于下拉选择）"""
     result = await db.execute(select(BaseModelRecord).order_by(BaseModelRecord.name))
     items = result.scalars().all()
-    return [{"id": m.id, "name": m.name, "version": m.version} for m in items]
+    return [{"id": m.id, "name": m.name, "version": m.version, "size_gb": m.size_gb} for m in items]
 
 
 @router.get("/{model_id}")

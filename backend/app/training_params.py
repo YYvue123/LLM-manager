@@ -12,6 +12,7 @@ DEFAULT_TRAINING_CONFIG = {
     "max_seq_length": 512,
     "weight_decay": 0.01,
     "use_lora": True,
+    "quantization_bits": 0,  # 0=无量化, 4=QLoRA 4bit, 8=QLoRA 8bit
     "lora_r": 8,
     "lora_alpha": 16,
     "lora_dropout": 0.05,
@@ -31,6 +32,7 @@ TRAINING_PARAMS_BOUNDS = {
     "max_seq_length": (128, 8192),
     "weight_decay": (0.0, 0.5),
     "use_lora": (True, False),
+    "quantization_bits": (0, 4, 8),
     "lora_r": (1, 128),
     "lora_alpha": (1, 128),
     "lora_dropout": (0.0, 0.5),
@@ -58,6 +60,9 @@ def validate_training_config(config: dict) -> dict:
     lr = merged.get("learning_rate", 2e-5)
     if not (1e-6 <= lr <= 1e-2):
         merged["learning_rate"] = 2e-5
+    # QLoRA 需配合 LoRA 使用
+    if not merged.get("use_lora", True):
+        merged["quantization_bits"] = 0
     return merged
 
 
@@ -99,6 +104,34 @@ TRAINING_PRESETS = {
             "num_train_epochs": 1,
             "max_seq_length": 256,
             "lora_r": 8,
+            "lora_alpha": 16,
+        },
+    },
+    "qlora_4bit": {
+        "label": "QLoRA 4bit",
+        "desc": "4bit 量化 + LoRA，显存占用低，适合大模型微调",
+        "config": {
+            "use_lora": True,
+            "quantization_bits": 4,
+            "learning_rate": 2e-5,
+            "per_device_train_batch_size": 4,
+            "num_train_epochs": 3,
+            "max_seq_length": 512,
+            "lora_r": 64,
+            "lora_alpha": 16,
+        },
+    },
+    "qlora_8bit": {
+        "label": "QLoRA 8bit",
+        "desc": "8bit 量化 + LoRA，显存占用适中",
+        "config": {
+            "use_lora": True,
+            "quantization_bits": 8,
+            "learning_rate": 2e-5,
+            "per_device_train_batch_size": 4,
+            "num_train_epochs": 3,
+            "max_seq_length": 512,
+            "lora_r": 32,
             "lora_alpha": 16,
         },
     },

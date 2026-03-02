@@ -25,5 +25,7 @@ class Task(Base):
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数
     script_command: Mapped[str] = mapped_column(Text, default="")  # 生成的训练脚本/命令
     mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 模拟 MLflow metrics JSON
+    training_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 训练开始时间
+    training_duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)  # 训练时长(秒)，开始到结束
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

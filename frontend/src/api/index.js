@@ -51,6 +51,7 @@ export const tasksApi = {
   list: (params) => request.get('/tasks', { params }),
   get: (id) => request.get(`/tasks/${id}`),
   getTrainingParamsSpec: () => request.get('/tasks/training-params-spec'),
+  estimate: (params) => request.get('/tasks/estimate', { params }),
   create: (data) => request.post('/tasks', data),
   stop: (id) => request.post(`/tasks/${id}/stop`),
   retry: (id) => request.post(`/tasks/${id}/retry`),
