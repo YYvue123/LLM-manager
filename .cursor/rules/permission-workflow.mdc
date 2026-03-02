@@ -1,7 +1,6 @@
 ---
 description: 新增页面/按钮时必须同步添加权限控制
-globs: frontend/src/**/*.vue,backend/app/api/**/*.py,backend/app/permissions.json,backend/app/services/rbac.py
-alwaysApply: false
+alwaysApply: true
 ---
 
 # 权限工作流：新增页面与按钮

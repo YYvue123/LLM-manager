@@ -328,7 +328,7 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 ## 更新记录
 
-### 2025-02
+### 2026-03-02
 
 **数据集、验证集展示**
 - 任务管理：列表新增「数据集」「验证集」列，详情中增加对应字段；`list_tasks`、`get_task` 返回 `dataset_name`、`val_dataset_name`
