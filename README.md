@@ -364,3 +364,7 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **Bug 修复**
 - 详情弹窗中创建人、数据集、验证集显示不全：后端 `scalar_one_or_none()` 返回标量时误用 `[0]` 导致只返回首字符，已修复
 - 前端详情 `el-descriptions` 增加 `full-content` 样式、`label-width`，确保长文本完整显示
+
+**404 与面包屑**
+- 无效路由展示友好 404 页（文案 + 返回首页），沿用主布局
+- 主布局内容区上方增加面包屑，按 `route.matched` 与 `meta.title` 生成，与真实多级路由一致

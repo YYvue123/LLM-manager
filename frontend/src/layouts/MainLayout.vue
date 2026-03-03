@@ -65,6 +65,12 @@
         </div>
       </el-header>
       <el-main class="main">
+        <el-breadcrumb v-if="breadcrumbs.length" class="breadcrumb" separator="/">
+          <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="item.path">
+            <router-link v-if="i < breadcrumbs.length - 1" :to="item.path">{{ item.title }}</router-link>
+            <span v-else>{{ item.title }}</span>
+          </el-breadcrumb-item>
+        </el-breadcrumb>
         <router-view v-slot="{ Component }">
           <Suspense>
             <component :is="Component" />
@@ -87,13 +93,24 @@ import { Sunny, Moon, Monitor } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 
 const userStore = useUserStore()
 const themeStore = useThemeStore()
 const router = useRouter()
+const route = useRoute()
 
 const menuBg = computed(() => themeStore.isDark ? '#0f172a' : '#1e293b')
+
+const breadcrumbs = computed(() => {
+  return route.matched
+    .filter(r => r.meta?.title)
+    .map((r, i) => {
+      const segments = route.matched.slice(0, i + 1).map(m => m.path)
+      const path = segments.join('/').replace(/\/+/g, '/').replace(/\/$/, '') || '/'
+      return { title: r.meta.title, path }
+    })
+})
 
 onMounted(() => {
   userStore.fetchUserInfo()
@@ -152,6 +169,21 @@ function handleLogout() {
   padding: 20px;
   overflow-y: auto;
   transition: background var(--transition-normal);
+}
+.breadcrumb {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.breadcrumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.breadcrumb :deep(.el-breadcrumb__inner a) {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.breadcrumb :deep(.el-breadcrumb__inner a:hover) {
+  color: var(--color-primary);
 }
 .loading-wrap {
   display: flex;

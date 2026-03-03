@@ -23,6 +23,14 @@ const routes = [
       { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },
       { path: 'users', name: 'Users', component: () => import('@/views/Users.vue'), meta: { title: '用户管理' } }
     ]
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/layouts/MainLayout.vue'),
+    children: [
+      { path: '', name: 'NotFoundPage', component: () => import('@/views/NotFound.vue'), meta: { title: '页面不存在' } }
+    ]
   }
 ]
 
