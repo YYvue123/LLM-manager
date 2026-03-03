@@ -346,6 +346,16 @@
               >
                 下载
               </el-button>
+              <el-button
+                v-if="userStore.hasPermission('model:evaluate')"
+                link
+                type="primary"
+                size="small"
+                class="checkpoint-eval-btn"
+                @click="openCheckpointEval(detail.id, s)"
+              >
+                评估
+              </el-button>
             </el-tag>
           </div>
           <p v-else class="checkpoint-empty">本任务未保存 checkpoint（或 save_steps 大于实际训练步数）。</p>
@@ -381,6 +391,22 @@
         <el-button @click="showCommand = false">关闭</el-button>
       </template>
     </el-dialog>
+    <!-- 对 Checkpoint 评估抽屉 -->
+    <el-drawer v-model="showCheckpointEvalDrawer" title="对 Checkpoint 评估" size="520px" :close-on-click-modal="false">
+      <EvaluationForm
+        ref="checkpointEvalFormRef"
+        :initial-target="checkpointEvalTarget"
+        :model-options="[]"
+        :task-options="[]"
+        :dataset-options="checkpointEvalDatasets"
+        :checkpoint-steps="[]"
+        @submit="onCheckpointEvalSubmit"
+      />
+      <template #footer>
+        <el-button @click="showCheckpointEvalDrawer = false">取消</el-button>
+        <el-button type="primary" :loading="checkpointEvalSubmitting" @click="checkpointEvalFormRef?.validateAndSubmit()">确定</el-button>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -389,13 +415,15 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { DocumentCopy, QuestionFilled } from '@element-plus/icons-vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi } from '@/api'
+import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi, evaluationsApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import EvaluationForm from '@/components/EvaluationForm.vue'
 
 const route = useRoute()
 const userStore = useUserStore()
+const router = useRouter()
 
 const loading = ref(false)
 const experimentFilter = ref(null)
@@ -454,6 +482,11 @@ const lossChartRef = ref()
 const logBoxRef = ref()
 let detailPollTimer = null
 let listPollTimer = null
+const showCheckpointEvalDrawer = ref(false)
+const checkpointEvalFormRef = ref()
+const checkpointEvalTarget = ref(null)
+const checkpointEvalDatasets = ref([])
+const checkpointEvalSubmitting = ref(false)
 
 function statusType(s) {
   const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger' }
@@ -740,6 +773,31 @@ async function downloadCheckpoint(taskId, step) {
     ElMessage.success(`checkpoint-${step}.zip 已开始下载`)
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '下载失败')
+  }
+}
+
+async function openCheckpointEval(taskId, step) {
+  checkpointEvalTarget.value = { target_type: 'checkpoint', task_id: taskId, checkpoint_step: step }
+  try {
+    const res = await datasetsApi.list({ page: 1, page_size: 500 })
+    checkpointEvalDatasets.value = res.items || []
+  } catch {
+    checkpointEvalDatasets.value = []
+  }
+  showCheckpointEvalDrawer.value = true
+}
+
+async function onCheckpointEvalSubmit(payload) {
+  checkpointEvalSubmitting.value = true
+  try {
+    const res = await evaluationsApi.create(payload)
+    ElMessage.success('评估已创建')
+    showCheckpointEvalDrawer.value = false
+    router.push({ name: 'EvaluationDetail', params: { id: res.id } })
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '创建失败')
+  } finally {
+    checkpointEvalSubmitting.value = false
   }
 }
 

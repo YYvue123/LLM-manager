@@ -20,6 +20,8 @@ const routes = [
       { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue'), meta: { title: '任务管理' } },
       { path: 'experiments', name: 'Experiments', component: () => import('@/views/Experiments.vue'), meta: { permission: 'task:list', title: '实验与可复现' } },
       { path: 'models', name: 'Models', component: () => import('@/views/Models.vue'), meta: { title: '微调模型' } },
+      { path: 'evaluations', name: 'Evaluations', component: () => import('@/views/Evaluations.vue'), meta: { permission: 'model:evaluate', title: '模型评估' } },
+      { path: 'evaluations/:id', name: 'EvaluationDetail', component: () => import('@/views/EvaluationDetail.vue'), meta: { permission: 'model:evaluate', title: '评估报告' } },
       { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true, title: '通知管理' } },
       { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },
       // 个人中心：登录即可访问，不纳入权限管理（无 meta.permission）

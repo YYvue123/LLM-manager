@@ -296,6 +296,161 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+这 4 个都是评估任务里「评估数据」相关的配置，用来告诉系统：从数据里拿哪一列当输入、哪一列当标准答案、评估多少条、一次推理多少条。
+1. Prompt 字段（你填的是 instruction）
+作用：指定「模型输入」从数据集哪一列来。
+评估时会把这一列（或几列拼起来）当成 prompt 喂给模型，让模型生成回答。
+你填 instruction，表示：每条样本用 instruction 这一列的内容作为输入。
+若数据里没有 instruction，常见备选是 input 或 question。
+如何用：
+数据是「一列输入」：填这一列名即可，例如：instruction 或 input。
+数据是「多列拼成输入」：可以在实现里支持多个列名（如 instruction,input），用换行或逗号分隔，系统会把多列拼成一段 prompt。当前表单是单输入，一般填 instruction 就够用。
+2. 答案字段（你填的是 output）
+作用：指定「标准答案」从数据集哪一列来。
+这一列会作为 参考（reference），和模型的生成结果一起算 BLEU、ROUGE、准确率、Exact Match 等。
+你填 output，表示：每条样本用 output 这一列作为标准答案。
+如何用：
+数据里「标准答案」所在的列名是 output，就填 output。
+若是别的列名（如 answer、target、response），就改成对应列名。
+常见数据格式示例（和这两个字段对应关系）：
+{"instruction": "请解释什么是机器学习。", "input": "", "output": "机器学习是人工智能的一个分支..."}
+Prompt 字段 = instruction → 用「请解释什么是机器学习。」做输入。
+答案字段 = output → 用「机器学习是…」做标准答案。
+3. 最大样本数（你填的是 0）
+作用：限制「最多用多少条样本」做这次评估。
+0：不限制，用数据集里的全部样本（或当前能读到的全部）。
+大于 0（如 100、500）：只从数据集中取这么多条来评估；若数据超过这个数，会按固定随机种子抽样，保证结果可复现。
+如何用：
+数据量小、想全量评估：保持 0。
+数据量大、只想快速看指标：设成 100、500 等，评估会更快。
+想严格复现：在代码里配合 sample_seed（如 42）使用，这样每次跑的「最大样本数」子集一致。
+4. Batch 大小
+作用：控制推理时一次喂给模型多少条样本（条数）。
+例如 8：每批 8 条 prompt 一起推理，再算指标。
+越大：吞吐越高、总时间可能更短，但显存/内存占用更大。
+越小：占用更小，适合显存紧张或长序列。
+如何用：
+显存/内存够：可以设 8、16、32，加快评估。
+显存紧张或长文本：改成 2、4。
+当前是模拟评估时，这个值主要影响「进度更新频率」；接入真实模型后，就会真实影响每批处理的条数。
+小结表
+字段	你填的值	作用说明	使用建议
+Prompt 字段	instruction	从数据里哪一列取「模型输入」	和数据集列名一致，常见 instruction 或 input
+答案字段	output	从数据里哪一列取「标准答案」	和数据集列名一致，常见 output
+最大样本数	0	最多评估多少条（0=全部）	0=全量；设正数可快速试跑或省时间
+Batch 大小	（如 8）	每批推理多少条	按显存和速度调，模拟时主要影响进度刷新
+
+
+
+
+
+已按你的三点需求改完，修改总结如下：
+1. 评估报告报错修复
+后端（backend/app/api/evaluations.py）
+增加 _safe_float(val)：把 progress 等可能来自 SQLite 的 str/decimal 转成 float，避免前端 Math.round 得到 NaN。
+增加 _safe_json_loads(val)：安全解析 eval_config，解析失败时返回 {}，避免 invalid JSON 导致 500。
+列表和详情的 progress 均改为通过 _safe_float(e.progress) 返回。
+详情的 eval_config 改为通过 _safe_json_loads(e.eval_config) 返回。
+前端（EvaluationDetail.vue）
+进度条使用 Math.min(100, Math.round(Number(detail.progress) || 0))，防止非数字或缺失导致异常。
+汇总指标：先判断 detail.report 为对象且非数组再渲染，避免误把数组当对象用。
+样本表格：先判断 detail.sample_results 为数组且有长度再渲染。
+2. 模型评估列表运行中自动 2s 刷新
+前端（Evaluations.vue）
+引入 listPollTimer 和 onUnmounted。
+loadData(showLoading = true)：仅在 showLoading 为 true 时显示 loading，轮询时传 false 避免列表闪烁。
+拉取列表后若有任意一条 status === 'running'，则 startListPoll() 启动 2 秒轮询；否则 stopListPoll() 停止。
+onUnmounted 时调用 stopListPoll() 清理定时器。
+列表里进度列使用 Math.min(100, Math.round(Number(row.progress) || 0))，与详情页一致。
+3. 评估结束（成功/失败/取消）发送通知
+后端（evaluations.py 中 _update_eval_callback）
+在 status 变为 completed / failed / cancelled 时，在回调里：
+再查一次该条评估，取 created_by 和 name。
+向 Notification 表插入一条：
+user_id = 评估创建者；
+title：评估完成 / 评估失败 / 评估已取消；
+type：success / error / warning；
+message：评估名称（失败时追加 原因: error_message），长度截断到 1000。
+使用现有 Notification 模型，与任务完成/失败通知一致，创建者可在「我的通知」中看到。
+按当前实现：
+评估报告页应不再因 progress/eval_config 或数据结构问题报错。
+列表在有运行中评估时会每 2 秒静默刷新，无运行中时停止轮询。
+评估完成、失败或取消后，创建者会收到对应系统通知。
+
+
+
+
+已按设计文档实现「模型评估」功能，并保留后续接入真实模型与数据集的扩展点。摘要如下：
+1. 后端
+表 model_evaluations
+backend/app/models/model_evaluation.py：字段含 target_type、model_id、task_id、checkpoint_step、dataset_id、status、progress、eval_config、report、sample_results、error_message、started_at、finished_at 等。
+已在 models/__init__.py 和 database.py 中注册并参与 create_all。
+评估执行器（可替换为真实逻辑）
+backend/app/services/evaluation_runner.py
+load_eval_samples(dataset_path, config)：有数据集文件则从文件读 jsonl/json，否则用内置假数据（约 20 条 instruction/output）。
+run_inference(samples, config, model_path, target_type)：当前为模拟（根据 reference 做简单变形），接口固定，便于日后换成真实模型推理。
+compute_metrics(references, predictions, config)：返回 BLEU、ROUGE-1/2/L、accuracy、exact_match、length_ratio 等形状的模拟指标，便于日后接入 nltk/rouge/bert-score。
+run_evaluation(...) 异步执行：加载样本 → 分批模拟推理 → 算指标 → 写回 DB；EvaluationRunner.start/stop 支持取消。
+API
+backend/app/api/evaluations.py
+POST /api/evaluations：创建并启动评估（校验 model 或 task+checkpoint+dataset）。
+GET /api/evaluations：分页列表，支持 status、model_id、task_id 筛选。
+GET /api/evaluations/{id}：详情（含 report、sample_results）。
+POST /api/evaluations/{id}/stop：停止运行中的评估。
+GET /api/models/{model_id}/evaluations：该模型下的评估列表（在 models.py）。
+GET /api/tasks/{task_id}/checkpoints：返回 checkpoint_steps、best_checkpoint_step（在 tasks.py）。
+权限
+permissions.json 增加 model:evaluate。
+permission_loader.py 的 ACTION_NAMES 增加 evaluate。
+rbac.py 的 RESEARCHER_PERMISSIONS 增加 model:evaluate。
+2. 前端
+路由
+/evaluations：评估列表（meta.permission: 'model:evaluate'）。
+/evaluations/:id：评估报告详情。
+独立「模型评估」页
+views/Evaluations.vue：列表 + 筛选 + 「发起评估」打开抽屉。
+抽屉内为「评估目标」选择（微调模型 或 任务+Checkpoint）+ 评估集 + 评估参数（指标、生成参数、数据字段等）。
+选择任务后通过 @task-change 拉取 getCheckpoints，再选 checkpoint 步数。
+views/EvaluationDetail.vue：展示状态、进度、汇总指标卡片、样本预测表（前 50 条）；运行中可停止并轮询刷新。
+可复用表单组件
+components/EvaluationForm.vue：支持两种用法——
+无 initialTarget：完整选择目标（模型 或 任务+checkpoint）+ 数据集 + 参数；
+有 initialTarget：只读展示目标，只选数据集与参数。
+字段包含：dataset、prompt_field、target_field、max_eval_samples、batch_size、metrics（bleu/rouge/accuracy/exact_match/length_ratio）、max_new_tokens、temperature、top_p、save_predictions 等。
+模型详情入口
+Models.vue 详情弹窗底部增加「发起评估」（v-if="userStore.hasPermission('model:evaluate')"），打开抽屉并传入 initialTarget={ target_type:'model', model_id }，只选评估集与参数。
+任务详情入口
+Tasks.vue 的 Checkpoint 区域每个步数旁增加「评估」按钮（需 model:evaluate），点击打开抽屉并传入 initialTarget={ target_type:'checkpoint', task_id, checkpoint_step }，只选评估集与参数。
+侧栏
+MainLayout.vue 在「微调模型」下增加「模型评估」菜单（v-if="userStore.hasPermission('model:evaluate')"，图标 DataLine）。
+3. 与「真实模型/数据集」的衔接
+数据：load_eval_samples 若传入的 dataset_path 存在且可读，会按 jsonl/json 解析；否则用假数据。接入真实数据只需保证数据集文件存在且路径正确。
+推理：在 evaluation_runner.run_inference 内改为加载 model_path 的模型并按 eval_config 做 batch 生成即可，入参/出参不变。
+指标：在 compute_metrics 内用 nltk/rouge-score/bert-score 等替换当前模拟计算，保持返回的 report 结构即可。
+当前无真实模型和真实数据集时，会使用假数据 + 模拟推理 + 模拟指标完成整条流程；有模型和数据集后，只需在 evaluation_runner 中替换上述三处实现，无需改 API 或前端。
+
+
+
+
+已按“字母+数字组合、大于 6 位”完成密码强度展示与校验，修改总结如下：
+1. 前端密码工具 frontend/src/utils/password.js（新建）
+getPasswordStrength(password)：根据长度、是否含字母/数字计算强度等级（0–4），返回 level、label（弱/中/强/很强）、type（用于颜色）。
+validatePassword(password)：校验“大于 6 位且同时包含字母和数字”，返回 { valid, message }。
+2. 个人中心 Profile.vue
+新密码输入框下方增加强度条（进度条 + 文字：弱/中/强/很强），随输入实时更新。
+占位符改为：“字母与数字组合，大于6位”。
+新密码校验规则改为使用 validatePassword（必须字母+数字、>6 位），不再只用 min: 6。
+3. 用户管理 Users.vue
+新增用户、编辑用户（填写新密码时） 的密码框下方同样增加强度条。
+占位符与校验规则与个人中心一致；编辑时若填写新密码，提交前也会用 validatePassword 校验。
+4. 后端
+backend/app/utils/auth.py：新增 validate_password_strength(password)，不满足“大于 6 位且含字母和数字”时抛出 ValueError。
+backend/app/api/users.py：
+个人资料修改密码（update_me）：设置 new_password 前调用 validate_password_strength。
+创建用户（create_user）：对 data.password 做同样校验。
+更新用户（update_user）：在写入 data.password 前做同样校验。
+效果：在个人中心和用户管理里修改/设置密码时，会实时显示强度，且前后端都强制要求大于 6 位且同时包含字母和数字，不满足会提示并拒绝提交。
+
 
 
 

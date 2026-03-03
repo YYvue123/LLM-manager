@@ -57,7 +57,8 @@ export const tasksApi = {
   retry: (id) => request.post(`/tasks/${id}/retry`),
   delete: (id) => request.delete(`/tasks/${id}`),
   downloadCheckpoint: (taskId, step) =>
-    request.get(`/tasks/${taskId}/checkpoint/${step}/download`, { responseType: 'blob' })
+    request.get(`/tasks/${taskId}/checkpoint/${step}/download`, { responseType: 'blob' }),
+  getCheckpoints: (taskId) => request.get(`/tasks/${taskId}/checkpoints`)
 }
 
 // 实验分组
@@ -113,6 +114,14 @@ export const modelsApi = {
   deploy: (id) => request.post(`/models/${id}/deploy`),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),
   delete: (id) => request.delete(`/models/${id}`)
+}
+
+// 模型评估
+export const evaluationsApi = {
+  list: (params) => request.get('/evaluations', { params }),
+  get: (id) => request.get(`/evaluations/${id}`),
+  create: (data) => request.post('/evaluations', data),
+  stop: (id) => request.post(`/evaluations/${id}/stop`)
 }
 
 // 系统监控

@@ -184,6 +184,7 @@
         </div>
       </template>
       <template #footer>
+        <el-button v-if="userStore.hasPermission('model:evaluate')" type="primary" @click="openEvaluation(detail)">发起评估</el-button>
         <el-button v-if="userStore.hasPermission('model:inference')" type="primary" plain @click="openInference(detail)">推理测试</el-button>
         <el-button @click="showDetail = false">关闭</el-button>
       </template>
@@ -212,6 +213,22 @@
         </el-button>
       </template>
     </el-dialog>
+    <!-- 发起评估抽屉 -->
+    <el-drawer v-model="showEvalDrawer" title="发起评估" size="520px" :close-on-click-modal="false">
+      <EvaluationForm
+        ref="evalFormRef"
+        :initial-target="evalInitialTarget"
+        :model-options="evalModelOptions"
+        :task-options="[]"
+        :dataset-options="evalDatasetOptions"
+        :checkpoint-steps="[]"
+        @submit="onEvalSubmit"
+      />
+      <template #footer>
+        <el-button @click="showEvalDrawer = false">取消</el-button>
+        <el-button type="primary" :loading="evalSubmitting" @click="evalFormRef?.validateAndSubmit()">确定</el-button>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -220,10 +237,13 @@ import { ref, onMounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { modelsApi, usersApi, tasksApi } from '@/api'
+import { useRouter } from 'vue-router'
+import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import EvaluationForm from '@/components/EvaluationForm.vue'
 
 const userStore = useUserStore()
+const router = useRouter()
 const loading = ref(false)
 const deployingId = ref(null)
 const metricsChartRef = ref()
@@ -248,6 +268,12 @@ const inferenceModel = ref(null)
 const inferencePrompt = ref('')
 const inferenceResult = ref('')
 const inferenceLoading = ref(false)
+const showEvalDrawer = ref(false)
+const evalFormRef = ref()
+const evalInitialTarget = ref(null)
+const evalModelOptions = ref([])
+const evalDatasetOptions = ref([])
+const evalSubmitting = ref(false)
 
 function formatDate(s) {
   if (!s) return '-'
@@ -372,6 +398,33 @@ function openInference(row) {
   inferencePrompt.value = ''
   inferenceResult.value = ''
   showInference.value = true
+}
+
+async function openEvaluation(modelRow) {
+  if (!modelRow?.id) return
+  evalInitialTarget.value = { target_type: 'model', model_id: modelRow.id }
+  evalModelOptions.value = [modelRow]
+  try {
+    const res = await datasetsApi.list({ page: 1, page_size: 500 })
+    evalDatasetOptions.value = res.items || []
+  } catch {
+    evalDatasetOptions.value = []
+  }
+  showEvalDrawer.value = true
+}
+
+async function onEvalSubmit(payload) {
+  evalSubmitting.value = true
+  try {
+    const res = await evaluationsApi.create(payload)
+    ElMessage.success('评估已创建')
+    showEvalDrawer.value = false
+    router.push({ name: 'EvaluationDetail', params: { id: res.id } })
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '创建失败')
+  } finally {
+    evalSubmitting.value = false
+  }
 }
 
 async function runInference() {

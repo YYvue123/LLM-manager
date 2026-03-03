@@ -36,6 +36,10 @@
           <el-icon><Box /></el-icon>
           <span>微调模型</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('model:evaluate')" index="/evaluations">
+          <el-icon><DataLine /></el-icon>
+          <span>模型评估</span>
+        </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('system_monitor:view')" index="/system-monitor">
           <el-icon><Monitor /></el-icon>
           <span>系统监控</span>
@@ -120,7 +124,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

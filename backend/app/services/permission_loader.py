@@ -15,6 +15,7 @@ ACTION_NAMES = {
     "inference": "推理测试",
     "download": "下载",
     "stop": "停止",
+    "evaluate": "模型评估",
 }
 
 # resource 展示名映射

@@ -456,6 +456,30 @@ async def get_task(
     }
 
 
+@router.get("/{task_id}/checkpoints")
+async def get_task_checkpoints(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:view")),
+):
+    """返回该任务的 checkpoint 步数列表及最佳步数，供评估时选择"""
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(404, "任务不存在")
+    try:
+        steps = json.loads(getattr(t, "checkpoint_steps", None) or "[]")
+    except Exception:
+        steps = []
+    return {
+        "checkpoint_steps": steps,
+        "best_checkpoint_step": getattr(t, "best_checkpoint_step", None),
+    }
+
+
 @router.get("/{task_id}/checkpoint/{step}/download")
 async def download_task_checkpoint(
     task_id: int,

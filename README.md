@@ -14,6 +14,7 @@
 | 数据库 | SQLite |
 | 系统监控 | psutil（跨平台）、nvidia-smi（GPU） |
 | 训练 | Mock 模拟器（异步后台任务） |
+| **评估** | **Mock 评估执行器**（假数据/假推理/模拟 BLEU·ROUGE 等，结构可换真实模型与指标） |
 | 追踪 | Mock MLflow（模拟） |
 | 异常 | 统一异常处理（HTTPException / 422 校验 / 500 兜底） |
 | 日志 | 请求日志中间件、控制台详细输出 |
@@ -28,7 +29,8 @@
 | 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
 | 任务管理 | 选择基础模型或微调模型创建任务、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、一键部署/停止、复制 endpoint、删除；显示创建人 |
+| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、一键部署/停止、复制 endpoint、删除；**发起评估**；显示创建人 |
+| **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；自动刷新 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |
 | 用户管理 | 手机号、邮箱、角色、**密码**（新增/修改时**密码强度展示**，须**字母+数字组合、大于6位**）；**排序与筛选**（角色、创建人、创建时间范围）、**点击查询**；管理员可见全部，普通用户仅可见自己 |
@@ -48,13 +50,17 @@ LLM-manager/
 │   │   │   ├── tasks.py      # 训练任务
 │   │   │   ├── base_models.py
 │   │   │   ├── models.py     # 微调模型
+│   │   │   ├── evaluations.py   # 模型评估（创建/列表/详情/停止）
 │   │   │   ├── users.py
 │   │   │   ├── roles.py      # 角色权限
 │   │   │   ├── dashboard.py
 │   │   │   ├── notifications.py
 │   │   │   └── system_monitor.py   # 系统硬件监控
 │   │   ├── models/           # SQLAlchemy 模型
-│   │   ├── services/         # RBAC、权限加载、训练模拟
+│   │   │   └── model_evaluation.py   # 评估任务表
+│   │   ├── services/         # RBAC、权限加载、训练模拟、评估执行
+│   │   │   ├── training_simulator.py
+│   │   │   └── evaluation_runner.py  # 评估执行（可换真实推理与指标）
 │   │   ├── middleware/       # 中间件
 │   │   │   └── logging_middleware.py  # 请求日志
 │   │   ├── training_params.py   # 训练参数规格、预设、校验
@@ -71,6 +77,11 @@ LLM-manager/
 │   ├── src/
 │   │   ├── api/
 │   │   ├── views/
+│   │   │   ├── Evaluations.vue    # 模型评估列表
+│   │   │   ├── EvaluationDetail.vue   # 评估报告
+│   │   │   └── ...
+│   │   ├── components/
+│   │   │   ├── EvaluationForm.vue   # 评估表单（可复用）
 │   │   ├── router/
 │   │   ├── stores/
 │   │   ├── utils/
@@ -455,6 +466,14 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **Bug 修复**
 - 详情弹窗中创建人、数据集、验证集显示不全：后端 `scalar_one_or_none()` 返回标量时误用 `[0]` 导致只返回首字符，已修复
 - 前端详情 `el-descriptions` 增加 `full-content` 样式、`label-width`，确保长文本完整显示
+- **评估报告 500**：GET 评估详情时 `select(Dataset.name)` 的 `scalar_one_or_none()` 返回标量（字符串），误用 `d.name` 导致 AttributeError；已改为按标量使用，并统一日期/进度/eval_config 序列化（`_serialize_dt`、`_safe_float`、`_safe_json_loads`）
+
+**模型评估**
+- **功能**：在已完成的微调模型或任务 Checkpoint 上选择评估集，发起离线评估，产出 BLEU/ROUGE/准确率/Exact Match/长度比等报告；支持样本级预测对比
+- **后端**：表 `model_evaluations`；API `POST/GET /api/evaluations`、`GET /api/evaluations/{id}`、`POST /api/evaluations/{id}/stop`；`GET /api/models/{id}/evaluations`、`GET /api/tasks/{id}/checkpoints`；权限 `model:evaluate`；评估执行器 `evaluation_runner.py`（当前模拟数据与推理，可替换为真实模型与指标）
+- **前端**：独立「模型评估」列表页（状态筛选、运行中 2s 轮询）、评估报告页（汇总指标、样本预测表）；可复用表单组件 `EvaluationForm`（Prompt/答案字段、最大样本数、Batch、指标、生成参数）；模型详情「发起评估」、任务详情 Checkpoint 区「评估」双入口；侧栏菜单「模型评估」（需 model:evaluate）
+- **通知**：评估完成/失败/取消时向创建者推送通知
+- **设计文档**：`docs/model-evaluation-design.md`
 
 **404 与面包屑**
 - 无效路由展示友好 404 页（文案 + 返回首页），沿用主布局

@@ -10,7 +10,7 @@ import uuid
 
 from app.config import settings
 from app.database import get_db
-from app.models import FinetunedModel, Task, User, Dataset
+from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
@@ -341,6 +341,39 @@ async def undeploy_model(
     await log_audit(db, "model", "undeploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "已停止部署"}
+
+
+@router.get("/{model_id}/evaluations")
+async def list_model_evaluations(
+    model_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:view")),
+):
+    """列出该微调模型下的评估记录"""
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    q = select(ModelEvaluation).where(ModelEvaluation.model_id == model_id).order_by(ModelEvaluation.created_at.desc())
+    total = await db.scalar(select(func.count()).select_from(q.subquery()))
+    q = q.offset((page - 1) * page_size).limit(page_size)
+    r = await db.execute(q)
+    items = r.scalars().all()
+    return {
+        "items": [
+            {
+                "id": e.id, "name": e.name, "status": e.status, "progress": e.progress,
+                "dataset_id": e.dataset_id, "created_at": e.created_at.isoformat(),
+            }
+            for e in items
+        ],
+        "total": total or 0,
+    }
 
 
 @router.delete("/{model_id}")

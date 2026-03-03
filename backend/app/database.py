@@ -10,7 +10,7 @@ class Base(DeclarativeBase):
 
 async def init_db():
     from sqlalchemy import text
-    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate  # noqa: F401
+    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table, col, sql in [
