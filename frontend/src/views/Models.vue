@@ -125,6 +125,11 @@
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
+        <el-descriptions-item label="显存(GB)">{{ detail.vram_gb != null ? detail.vram_gb : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="量化类型">{{ detail.quantization_type || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="硬件类型">{{ detail.hardware_type === 'ascend' ? '昇腾' : (detail.hardware_type || 'NVIDIA') }}</el-descriptions-item>
+        <el-descriptions-item label="能力标签">{{ (detail.capability_tags && detail.capability_tags.length) ? detail.capability_tags.join(', ') : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="场景标签">{{ (detail.scenario_tags && detail.scenario_tags.length) ? detail.scenario_tags.join(', ') : '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.task_id" label="来源任务">
@@ -184,6 +189,7 @@
         </div>
       </template>
       <template #footer>
+        <el-button v-if="userStore.hasPermission('model:edit')" type="primary" plain @click="openMetadataEdit(detail)">编辑元数据</el-button>
         <el-button v-if="userStore.hasPermission('model:evaluate')" type="primary" @click="openEvaluation(detail)">发起评估</el-button>
         <el-button v-if="userStore.hasPermission('model:inference')" type="primary" plain @click="openInference(detail)">推理测试</el-button>
         <el-button @click="showDetail = false">关闭</el-button>
@@ -213,6 +219,42 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 编辑元数据弹窗 -->
+    <el-dialog v-model="showMetadataForm" title="编辑模型元数据（调度标签）" width="480px" @close="resetMetadataForm">
+      <el-form ref="metadataFormRef" :model="metadataForm" label-width="100px">
+        <el-form-item label="显存(GB)">
+          <el-input-number v-model="metadataForm.vram_gb" :min="0" clearable style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="量化类型">
+          <el-select v-model="metadataForm.quantization_type" clearable style="width: 100%">
+            <el-option label="无" value="" />
+            <el-option label="AWQ" value="awq" />
+            <el-option label="GPTQ" value="gptq" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="硬件类型">
+          <el-select v-model="metadataForm.hardware_type" style="width: 100%">
+            <el-option label="NVIDIA" value="nvidia" />
+            <el-option label="昇腾" value="ascend" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="能力标签">
+          <el-select v-model="metadataForm.capability_tags" multiple collapse-tags placeholder="用于调度" style="width: 100%">
+            <el-option v-for="c in capabilityOptions" :key="c.code" :label="c.name" :value="c.code" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="场景标签">
+          <el-select v-model="metadataForm.scenario_tags" multiple collapse-tags placeholder="用于调度" style="width: 100%">
+            <el-option v-for="s in scenarioOptions" :key="s.code" :label="s.name" :value="s.code" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showMetadataForm = false">取消</el-button>
+        <el-button type="primary" :loading="metadataSubmitting" @click="submitMetadata">保存</el-button>
+      </template>
+    </el-dialog>
     <!-- 发起评估抽屉 -->
     <el-drawer v-model="showEvalDrawer" title="发起评估" size="520px" :close-on-click-modal="false">
       <EvaluationForm
@@ -238,7 +280,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
-import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi } from '@/api'
+import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 
@@ -274,6 +316,13 @@ const evalInitialTarget = ref(null)
 const evalModelOptions = ref([])
 const evalDatasetOptions = ref([])
 const evalSubmitting = ref(false)
+const showMetadataForm = ref(false)
+const metadataFormRef = ref()
+const metadataForm = ref({ vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [] })
+const metadataSubmitting = ref(false)
+const metadataModelId = ref(null)
+const capabilityOptions = ref([])
+const scenarioOptions = ref([])
 
 function formatDate(s) {
   if (!s) return '-'
@@ -391,6 +440,42 @@ async function loadData() {
 async function openDetail(id) {
   detail.value = await modelsApi.get(id)
   showDetail.value = true
+}
+
+function openMetadataEdit(d) {
+  if (!d?.id) return
+  metadataModelId.value = d.id
+  metadataForm.value = {
+    vram_gb: d.vram_gb != null ? d.vram_gb : null,
+    quantization_type: d.quantization_type || '',
+    hardware_type: d.hardware_type || 'nvidia',
+    capability_tags: Array.isArray(d.capability_tags) ? [...d.capability_tags] : [],
+    scenario_tags: Array.isArray(d.scenario_tags) ? [...d.scenario_tags] : []
+  }
+  showMetadataForm.value = true
+}
+
+function resetMetadataForm() {
+  metadataModelId.value = null
+  metadataForm.value = { vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [] }
+}
+
+async function submitMetadata() {
+  if (metadataModelId.value == null) return
+  metadataSubmitting.value = true
+  try {
+    await modelsApi.updateMetadata(metadataModelId.value, metadataForm.value)
+    ElMessage.success('元数据已更新')
+    showMetadataForm.value = false
+    if (detail.value?.id === metadataModelId.value) {
+      detail.value = await modelsApi.get(metadataModelId.value)
+    }
+    loadData()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '更新失败')
+  } finally {
+    metadataSubmitting.value = false
+  }
 }
 
 function openInference(row) {
@@ -528,6 +613,12 @@ onMounted(async () => {
   try {
     creatorOptions.value = await usersApi.listOptions() || []
   } catch { creatorOptions.value = [] }
+  try {
+    capabilityOptions.value = await capabilitiesApi.listOptions() || []
+  } catch { capabilityOptions.value = [] }
+  try {
+    scenarioOptions.value = await scenariosApi.listOptions() || []
+  } catch { scenarioOptions.value = [] }
   loadData()
 })
 </script>

@@ -1,4 +1,5 @@
 """基础模型管理 API - 基础模型为平台资源，data_scope 不过滤"""
+import json
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
@@ -14,12 +15,27 @@ from app.models import User
 router = APIRouter()
 
 
+def _parse_json_list(s: str | None) -> list:
+    if not s:
+        return []
+    try:
+        out = json.loads(s)
+        return out if isinstance(out, list) else []
+    except Exception:
+        return []
+
+
 class BaseModelCreate(PydanticBase):
     name: str
     source_path: str = ""
     version: str = "v1.0"
     size_gb: float = 7.0
     description: str = ""
+    vram_gb: float | None = None
+    quantization_type: str = ""  # none, awq, gptq
+    hardware_type: str = "nvidia"  # nvidia, ascend
+    capability_tags: list[str] = []  # 能力 code 列表
+    scenario_tags: list[str] = []  # 场景 code 列表
 
 
 def _parse_base_sort(sort_by: str, sort_order: str):
@@ -68,6 +84,11 @@ async def list_base_models(
             {
                 "id": m.id, "name": m.name, "source_path": m.source_path, "version": m.version,
                 "size_gb": m.size_gb, "description": m.description,
+                "vram_gb": getattr(m, "vram_gb", None),
+                "quantization_type": getattr(m, "quantization_type", "") or "",
+                "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
+                "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
+                "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
                 "created_at": m.created_at.isoformat(),
                 "created_by": getattr(m, "created_by", None),
                 "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
@@ -108,6 +129,11 @@ async def get_base_model(
     return {
         "id": m.id, "name": m.name, "source_path": m.source_path, "version": m.version,
         "size_gb": m.size_gb, "description": m.description,
+        "vram_gb": getattr(m, "vram_gb", None),
+        "quantization_type": getattr(m, "quantization_type", "") or "",
+        "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
+        "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
+        "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
         "created_at": m.created_at.isoformat(),
         "created_by": getattr(m, "created_by", None),
         "created_by_username": creator_name,
@@ -131,6 +157,11 @@ async def create_base_model(
         size_gb=data.size_gb,
         description=data.description,
         created_by=current.id,
+        vram_gb=data.vram_gb,
+        quantization_type=data.quantization_type or "",
+        hardware_type=data.hardware_type or "nvidia",
+        capability_tags=json.dumps(data.capability_tags if isinstance(data.capability_tags, list) else []),
+        scenario_tags=json.dumps(data.scenario_tags if isinstance(data.scenario_tags, list) else []),
     )
     db.add(m)
     await db.commit()
@@ -160,6 +191,11 @@ async def update_base_model(
     m.version = data.version
     m.size_gb = data.size_gb
     m.description = data.description
+    m.vram_gb = data.vram_gb
+    m.quantization_type = data.quantization_type or ""
+    m.hardware_type = data.hardware_type or "nvidia"
+    m.capability_tags = json.dumps(data.capability_tags if isinstance(data.capability_tags, list) else [])
+    m.scenario_tags = json.dumps(data.scenario_tags if isinstance(data.scenario_tags, list) else [])
     await db.commit()
     await log_audit(db, "base_model", "update", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()

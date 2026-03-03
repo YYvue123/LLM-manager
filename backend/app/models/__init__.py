@@ -9,5 +9,8 @@ from app.models.role import Role, Permission
 from app.models.audit_log import AuditLog
 from app.models.experiment import Experiment
 from app.models.task_template import TaskTemplate
+from app.models.capability import Capability
+from app.models.scenario import Scenario
+from app.models.route_rule import RouteRule
 
-__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "ModelEvaluation", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate"]
+__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "ModelEvaluation", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate", "Capability", "Scenario", "RouteRule"]

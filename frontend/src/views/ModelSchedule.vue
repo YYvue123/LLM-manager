@@ -1,0 +1,367 @@
+<template>
+  <div class="schedule-page">
+    <div class="page-header">
+      <h2 class="page-title">模型调度与语义路由</h2>
+      <p class="page-desc">能力匹配 + 负载感知调度；根据输入文本进行语义路由与多模型协作链</p>
+    </div>
+
+    <el-tabs v-model="activeTab">
+      <!-- 能力调度 -->
+      <el-tab-pane label="能力调度" name="schedule">
+        <el-card>
+          <div class="filter-row">
+            <el-select v-model="scheduleForm.capability" placeholder="能力(code)" clearable filterable style="width: 180px">
+              <el-option v-for="c in capabilityOptions" :key="c.code" :label="c.name" :value="c.code" />
+            </el-select>
+            <el-select v-model="scheduleForm.scenario" placeholder="场景(code)" clearable filterable style="width: 180px">
+              <el-option v-for="s in scenarioOptions" :key="s.code" :label="s.name" :value="s.code" />
+            </el-select>
+            <el-select v-model="scheduleForm.source" style="width: 120px">
+              <el-option label="全部" value="both" />
+              <el-option label="仅基础模型" value="base" />
+              <el-option label="仅微调模型" value="finetuned" />
+            </el-select>
+            <el-input-number v-model="scheduleForm.max_vram_gb" placeholder="最大显存GB" :min="0" clearable style="width: 140px" />
+            <el-button type="primary" :loading="scheduleLoading" @click="runSchedule">调度</el-button>
+          </div>
+          <div v-if="gpuLoad != null" class="gpu-load">
+            当前 GPU：平均利用率 <strong>{{ gpuLoad.avg_utilization }}%</strong>，共 {{ gpuLoad.gpu_count }} 张卡
+          </div>
+          <el-table v-if="scheduleResult" :data="scheduleResult.candidates" stripe class="result-table">
+            <el-table-column prop="model_type" label="类型" width="100">
+              <template #default="{ row }">{{ row.model_type === 'base' ? '基础模型' : '微调模型' }}</template>
+            </el-table-column>
+            <el-table-column prop="name" label="名称" min-width="160" />
+            <el-table-column prop="version" label="版本" width="90" />
+            <el-table-column prop="vram_gb" label="显存(GB)" width="100" />
+            <el-table-column prop="deployed" label="已部署" width="90">
+              <template #default="{ row }">{{ row.deployed ? '是' : '否' }}</template>
+            </el-table-column>
+            <el-table-column prop="capability_tags" label="能力标签">
+              <template #default="{ row }">{{ (row.capability_tags && row.capability_tags.length) ? row.capability_tags.join(', ') : '-' }}</template>
+            </el-table-column>
+            <el-table-column prop="scenario_tags" label="场景标签">
+              <template #default="{ row }">{{ (row.scenario_tags && row.scenario_tags.length) ? row.scenario_tags.join(', ') : '-' }}</template>
+            </el-table-column>
+          </el-table>
+          <div v-else-if="!scheduleLoading && !scheduleResult" class="tip">选择能力/场景后点击「调度」获取推荐模型列表</div>
+        </el-card>
+      </el-tab-pane>
+
+      <!-- 语义路由 -->
+      <el-tab-pane label="语义路由" name="route">
+        <el-card>
+          <el-form label-width="90px">
+            <el-form-item label="输入文本">
+              <el-input v-model="routeText" type="textarea" :rows="4" placeholder="输入用户问题或业务文本，如：电报 ACFT 故障 更换" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="routeLoading" @click="runRoute">路由</el-button>
+            </el-form-item>
+          </el-form>
+          <el-descriptions v-if="routeResult" :column="1" border class="route-result">
+            <el-descriptions-item label="是否命中规则">{{ routeResult.matched ? '是' : '否' }}</el-descriptions-item>
+            <el-descriptions-item v-if="routeResult.matched" label="规则名称">{{ routeResult.rule_name }}</el-descriptions-item>
+            <el-descriptions-item label="建议场景">{{ routeResult.scenario_code || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="建议能力">{{ routeResult.capability_code || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="模型链">
+              <template v-if="!routeResult.model_chain || !routeResult.model_chain.length">
+                <span v-if="routeResult.scenario_code || routeResult.capability_code" class="model-chain-hint">
+                  未配置模型链，可前往「能力调度」按上述场景与能力获取推荐模型
+                </span>
+                <span v-else>-</span>
+              </template>
+              <span v-else>{{ routeResult.model_chain.map(m => `${m.model_type}:${m.id}`).join(' → ') }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+          <div v-else-if="!routeLoading && !routeResult" class="tip">输入文本后点击「路由」获取建议场景、能力与模型链</div>
+        </el-card>
+      </el-tab-pane>
+    </el-tabs>
+
+    <!-- 语义路由规则管理（仅在有权限时显示） -->
+    <el-card v-if="userStore.hasPermission('capability:list')" class="rules-card">
+      <template #header>
+        <span>语义路由规则</span>
+        <el-button v-if="userStore.hasPermission('capability:create')" type="primary" size="small" @click="openRuleForm()">添加规则</el-button>
+      </template>
+      <el-table :data="routeRules" stripe size="small">
+        <el-table-column prop="name" label="名称" width="140" />
+        <el-table-column prop="keyword_pattern" label="关键词" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="scenario_code" label="场景" width="120" />
+        <el-table-column prop="capability_code" label="能力" width="120" />
+        <el-table-column prop="sort_order" label="排序" width="80" />
+        <el-table-column v-if="userStore.hasPermission('capability:edit') || userStore.hasPermission('capability:delete')" label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="userStore.hasPermission('capability:edit')" link type="primary" size="small" @click="openRuleForm(row)">编辑</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('capability:delete')"
+              title="确定删除该规则吗？"
+              @confirm="deleteRule(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger" size="small">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 规则新增/编辑弹窗 -->
+    <el-dialog v-model="showRuleForm" :title="ruleFormId ? '编辑规则' : '添加规则'" width="560px" @close="resetRuleForm">
+      <el-form ref="ruleFormRef" :model="ruleForm" label-width="100px">
+        <el-form-item label="规则名称" prop="name">
+          <el-input v-model="ruleForm.name" placeholder="如：电报类输入" />
+        </el-form-item>
+        <el-form-item label="关键词" prop="keyword_pattern">
+          <el-input v-model="ruleForm.keyword_pattern" placeholder="多个关键词用英文逗号分隔，命中任一即匹配" />
+        </el-form-item>
+        <el-form-item label="建议场景" prop="scenario_code">
+          <el-select v-model="ruleForm.scenario_code" placeholder="可选" clearable filterable style="width: 100%">
+            <el-option v-for="s in scenarioOptions" :key="s.code" :label="s.name" :value="s.code" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="建议能力" prop="capability_code">
+          <el-select v-model="ruleForm.capability_code" placeholder="可选" clearable filterable style="width: 100%">
+            <el-option v-for="c in capabilityOptions" :key="c.code" :label="c.name" :value="c.code" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="模型链">
+          <div class="model-chain-editor">
+            <div v-for="(step, idx) in ruleForm.model_chain" :key="idx" class="chain-row">
+              <el-select v-model="step.value" placeholder="选择模型" filterable style="flex:1">
+                <el-option-group v-for="grp in modelChainOptions" :key="grp.label" :label="grp.label">
+                  <el-option v-for="opt in grp.options" :key="opt.key" :label="opt.label" :value="opt.key" />
+                </el-option-group>
+              </el-select>
+              <el-button link type="danger" size="small" @click="ruleForm.model_chain.splice(idx, 1)">移除</el-button>
+            </div>
+            <el-button type="primary" plain size="small" @click="addChainStep">添加一步</el-button>
+          </div>
+          <div class="form-hint">按顺序添加模型，路由命中后将按此链推荐；不配置则仅返回场景与能力</div>
+        </el-form-item>
+        <el-form-item label="排序" prop="sort_order">
+          <el-input-number v-model="ruleForm.sort_order" :min="0" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showRuleForm = false">取消</el-button>
+        <el-button type="primary" :loading="ruleSubmitting" @click="submitRuleForm">确定</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import { scheduleApi, semanticRouteApi, capabilitiesApi, scenariosApi, baseModelsApi, modelsApi } from '@/api'
+
+const userStore = useUserStore()
+const activeTab = ref('schedule')
+const capabilityOptions = ref([])
+const scenarioOptions = ref([])
+const scheduleForm = reactive({
+  capability: '',
+  scenario: '',
+  source: 'both',
+  max_vram_gb: null
+})
+const scheduleLoading = ref(false)
+const scheduleResult = ref(null)
+const gpuLoad = ref(null)
+
+const routeText = ref('')
+const routeLoading = ref(false)
+const routeResult = ref(null)
+const routeRules = ref([])
+const showRuleForm = ref(false)
+const ruleFormId = ref(null)
+const ruleFormRef = ref()
+const ruleForm = ref({
+  name: '',
+  keyword_pattern: '',
+  scenario_code: '',
+  capability_code: '',
+  model_chain: [],  // 内部为 { value: 'base:1', model_type, id }，提交时转为 [{ model_type, id }]
+  sort_order: 0
+})
+const ruleSubmitting = ref(false)
+const baseModelOptions = ref([])
+const finetunedModelOptions = ref([])
+const modelChainOptions = ref([{ label: '基础模型', options: [] }, { label: '微调模型', options: [] }])
+
+async function loadOptions() {
+  try {
+    capabilityOptions.value = await capabilitiesApi.listOptions() || []
+  } catch { capabilityOptions.value = [] }
+  try {
+    scenarioOptions.value = await scenariosApi.listOptions() || []
+  } catch { scenarioOptions.value = [] }
+}
+
+async function loadGpuLoad() {
+  try {
+    gpuLoad.value = await scheduleApi.getGpuLoad()
+  } catch {
+    gpuLoad.value = { avg_utilization: 0, gpu_count: 0 }
+  }
+}
+
+async function runSchedule() {
+  scheduleLoading.value = true
+  scheduleResult.value = null
+  try {
+    const params = {
+      source: scheduleForm.source,
+      top_k: 10
+    }
+    if (scheduleForm.capability) params.capability = scheduleForm.capability
+    if (scheduleForm.scenario) params.scenario = scheduleForm.scenario
+    if (scheduleForm.max_vram_gb != null && scheduleForm.max_vram_gb > 0) params.max_vram_gb = scheduleForm.max_vram_gb
+    scheduleResult.value = await scheduleApi.schedule(params)
+    gpuLoad.value = scheduleResult.value.gpu_load || gpuLoad.value
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '调度失败')
+  } finally {
+    scheduleLoading.value = false
+  }
+}
+
+async function runRoute() {
+  if (!routeText.value.trim()) {
+    ElMessage.warning('请输入文本')
+    return
+  }
+  routeLoading.value = true
+  routeResult.value = null
+  try {
+    routeResult.value = await semanticRouteApi.routeByBody({ text: routeText.value.trim(), input_type: 'text' })
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '路由失败')
+  } finally {
+    routeLoading.value = false
+  }
+}
+
+async function loadRouteRules() {
+  try {
+    const res = await semanticRouteApi.listRules()
+    routeRules.value = res.items || []
+  } catch {
+    routeRules.value = []
+  }
+}
+
+function buildModelChainOptions() {
+  const base = (baseModelOptions.value || []).map((m) => ({ key: `base:${m.id}`, label: m.name, model_type: 'base', id: m.id }))
+  const finetuned = (finetunedModelOptions.value || []).map((m) => ({ key: `finetuned:${m.id}`, label: m.name, model_type: 'finetuned', id: m.id }))
+  modelChainOptions.value = [
+    { label: '基础模型', options: base },
+    { label: '微调模型', options: finetuned }
+  ]
+}
+
+function openRuleForm(row) {
+  ruleFormId.value = row ? row.id : null
+  ruleForm.value = {
+    name: row ? row.name : '',
+    keyword_pattern: row ? row.keyword_pattern : '',
+    scenario_code: row ? row.scenario_code : '',
+    capability_code: row ? row.capability_code : '',
+    model_chain: (row && row.model_chain && Array.isArray(row.model_chain))
+      ? row.model_chain.map((m) => ({ value: `${m.model_type}:${m.id}`, model_type: m.model_type, id: m.id }))
+      : [],
+    sort_order: row ? row.sort_order : 0
+  }
+  buildModelChainOptions()
+  showRuleForm.value = true
+}
+
+function resetRuleForm() {
+  ruleFormId.value = null
+  ruleForm.value = { name: '', keyword_pattern: '', scenario_code: '', capability_code: '', model_chain: [], sort_order: 0 }
+}
+
+function addChainStep() {
+  ruleForm.value.model_chain.push({ value: '', model_type: 'base', id: null })
+}
+
+async function submitRuleForm() {
+  if (!ruleForm.value.name || !ruleForm.value.keyword_pattern) {
+    ElMessage.warning('请填写规则名称和关键词')
+    return
+  }
+  const payload = {
+    name: ruleForm.value.name,
+    keyword_pattern: ruleForm.value.keyword_pattern,
+    scenario_code: ruleForm.value.scenario_code || '',
+    capability_code: ruleForm.value.capability_code || '',
+    model_chain: ruleForm.value.model_chain
+      .filter((s) => s.value && s.value.includes(':'))
+      .map((s) => {
+        const [model_type, idStr] = s.value.split(':')
+        return { model_type, id: parseInt(idStr, 10) }
+      }),
+    sort_order: ruleForm.value.sort_order
+  }
+  ruleSubmitting.value = true
+  try {
+    if (ruleFormId.value) {
+      await semanticRouteApi.updateRule(ruleFormId.value, payload)
+      ElMessage.success('规则已更新')
+    } else {
+      await semanticRouteApi.createRule(payload)
+      ElMessage.success('规则已添加')
+    }
+    showRuleForm.value = false
+    loadRouteRules()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '保存失败')
+  } finally {
+    ruleSubmitting.value = false
+  }
+}
+
+async function deleteRule(id) {
+  try {
+    await semanticRouteApi.deleteRule(id)
+    ElMessage.success('已删除')
+    loadRouteRules()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '删除失败')
+  }
+}
+
+onMounted(async () => {
+  await loadOptions()
+  await loadGpuLoad()
+  await loadRouteRules()
+  try {
+    baseModelOptions.value = await baseModelsApi.listAll()
+  } catch { baseModelOptions.value = [] }
+  try {
+    finetunedModelOptions.value = await modelsApi.listAll()
+  } catch { finetunedModelOptions.value = [] }
+  buildModelChainOptions()
+})
+</script>
+
+<style scoped>
+.page-header { margin-bottom: 16px; }
+.page-title { margin: 0 0 4px 0; font-size: 18px; }
+.page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.gpu-load { margin-bottom: 12px; font-size: 13px; }
+.result-table { margin-top: 12px; }
+.route-result { margin-top: 12px; }
+.model-chain-hint { font-size: 13px; color: var(--el-text-color-secondary); }
+.tip { color: var(--el-text-color-secondary); font-size: 13px; padding: 16px 0; }
+.rules-card { margin-top: 24px; }
+.rules-card :deep(.el-card__header) { display: flex; justify-content: space-between; align-items: center; }
+.model-chain-editor { display: flex; flex-direction: column; gap: 8px; }
+.chain-row { display: flex; align-items: center; gap: 8px; }
+.form-hint { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; }
+</style>

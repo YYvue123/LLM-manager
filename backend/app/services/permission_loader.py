@@ -16,6 +16,7 @@ ACTION_NAMES = {
     "download": "下载",
     "stop": "停止",
     "evaluate": "模型评估",
+    "edit": "编辑",
 }
 
 # resource 展示名映射
@@ -32,6 +33,9 @@ RESOURCE_NAMES = {
     "audit": "操作审计",
     "experiment": "实验分组",
     "task_template": "任务模板",
+    "capability": "能力分类",
+    "scenario": "业务场景",
+    "schedule": "模型调度",
 }
 
 

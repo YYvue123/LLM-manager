@@ -62,6 +62,9 @@ def _resource_name(resource: str) -> str:
         "audit": "操作审计",
         "experiment": "实验分组",
         "task_template": "任务模板",
+        "capability": "能力分类",
+        "scenario": "业务场景",
+        "schedule": "模型调度",
     }
     return names.get(resource, resource)
 

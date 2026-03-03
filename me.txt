@@ -294,6 +294,91 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+四项修改都已完成，变更总结如下：
+1. 语义路由：模型链为空时的展示
+位置：frontend/src/views/ModelSchedule.vue
+逻辑：当路由命中规则但 模型链为空 且 有建议场景或能力 时，不再显示“-”，改为显示提示：
+「未配置模型链，可前往「能力调度」按上述场景与能力获取推荐模型」
+仅当既无模型链也无场景/能力时仍显示“-”。
+2. 语义路由规则的增删改页面
+位置：仍在「模型调度」页下方的「语义路由规则」卡片
+新增：
+添加规则：卡片标题右侧按钮，打开弹窗
+编辑：表格每行「编辑」链接，带出该条规则
+删除：每行「删除」+ 二次确认
+弹窗字段：规则名称、关键词（逗号分隔）、建议场景、建议能力、模型链（可多步，每步从「基础模型 / 微调模型」下拉选择）、排序
+模型链：可多次「添加一步」，每步选一个基础模型或微调模型，提交时按顺序转为 [{ model_type, id }, ...] 传给后端；不配置模型链时仅返回场景与能力，并在语义路由结果中显示上面的友好提示。
+3. 权限页资源/模块中文显示
+位置：backend/app/api/roles.py 中的 _resource_name()
+修改：为以下 resource 增加中文名并用于权限列表的「资源/模块」列：
+capability → 能力分类
+scenario → 业务场景
+schedule → 模型调度
+权限页表格的「资源/模块」列现在都会显示上述中文名称。
+4. README「模型能力与调度」说明
+位置：README.md，在「功能说明」表格后、「目录结构」前新增小节 模型能力与调度
+内容概要：
+能力分类、业务场景的用途
+基础/微调模型扩展字段（显存、量化、硬件、能力与场景标签）及配置入口
+模型调度：能力调度、排序规则、GPU 负载展示
+语义路由：输入文本 → 场景/能力/模型链；未配置模型链时的提示
+语义路由规则：在「模型调度」页对规则做增删改及模型链配置
+如需再细化某一条（例如只改提示文案或 README 措辞），可以指定段落或截图位置。
+
+
+
+建议第二点”已全部实现，概要如下。
+一、已实现内容概览
+1. 扩展模型元数据（能力/场景/显存）
+基础模型：新增字段 vram_gb、quantization_type、hardware_type、capability_tags（JSON）、scenario_tags（JSON）；列表/详情/创建/编辑均支持。
+微调模型：同上；新增 PATCH /api/models/{id}/metadata 用于仅更新调度相关元数据；列表与详情中展示能力/场景标签。
+2. 能力分类与业务场景（Taxonomy + 场景）
+新表：capabilities（code, name, description, parent_id, sort_order）、scenarios（code, name, description, sort_order）。
+种子数据：预置能力（语义解析、文本生成、问答、指令遵循、逻辑推理）和场景（维修决策、调度指令、手册查询、电报解析）。
+API：/api/capabilities、/api/scenarios 的 CRUD 及 /options 下拉接口。
+前端：能力分类、业务场景 管理页（列表、新增、编辑、删除、详情）。
+3. 能力检索与调度（能力 + 负载）
+服务：app/services/model_scheduler.py
+按能力/场景标签筛选基础模型与微调模型；
+可选 max_vram_gb、source=base|finetuned|both；
+排序：已部署优先 → 显存更小优先；
+使用系统监控的 GPU 利用率作为负载参考。
+API：
+GET /api/schedule/candidates：按条件检索候选模型；
+GET /api/schedule/schedule：能力匹配 + 负载排序，返回推荐列表与 GPU 负载；
+GET /api/schedule/gpu-load：当前 GPU 负载。
+前端：模型调度 页「能力调度」Tab：选择能力/场景/来源/最大显存后点击「调度」，展示推荐模型与当前 GPU 负载。
+4. 语义路由与多模型协作链
+新表：route_rules（name, keyword_pattern 逗号分隔, scenario_code, capability_code, model_chain JSON, sort_order）。
+服务：app/services/semantic_router.py — 根据输入文本匹配规则，返回建议场景、能力与 model_chain（多模型链）。
+API：
+POST /api/semantic-route/route（body: { text, input_type }）、GET /api/semantic-route/route?text=...；
+/api/semantic-route/rules 的 CRUD（规则管理）。
+种子规则：电报类（电报、telegraph、ACFT、航班 → telegraph + semantic_parsing）、维修类（维修、故障、更换 → maintenance_decision + instruction_following）。
+前端：模型调度 页「语义路由」Tab — 输入文本后点击「路由」，展示命中规则、建议场景/能力/模型链；下方展示路由规则列表。
+5. 权限与 RBAC
+新增权限：capability:list|view|create|edit|delete、scenario:list|view|create|edit|delete、schedule:view、model:edit。
+permissions.json、permission_loader.py、rbac.py 已更新；研究员拥有能力/场景/调度相关权限，访客可查看能力/场景与调度。
+6. 前端入口与模型元数据编辑
+侧栏：能力分类、业务场景、模型调度（需对应权限）。
+基础模型：表单与详情中可编辑/展示显存、量化类型、硬件类型、能力标签、场景标签。
+微调模型：详情中展示上述字段；有 model:edit 时显示「编辑元数据」按钮，弹窗可编辑并保存至 PATCH /api/models/{id}/metadata。
+二、涉及的文件（部分）
+类型	路径
+模型	backend/app/models/capability.py, scenario.py, route_rule.py；base_model.py、model.py 增加字段
+迁移	backend/app/database.py（新表 + base_models/finetuned_models 新列、种子）
+服务	backend/app/services/model_scheduler.py, semantic_router.py
+API	backend/app/api/capabilities.py, scenarios.py, schedule.py, semantic_router.py；base_models.py、models.py 扩展
+前端	frontend/src/views/CapabilityManage.vue, ScenarioManage.vue, ModelSchedule.vue；BaseModels.vue、Models.vue 扩展；路由与侧栏
+三、使用步骤建议
+启动后端（会执行 init_db/seed，创建新表并写入能力/场景/路由规则种子）：
+cd backend && python run.py
+为模型打标签：在「基础模型」或「微调模型」中编辑，为模型选择能力标签、场景标签及显存等，保存。
+模型调度：打开「模型调度」→「能力调度」，选择能力/场景后点击「调度」，查看推荐模型与 GPU 负载。
+语义路由：在「模型调度」→「语义路由」输入业务文本（如“电报 ACFT 故障”），点击「路由」，查看建议场景、能力与模型链。
+管理能力/场景/规则：在「能力分类」「业务场景」中维护 code/名称；语义路由规则目前需通过 API 或后续扩展页面进行增删改。
+数据库已成功执行 init_db，新表与迁移已生效。若需要，我可以再帮你加一段 README 的“模型能力与调度”说明，或补一个语义路由规则的简单管理页（列表 + 新增/编辑/删除）。
+
 
 
 这 4 个都是评估任务里「评估数据」相关的配置，用来告诉系统：从数据里拿哪一列当输入、哪一列当标准答案、评估多少条、一次推理多少条。

@@ -101,6 +101,32 @@
         <el-form-item label="描述" prop="description">
           <el-input v-model="form.description" type="textarea" rows="2" placeholder="可选" />
         </el-form-item>
+        <el-form-item label="显存(GB)" prop="vram_gb">
+          <el-input-number v-model="form.vram_gb" :min="0" :step="1" placeholder="可选" clearable style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="量化类型" prop="quantization_type">
+          <el-select v-model="form.quantization_type" placeholder="可选" clearable style="width: 100%">
+            <el-option label="无" value="" />
+            <el-option label="AWQ" value="awq" />
+            <el-option label="GPTQ" value="gptq" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="硬件类型" prop="hardware_type">
+          <el-select v-model="form.hardware_type" style="width: 100%">
+            <el-option label="NVIDIA" value="nvidia" />
+            <el-option label="昇腾" value="ascend" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="能力标签" prop="capability_tags">
+          <el-select v-model="form.capability_tags" multiple collapse-tags placeholder="可选，用于调度" style="width: 100%">
+            <el-option v-for="c in capabilityOptions" :key="c.code" :label="c.name" :value="c.code" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="场景标签" prop="scenario_tags">
+          <el-select v-model="form.scenario_tags" multiple collapse-tags placeholder="可选，用于调度" style="width: 100%">
+            <el-option v-for="s in scenarioOptions" :key="s.code" :label="s.name" :value="s.code" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showForm = false">取消</el-button>
@@ -117,6 +143,11 @@
         <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
         <el-descriptions-item label="大小">{{ detail.size_gb }} GB</el-descriptions-item>
         <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="显存(GB)">{{ detail.vram_gb != null ? detail.vram_gb : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="量化类型">{{ detail.quantization_type || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="硬件类型">{{ detail.hardware_type === 'ascend' ? '昇腾' : (detail.hardware_type || 'NVIDIA') }}</el-descriptions-item>
+        <el-descriptions-item label="能力标签">{{ (detail.capability_tags && detail.capability_tags.length) ? detail.capability_tags.join(', ') : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="场景标签">{{ (detail.scenario_tags && detail.scenario_tags.length) ? detail.scenario_tags.join(', ') : '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
       </el-descriptions>
@@ -129,7 +160,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { baseModelsApi, usersApi } from '@/api'
+import { baseModelsApi, usersApi, capabilitiesApi, scenariosApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
@@ -149,7 +180,11 @@ const sortOrder = ref('desc')
 const showForm = ref(false)
 const formRef = ref()
 const formMode = ref('create')
-const form = reactive({ name: '', source_path: '', version: 'v1.0', size_gb: 7, description: '' })
+const form = reactive({
+  name: '', source_path: '', version: 'v1.0', size_gb: 7, description: '',
+  vram_gb: null, quantization_type: '', hardware_type: 'nvidia',
+  capability_tags: [], scenario_tags: []
+})
 const formRules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }]
 }
@@ -159,6 +194,8 @@ const submitting = ref(false)
 const showDetail = ref(false)
 const detail = ref(null)
 const deleting = ref(false)
+const capabilityOptions = ref([])
+const scenarioOptions = ref([])
 
 function formatDate(s) {
   if (!s) return '-'
@@ -209,6 +246,11 @@ function openEdit(row) {
   form.version = row.version || 'v1.0'
   form.size_gb = row.size_gb || 7
   form.description = row.description || ''
+  form.vram_gb = row.vram_gb != null ? row.vram_gb : null
+  form.quantization_type = row.quantization_type || ''
+  form.hardware_type = row.hardware_type || 'nvidia'
+  form.capability_tags = Array.isArray(row.capability_tags) ? [...row.capability_tags] : []
+  form.scenario_tags = Array.isArray(row.scenario_tags) ? [...row.scenario_tags] : []
   showForm.value = true
 }
 
@@ -219,6 +261,11 @@ function resetForm() {
   form.version = 'v1.0'
   form.size_gb = 7
   form.description = ''
+  form.vram_gb = null
+  form.quantization_type = ''
+  form.hardware_type = 'nvidia'
+  form.capability_tags = []
+  form.scenario_tags = []
 }
 
 async function submitForm() {
@@ -259,6 +306,12 @@ onMounted(async () => {
   try {
     creatorOptions.value = await usersApi.listOptions() || []
   } catch { creatorOptions.value = [] }
+  try {
+    capabilityOptions.value = await capabilitiesApi.listOptions() || []
+  } catch { capabilityOptions.value = [] }
+  try {
+    scenarioOptions.value = await scenariosApi.listOptions() || []
+  } catch { scenarioOptions.value = [] }
   loadData()
 })
 </script>

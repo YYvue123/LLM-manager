@@ -16,4 +16,10 @@ class BaseModel(Base):
     version: Mapped[str] = mapped_column(String(50), default="v1.0")
     size_gb: Mapped[float] = mapped_column(Float, default=7.0)
     description: Mapped[str] = mapped_column(String(500), default="")
+    # 能力与调度扩展：显存、量化、硬件类型、能力/场景标签
+    vram_gb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quantization_type: Mapped[str] = mapped_column(String(32), default="")  # none, awq, gptq
+    hardware_type: Mapped[str] = mapped_column(String(32), default="nvidia")  # nvidia, ascend
+    capability_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array of capability codes
+    scenario_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array of scenario codes
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

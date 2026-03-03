@@ -26,4 +26,10 @@ class FinetunedModel(Base):
     task_id: Mapped[int] = mapped_column(Integer, nullable=True)
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）
     mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 训练 metrics（从 task 复制）
+    # 能力与调度扩展（可继承 base 或单独设置）
+    vram_gb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quantization_type: Mapped[str] = mapped_column(String(32), default="")
+    hardware_type: Mapped[str] = mapped_column(String(32), default="nvidia")
+    capability_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array
+    scenario_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

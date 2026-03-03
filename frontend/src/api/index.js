@@ -113,6 +113,7 @@ export const modelsApi = {
   chat: (id, data) => request.post(`/models/${id}/chat`, data),
   deploy: (id) => request.post(`/models/${id}/deploy`),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),
+  updateMetadata: (id, data) => request.patch(`/models/${id}/metadata`, data),
   delete: (id) => request.delete(`/models/${id}`)
 }
 
@@ -132,6 +133,43 @@ export const systemApi = {
 // 操作审计
 export const auditApi = {
   list: (params) => request.get('/audit', { params })
+}
+
+// 能力分类
+export const capabilitiesApi = {
+  list: () => request.get('/capabilities'),
+  listOptions: () => request.get('/capabilities/options'),
+  get: (id) => request.get(`/capabilities/${id}`),
+  create: (data) => request.post('/capabilities', data),
+  update: (id, data) => request.put(`/capabilities/${id}`, data),
+  delete: (id) => request.delete(`/capabilities/${id}`)
+}
+
+// 业务场景
+export const scenariosApi = {
+  list: () => request.get('/scenarios'),
+  listOptions: () => request.get('/scenarios/options'),
+  get: (id) => request.get(`/scenarios/${id}`),
+  create: (data) => request.post('/scenarios', data),
+  update: (id, data) => request.put(`/scenarios/${id}`, data),
+  delete: (id) => request.delete(`/scenarios/${id}`)
+}
+
+// 模型调度
+export const scheduleApi = {
+  getCandidates: (params) => request.get('/schedule/candidates', { params }),
+  schedule: (params) => request.get('/schedule/schedule', { params }),
+  getGpuLoad: () => request.get('/schedule/gpu-load')
+}
+
+// 语义路由
+export const semanticRouteApi = {
+  route: (params) => request.post('/semantic-route/route', null, { params }),
+  routeByBody: (data) => request.post('/semantic-route/route', data),
+  listRules: () => request.get('/semantic-route/rules'),
+  createRule: (data) => request.post('/semantic-route/rules', data),
+  updateRule: (id, data) => request.put(`/semantic-route/rules/${id}`, data),
+  deleteRule: (id) => request.delete(`/semantic-route/rules/${id}`)
 }
 
 // 通知

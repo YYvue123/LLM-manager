@@ -1,6 +1,7 @@
 """微调模型管理 API"""
 import json
 import os
+import os
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from fastapi.responses import FileResponse
@@ -17,6 +18,16 @@ from app.services.audit import log_audit, get_client_ip
 from app.models import User
 
 router = APIRouter()
+
+
+def _parse_json_list(s: str | None) -> list:
+    if not s:
+        return []
+    try:
+        out = json.loads(s)
+        return out if isinstance(out, list) else []
+    except Exception:
+        return []
 
 
 def _parse_model_sort(sort_by: str, sort_order: str):
@@ -94,6 +105,11 @@ async def list_models(
                 "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
                 "deployed": bool(m.deployed), "endpoint": m.endpoint,
+                "vram_gb": getattr(m, "vram_gb", None),
+                "quantization_type": getattr(m, "quantization_type", "") or "",
+                "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
+                "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
+                "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
                 "dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[0] if m.task_id else "-",
                 "val_dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[1] if m.task_id else "-",
                 "created_at": m.created_at.isoformat(),
@@ -192,6 +208,11 @@ async def get_model(
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
         "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
+        "vram_gb": getattr(m, "vram_gb", None),
+        "quantization_type": getattr(m, "quantization_type", "") or "",
+        "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
+        "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
+        "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
         "task_id": m.task_id, "dataset_name": dataset_name, "val_dataset_name": val_dataset_name,
         "loss_history": loss_history,
@@ -271,6 +292,47 @@ async def download_model_file(
 
 class ChatRequest(BaseModel):
     prompt: str
+
+
+class ModelMetadataUpdate(BaseModel):
+    """仅更新能力/场景/显存等调度相关元数据"""
+    vram_gb: float | None = None
+    quantization_type: str | None = None
+    hardware_type: str | None = None
+    capability_tags: list[str] | None = None
+    scenario_tags: list[str] | None = None
+
+
+@router.patch("/{model_id}/metadata")
+async def update_model_metadata(
+    model_id: int,
+    data: ModelMetadataUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:edit")),
+):
+    """更新微调模型的能力/场景标签与显存等元数据（用于调度）"""
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    m = result.scalar_one_or_none()
+    if not m:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(m, "created_by", None) != current.id:
+        raise HTTPException(403, "无权限")
+    if data.vram_gb is not None:
+        m.vram_gb = data.vram_gb
+    if data.quantization_type is not None:
+        m.quantization_type = data.quantization_type
+    if data.hardware_type is not None:
+        m.hardware_type = data.hardware_type
+    if data.capability_tags is not None:
+        m.capability_tags = json.dumps(data.capability_tags)
+    if data.scenario_tags is not None:
+        m.scenario_tags = json.dumps(data.scenario_tags)
+    await db.commit()
+    await log_audit(db, "model", "update_metadata", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
+    await db.commit()
+    return {"message": "元数据已更新"}
 
 
 @router.post("/{model_id}/chat")

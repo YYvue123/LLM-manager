@@ -10,7 +10,7 @@ class Base(DeclarativeBase):
 
 async def init_db():
     from sqlalchemy import text
-    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate  # noqa: F401
+    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate, Capability, Scenario, RouteRule  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table, col, sql in [
@@ -38,6 +38,16 @@ async def init_db():
             ("tasks", "checkpoint_steps", "ALTER TABLE tasks ADD COLUMN checkpoint_steps TEXT DEFAULT '[]'"),
             ("tasks", "best_checkpoint_step", "ALTER TABLE tasks ADD COLUMN best_checkpoint_step INTEGER"),
             ("tasks", "early_stopped_at_step", "ALTER TABLE tasks ADD COLUMN early_stopped_at_step INTEGER"),
+            ("base_models", "vram_gb", "ALTER TABLE base_models ADD COLUMN vram_gb REAL"),
+            ("base_models", "quantization_type", "ALTER TABLE base_models ADD COLUMN quantization_type VARCHAR(32) DEFAULT ''"),
+            ("base_models", "hardware_type", "ALTER TABLE base_models ADD COLUMN hardware_type VARCHAR(32) DEFAULT 'nvidia'"),
+            ("base_models", "capability_tags", "ALTER TABLE base_models ADD COLUMN capability_tags VARCHAR(500) DEFAULT '[]'"),
+            ("base_models", "scenario_tags", "ALTER TABLE base_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
+            ("finetuned_models", "vram_gb", "ALTER TABLE finetuned_models ADD COLUMN vram_gb REAL"),
+            ("finetuned_models", "quantization_type", "ALTER TABLE finetuned_models ADD COLUMN quantization_type VARCHAR(32) DEFAULT ''"),
+            ("finetuned_models", "hardware_type", "ALTER TABLE finetuned_models ADD COLUMN hardware_type VARCHAR(32) DEFAULT 'nvidia'"),
+            ("finetuned_models", "capability_tags", "ALTER TABLE finetuned_models ADD COLUMN capability_tags VARCHAR(500) DEFAULT '[]'"),
+            ("finetuned_models", "scenario_tags", "ALTER TABLE finetuned_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))
@@ -172,6 +182,50 @@ async def seed_db():
                 {"name": "ChatGLM3-6B", "source_path": "THUDM/chatglm3-6b", "version": "v1.0", "size_gb": 12, "description": "ChatGLM3 6B"},
             ]:
                 db.add(BaseModel(**item))
+            await db.commit()
+
+        from app.models import Capability, Scenario
+        r = await db.execute(select(Capability).limit(1))
+        if not r.scalar_one_or_none():
+            for item in [
+                {"code": "semantic_parsing", "name": "语义解析", "description": "文本/结构化语义理解", "sort_order": 10},
+                {"code": "text_generation", "name": "文本生成", "description": "通用文本生成与补全", "sort_order": 20},
+                {"code": "qa", "name": "问答", "description": "问答与知识检索", "sort_order": 30},
+                {"code": "instruction_following", "name": "指令遵循", "description": "复杂指令理解与执行", "sort_order": 40},
+                {"code": "reasoning", "name": "逻辑推理", "description": "多步推理与验证", "sort_order": 50},
+            ]:
+                db.add(Capability(**item))
+            await db.commit()
+        r = await db.execute(select(Scenario).limit(1))
+        if not r.scalar_one_or_none():
+            for item in [
+                {"code": "maintenance_decision", "name": "维修决策", "description": "维修建议与合规判断", "sort_order": 10},
+                {"code": "dispatch", "name": "调度指令", "description": "运控调度与指令生成", "sort_order": 20},
+                {"code": "manual_qa", "name": "手册查询", "description": "民航手册与规章问答", "sort_order": 30},
+                {"code": "telegraph", "name": "电报解析", "description": "民航电报文本解析", "sort_order": 40},
+            ]:
+                db.add(Scenario(**item))
+            await db.commit()
+
+        from app.models import RouteRule
+        r = await db.execute(select(RouteRule).limit(1))
+        if not r.scalar_one_or_none():
+            db.add(RouteRule(
+                name="电报类输入",
+                keyword_pattern="电报,telegraph,ACFT,航班",
+                scenario_code="telegraph",
+                capability_code="semantic_parsing",
+                model_chain="[]",
+                sort_order=10,
+            ))
+            db.add(RouteRule(
+                name="维修类输入",
+                keyword_pattern="维修,故障,更换,maintenance",
+                scenario_code="maintenance_decision",
+                capability_code="instruction_following",
+                model_chain="[]",
+                sort_order=20,
+            ))
             await db.commit()
 
 async def get_db():

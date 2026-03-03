@@ -1,0 +1,158 @@
+<template>
+  <div class="scenario-page">
+    <div class="page-header">
+      <h2 class="page-title">业务场景</h2>
+      <p class="page-desc">模型能力映射顶层，关联具体业务场景（如维修决策、调度指令）</p>
+      <el-button v-if="userStore.hasPermission('scenario:create')" type="primary" @click="openCreate">
+        <el-icon><Plus /></el-icon>
+        添加场景
+      </el-button>
+    </div>
+    <el-card>
+      <el-table v-loading="loading" :data="items" stripe>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="code" label="Code" width="160" />
+        <el-table-column prop="name" label="名称" width="140" />
+        <el-table-column prop="description" label="描述" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="sort_order" label="排序" width="80" />
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+            <el-button v-if="userStore.hasPermission('scenario:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-popconfirm
+              v-if="userStore.hasPermission('scenario:delete')"
+              title="确定删除该场景吗？"
+              @confirm="confirmDelete(row.id)"
+            >
+              <template #reference>
+                <el-button link type="danger">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-dialog v-model="showForm" :title="formMode === 'create' ? '添加场景' : '编辑场景'" width="480px" @close="resetForm">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-form-item label="Code" prop="code">
+          <el-input v-model="form.code" placeholder="如 maintenance_decision" :disabled="formMode === 'edit'" />
+        </el-form-item>
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="form.name" placeholder="如 维修决策" />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="form.description" type="textarea" rows="2" />
+        </el-form-item>
+        <el-form-item label="排序" prop="sort_order">
+          <el-input-number v-model="form.sort_order" :min="0" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showForm = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showDetail" title="场景详情" width="480px">
+      <el-descriptions v-if="detail" :column="1" border>
+        <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
+        <el-descriptions-item label="Code">{{ detail.code }}</el-descriptions-item>
+        <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
+        <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="排序">{{ detail.sort_order }}</el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
+import { useUserStore } from '@/stores/user'
+import { scenariosApi } from '@/api'
+
+const userStore = useUserStore()
+const loading = ref(false)
+const items = ref([])
+const showForm = ref(false)
+const formRef = ref()
+const formMode = ref('create')
+const form = reactive({ code: '', name: '', description: '', sort_order: 0 })
+const formRules = { code: [{ required: true, message: '请输入 code', trigger: 'blur' }], name: [{ required: true, message: '请输入名称', trigger: 'blur' }] }
+const editId = ref(null)
+const submitting = ref(false)
+const showDetail = ref(false)
+const detail = ref(null)
+
+async function loadData() {
+  loading.value = true
+  try {
+    items.value = await scenariosApi.list()
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  formMode.value = 'create'
+  resetForm()
+  showForm.value = true
+}
+
+function openEdit(row) {
+  formMode.value = 'edit'
+  editId.value = row.id
+  form.code = row.code
+  form.name = row.name
+  form.description = row.description || ''
+  form.sort_order = row.sort_order ?? 0
+  showForm.value = true
+}
+
+function resetForm() {
+  editId.value = null
+  form.code = ''
+  form.name = ''
+  form.description = ''
+  form.sort_order = 0
+}
+
+async function submitForm() {
+  await formRef.value.validate()
+  submitting.value = true
+  try {
+    if (formMode.value === 'create') {
+      await scenariosApi.create(form)
+      ElMessage.success('添加成功')
+    } else {
+      await scenariosApi.update(editId.value, form)
+      ElMessage.success('更新成功')
+    }
+    showForm.value = false
+    loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function openDetail(row) {
+  detail.value = await scenariosApi.get(row.id)
+  showDetail.value = true
+}
+
+async function confirmDelete(id) {
+  await scenariosApi.delete(id)
+  ElMessage.success('删除成功')
+  loadData()
+}
+
+onMounted(loadData)
+</script>
+
+<style scoped>
+.page-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-title { margin: 0; font-size: 18px; }
+.page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; }
+</style>
