@@ -11,7 +11,7 @@ import uuid
 
 from app.config import settings
 from app.database import get_db
-from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation
+from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
@@ -99,12 +99,19 @@ async def list_models(
             ds_map = {r[0]: r[1] for r in dsr.all()}
         for tid, (did, vid) in task_rows.items():
             task_dataset_map[tid] = (ds_map.get(did, "-") if did else "-", ds_map.get(vid, "-") if vid else "-")
+    node_ids = {getattr(m, "deployed_node_id", None) for m in items if getattr(m, "deployed_node_id", None)}
+    node_map = {}
+    if node_ids:
+        nr = await db.execute(select(ComputeNode.id, ComputeNode.name).where(ComputeNode.id.in_(node_ids)))
+        node_map = {r[0]: r[1] for r in nr.all()}
     return {
         "items": [
             {
                 "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
                 "deployed": bool(m.deployed), "endpoint": m.endpoint,
+                "deployed_node_id": getattr(m, "deployed_node_id", None),
+                "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
                 "vram_gb": getattr(m, "vram_gb", None),
                 "quantization_type": getattr(m, "quantization_type", "") or "",
                 "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
@@ -204,11 +211,19 @@ async def get_model(
             vr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[1]))
             vn = vr.scalars().first()
             val_dataset_name = vn if vn else "-"
+    deployed_node_name = ""
+    if getattr(m, "deployed_node_id", None):
+        nr = await db.execute(select(ComputeNode.name).where(ComputeNode.id == m.deployed_node_id))
+        nn = nr.scalar_one_or_none()
+        deployed_node_name = nn or ""
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
-        "deployed": bool(m.deployed), "endpoint": m.endpoint, "path": m.path,
+        "deployed": bool(m.deployed), "endpoint": m.endpoint,
+        "deployed_node_id": getattr(m, "deployed_node_id", None),
+        "deployed_node_name": deployed_node_name,
         "vram_gb": getattr(m, "vram_gb", None),
+        "path": m.path,
         "quantization_type": getattr(m, "quantization_type", "") or "",
         "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
         "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
@@ -294,6 +309,11 @@ class ChatRequest(BaseModel):
     prompt: str
 
 
+class DeployRequest(BaseModel):
+    """部署时可选指定算力节点"""
+    node_id: int | None = None
+
+
 class ModelMetadataUpdate(BaseModel):
     """仅更新能力/场景/显存等调度相关元数据"""
     vram_gb: float | None = None
@@ -342,7 +362,7 @@ async def chat_inference(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:inference")),
 ):
-    """在线推理测试：输入 prompt，返回模型回复（当前为模拟响应，接入真实推理服务后可替换）"""
+    """在线推理：网关按部署节点路由，仅当节点在线时返回；响应带 routed_node_id 便于调试（当前仍 Mock 转发）"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -353,18 +373,40 @@ async def chat_inference(
     prompt = (body.prompt or "").strip()
     if not prompt:
         raise HTTPException(400, "请输入 prompt")
-    # 模拟推理响应（接入 vLLM/OpenAI 兼容 API 后可替换为真实调用）
+    routed_node_id = None
+    routed_node_name = None
+    if m.deployed and getattr(m, "deployed_node_id", None):
+        nr = await db.execute(select(ComputeNode).where(ComputeNode.id == m.deployed_node_id))
+        node = nr.scalar_one_or_none()
+        if not node or (node.status or "") != "online":
+            raise HTTPException(503, "模型所在算力节点离线或不可用，请稍后重试或联系管理员")
+        routed_node_id = node.id
+        routed_node_name = node.name
+    elif m.deployed:
+        # 已部署但未绑定节点：仍允许推理（兼容旧数据），路由信息为空
+        pass
+    # 未部署时也允许 Mock 推理（便于测试），routed_* 为空
     mock_content = f"[模拟回复] 针对您的问题「{prompt[:50]}{'...' if len(prompt) > 50 else ''}」，当前为 Mock 推理模式。接入真实推理服务后此处将返回模型的实际输出。"
-    return {"content": mock_content, "model": m.name, "prompt": prompt}
+    if routed_node_id:
+        mock_content += f" [网关已路由至节点: {routed_node_name}]"
+    return {
+        "content": mock_content,
+        "model": m.name,
+        "prompt": prompt,
+        "routed_node_id": routed_node_id,
+        "routed_node_name": routed_node_name,
+    }
 
 
 @router.post("/{model_id}/deploy")
 async def deploy_model(
     model_id: int,
     request: Request,
+    body: DeployRequest | None = None,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:deploy")),
 ):
+    """部署模型：可选指定算力节点，endpoint 按节点 host 生成（当前仍为占位，未真正启动推理进程）"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -374,13 +416,25 @@ async def deploy_model(
         raise HTTPException(403, "无权限")
     if m.deployed:
         raise HTTPException(400, "模型已部署")
+    node_id = body.node_id if body else None
+    deployed_node_id = None
     endpoint = f"http://localhost:8000/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
+    if node_id:
+        nr = await db.execute(select(ComputeNode).where(ComputeNode.id == node_id, ComputeNode.status == "online"))
+        node = nr.scalar_one_or_none()
+        if not node:
+            raise HTTPException(400, "所选算力节点不存在或非在线状态")
+        deployed_node_id = node.id
+        host = (node.host or "").strip() or "localhost"
+        port = (node.port or 0) or 8000
+        endpoint = f"http://{host}:{port}/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
     m.deployed = 1
     m.endpoint = endpoint
+    m.deployed_node_id = deployed_node_id
     await db.commit()
     await log_audit(db, "model", "deploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
-    return {"endpoint": endpoint}
+    return {"endpoint": endpoint, "deployed_node_id": deployed_node_id}
 
 
 @router.post("/{model_id}/undeploy")
@@ -399,6 +453,7 @@ async def undeploy_model(
         raise HTTPException(403, "无权限")
     m.deployed = 0
     m.endpoint = ""
+    m.deployed_node_id = None
     await db.commit()
     await log_audit(db, "model", "undeploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()

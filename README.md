@@ -30,7 +30,7 @@
 | 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
 | 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点**（不选则调度器自动分配）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点**展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、一键部署/停止、复制 endpoint、删除；**发起评估**；显示创建人 |
+| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点**、一键部署/停止、复制 endpoint、**推理测试**（网关按节点路由，响应带路由节点）、删除；**发起评估**；显示创建人 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
 | **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建时可选指定节点，不指定则调度器按卡数/在线状态自动分配**；任务列表与详情展示「分配节点」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
@@ -441,6 +441,12 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 详见 `docs/compute-resource-management-implementation.md`。
 
+**推理部署与网关（5.1/5.3 骨架）**
+
+- **部署与节点绑定**：微调模型表新增 `deployed_node_id`；部署时可选算力节点，endpoint 按节点 host 生成；列表/详情展示「部署节点」。
+- **网关路由**：`POST /models/{id}/chat` 按模型部署信息校验节点在线，仅在线时返回 Mock 并带 `routed_node_id`、`routed_node_name`；节点离线返回 503。
+- **前端**：部署弹窗可选节点；推理测试结果展示「网关路由至节点」；模型列表增加「部署节点」列。
+
 ## API 文档
 
 启动后端后访问：`http://localhost:8000/docs`（Swagger UI）
@@ -562,3 +568,8 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 - **设备信息与 Mock**：`services/device_info.py` 提供 `get_nvidia_gpu_info(allow_mock=True)`、`get_ascend_info(allow_mock=True)`、`get_device_info(vendor)`；无 nvidia-smi 时返回 Mock GPU 数据，有则自动真实；系统监控与仪表盘 GPU 统一走该逻辑；仪表盘 GPU 卡片无卡时显示 Mock 角标
 - **任务与调度**：Task 表新增 `assigned_node_id`；创建任务时可选指定节点或由 `compute_scheduler.find_node_for_task` 自动分配（按卡数、在线、标签、厂商）；任务列表与详情返回并展示「分配节点」；创建表单增加「算力节点」下拉（不指定则自动分配）
 - **异构算力**：节点支持厂商 `nvidia` / `ascend`；节点设备状态按 `vendor` 调用对应采集（昇腾当前为 Mock，可接 npu-smi）；实施方案见 `docs/compute-resource-management-implementation.md`
+
+**推理部署与网关（5.1/5.3 骨架）**
+- **部署与节点绑定**：FinetunedModel 新增 `deployed_node_id`；`POST /models/{id}/deploy` 支持请求体 `{ node_id }`，可选算力节点，endpoint 按节点 host/port 生成；停止部署时清空 `deployed_node_id`；列表/详情返回 `deployed_node_name`
+- **网关路由与自愈**：`POST /models/{id}/chat` 若已部署且绑定节点，则校验节点 `status=online`，离线返回 503；在线时返回 Mock 并带 `routed_node_id`、`routed_node_name`；前端推理测试展示「网关路由至节点」
+- **前端**：部署改为弹窗可选算力节点；模型列表增加「部署节点」列；详情展示部署节点；MainLayout 补全 Loading 图标导入，修复菜单切换报错；deploy API 参数顺序修复（request 必填置于 body 前）

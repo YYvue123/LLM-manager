@@ -22,6 +22,7 @@ class FinetunedModel(Base):
     path: Mapped[str] = mapped_column(String(500), default="")
     deployed: Mapped[int] = mapped_column(Integer, default=0)
     endpoint: Mapped[str] = mapped_column(String(500), default="")
+    deployed_node_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 部署所在算力节点，网关路由用
     lineage: Mapped[str] = mapped_column(String(500), default="")
     task_id: Mapped[int] = mapped_column(Integer, nullable=True)
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）

@@ -300,6 +300,61 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+
+
+已按「部署与节点绑定 + 网关路由」骨架实现，修改总结如下。
+1. 后端
+数据与迁移
+FinetunedModel：新增 deployed_node_id（可空），表示部署所在算力节点。
+database.py：在 init_db 的迁移列表中增加 finetuned_models.deployed_node_id。
+部署 API（POST /models/{id}/deploy）
+请求体支持 DeployRequest，可选 node_id。
+若传 node_id：校验节点存在且 status == "online"，写入 deployed_node_id，并用节点 host/port 生成 endpoint（如 http://{host}:{port}/v1/models/...）。
+若不传：deployed_node_id 为空，endpoint 仍为 http://localhost:8000/...。
+响应增加 deployed_node_id。
+停止部署（POST /models/{id}/undeploy）
+将 deployed_node_id 置为 None。
+推理 chat（POST /models/{id}/chat）— 网关逻辑
+若模型已部署且存在 deployed_node_id：查对应 ComputeNode，若节点非 online 则返回 503，文案如「模型所在算力节点离线或不可用，请稍后重试或联系管理员」。
+若节点在线：继续走现有 Mock 推理，并在响应中增加 routed_node_id、routed_node_name；Mock 内容末尾追加 [网关已路由至节点: xxx]。
+已部署但未绑定节点：仍允许推理（兼容旧数据），routed_* 为空。
+未部署：仍允许 Mock 推理（便于测试），routed_* 为空。
+列表/详情
+list_models、get_model 返回 deployed_node_id、deployed_node_name（按节点 ID 查名称）。
+2. 前端
+微调模型列表
+新增「部署节点」列，展示 deployed_node_name，无则 -。
+部署
+「一键部署」改为先打开部署弹窗，展示模型名与算力节点下拉（来自 computeNodesApi.listOptions()），可不选。
+确认后调用 modelsApi.deploy(id, { node_id } | {})，成功后关闭弹窗并刷新列表；若返回了 endpoint 仍会复制到剪贴板。
+模型详情
+已部署且存在部署节点时，在 Endpoint 下方展示「部署节点：xxx」。
+推理测试
+请求成功后，若接口返回 routed_node_name，在「模型回复」下方展示一行：网关路由至节点：xxx。
+接口报错（含 503）时，提示使用 response.data.detail || response.data.message。
+3. 自愈与后续扩展
+自愈：chat 时仅对「节点在线」的实例放行，节点离线/维护时返回 503，相当于不再把流量打到坏节点。
+后续：接入真实推理时，在 chat 中把「当前 Mock 调用」改为对 m.endpoint 的 HTTP 请求即可；路由与 503 逻辑可继续复用。若要做一模型多实例、轮询/按负载选实例，可再加 deployment_instances 表并在网关中实现多实例选择。
+
+
+
+结论：可以做，而且现在就能做。
+在不接真实 XInference/vLLM 的前提下，先把「部署与节点绑定 + 网关路由 + 负载均衡 + 自愈」的数据与流程搭好，等有真实推理服务后只改“转发”那一块即可。我已经在 docs/compute-resource-management-implementation.md 里加了 「五、推理部署与网关（5.1/5.3 骨架）」，下面是摘要。
+现在能做的部分
+能力	说明
+部署与节点绑定	给 FinetunedModel 加 deployed_node_id，部署时可选算力节点并写入；endpoint 可按节点生成（如 http://{node.host}:8000/...），目前仍可以是占位。
+网关路由	在现有 POST /models/{id}/chat 里：先查该模型的部署信息（含 deployed_node_id），只从「节点在线」的实例里选一个再“转发”；当前转发仍是 Mock，响应里可带 routed_node_id 便于调试。
+负载均衡	当同一模型有多实例（多节点）时，在可用实例里轮询或随机选一个。需要先有「一模型多实例」数据（例如后面的 deployment_instances 表）；若暂时不做多实例，就先做「单实例路由」并把多实例选择接口预留好。
+自愈	选实例时只选 node.status == 'online' 的；节点离线/维护时自然不会被选中，相当于简单自愈。可选：给实例加健康状态并做定时健康检查。
+建议实施顺序（文档里已写）
+第一步：FinetunedModel.deployed_node_id + 部署 API 支持选节点；/models/{id}/chat 内按 model 查节点，仅对在线节点“路由”（仍 Mock），响应里带 routed_node_id。
+第二步（可选）：需要一模型多实例时，加 deployment_instances 表，部署时写实例；网关从实例列表中按节点在线 + 轮询/随机选实例再转发（仍 Mock）。
+后续：接入真实推理时，只把“转发”从 Mock 换成对真实 endpoint 的 HTTP 调用；路由、负载均衡、自愈逻辑都可以复用。
+如果你愿意，我可以按上述第一步直接改代码（加字段、部署选节点、chat 走网关逻辑并带 routed_node_id）。
+
+
+
+
 Phase 2～4 已按「无卡 Mock、有卡自动真实」的方式实现，修改总结如下。
 实现总结
 1. Mock / 真实自动切换（Phase 1 增强 + Phase 4）

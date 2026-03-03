@@ -48,6 +48,7 @@ async def init_db():
             ("finetuned_models", "hardware_type", "ALTER TABLE finetuned_models ADD COLUMN hardware_type VARCHAR(32) DEFAULT 'nvidia'"),
             ("finetuned_models", "capability_tags", "ALTER TABLE finetuned_models ADD COLUMN capability_tags VARCHAR(500) DEFAULT '[]'"),
             ("finetuned_models", "scenario_tags", "ALTER TABLE finetuned_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
+            ("finetuned_models", "deployed_node_id", "ALTER TABLE finetuned_models ADD COLUMN deployed_node_id INTEGER"),
             ("tasks", "assigned_node_id", "ALTER TABLE tasks ADD COLUMN assigned_node_id INTEGER"),
         ]:
             try:

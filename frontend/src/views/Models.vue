@@ -58,6 +58,9 @@
             <el-tag :type="row.deployed ? 'success' : 'info'">{{ row.deployed ? '已部署' : '未部署' }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column prop="deployed_node_name" label="部署节点" width="110">
+          <template #default="{ row }">{{ row.deployed_node_name || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
@@ -125,6 +128,7 @@
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.deployed && detail.deployed_node_name" label="部署节点">{{ detail.deployed_node_name }}</el-descriptions-item>
         <el-descriptions-item label="显存(GB)">{{ detail.vram_gb != null ? detail.vram_gb : '-' }}</el-descriptions-item>
         <el-descriptions-item label="量化类型">{{ detail.quantization_type || '-' }}</el-descriptions-item>
         <el-descriptions-item label="硬件类型">{{ detail.hardware_type === 'ascend' ? '昇腾' : (detail.hardware_type || 'NVIDIA') }}</el-descriptions-item>
@@ -210,6 +214,7 @@
         <div v-if="inferenceResult" class="inference-result">
           <div class="inference-result-label">模型回复：</div>
           <div class="inference-result-content">{{ inferenceResult }}</div>
+          <div v-if="inferenceRoutedNode" class="inference-routed-node">网关路由至节点：{{ inferenceRoutedNode }}</div>
         </div>
       </template>
       <template #footer>
@@ -217,6 +222,24 @@
         <el-button type="primary" :loading="inferenceLoading" @click="runInference">
           发送
         </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 部署弹窗：可选算力节点 -->
+    <el-dialog v-model="showDeployDialog" title="部署模型" width="440px">
+      <template v-if="deployTarget">
+        <p class="deploy-target-name">{{ deployTarget.name }} {{ deployTarget.version }}</p>
+        <el-form label-width="90px">
+          <el-form-item label="算力节点">
+            <el-select v-model="deployNodeId" placeholder="不指定则使用默认（网关按可用节点路由）" clearable style="width: 100%">
+              <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡)`" :value="n.id" />
+            </el-select>
+          </el-form-item>
+        </el-form>
+      </template>
+      <template #footer>
+        <el-button @click="showDeployDialog = false">取消</el-button>
+        <el-button type="primary" :loading="deployingId === deployTarget?.id" @click="confirmDeploy">确定部署</el-button>
       </template>
     </el-dialog>
 
@@ -280,7 +303,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
-import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi } from '@/api'
+import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 
@@ -309,6 +332,7 @@ const showInference = ref(false)
 const inferenceModel = ref(null)
 const inferencePrompt = ref('')
 const inferenceResult = ref('')
+const inferenceRoutedNode = ref('')
 const inferenceLoading = ref(false)
 const showEvalDrawer = ref(false)
 const evalFormRef = ref()
@@ -323,6 +347,10 @@ const metadataSubmitting = ref(false)
 const metadataModelId = ref(null)
 const capabilityOptions = ref([])
 const scenarioOptions = ref([])
+const showDeployDialog = ref(false)
+const deployTarget = ref(null)
+const deployNodeId = ref(null)
+const computeNodeOptions = ref([])
 
 function formatDate(s) {
   if (!s) return '-'
@@ -519,11 +547,13 @@ async function runInference() {
   }
   inferenceLoading.value = true
   inferenceResult.value = ''
+  inferenceRoutedNode.value = ''
   try {
     const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim() })
     inferenceResult.value = res.content || '(无回复)'
+    inferenceRoutedNode.value = res.routed_node_name || ''
   } catch (e) {
-    ElMessage.error(e?.response?.data?.message || '推理失败')
+    ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '推理失败')
   } finally {
     inferenceLoading.value = false
   }
@@ -565,14 +595,25 @@ function drawMetricsChart() {
 }
 
 async function handleDeploy(row) {
-  deployingId.value = row.id
+  deployTarget.value = row
+  deployNodeId.value = null
+  showDeployDialog.value = true
+}
+
+async function confirmDeploy() {
+  if (!deployTarget.value) return
+  deployingId.value = deployTarget.value.id
   try {
-    const res = await modelsApi.deploy(row.id)
+    const res = await modelsApi.deploy(deployTarget.value.id, deployNodeId.value ? { node_id: deployNodeId.value } : {})
     ElMessage.success('部署成功')
+    showDeployDialog.value = false
+    deployTarget.value = null
+    deployNodeId.value = null
     loadData()
     if (res.endpoint) copyEndpoint(res.endpoint)
-  } catch (_) {}
-  finally {
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '部署失败')
+  } finally {
     deployingId.value = null
   }
 }
@@ -619,6 +660,9 @@ onMounted(async () => {
   try {
     scenarioOptions.value = await scenariosApi.listOptions() || []
   } catch { scenarioOptions.value = [] }
+  try {
+    computeNodeOptions.value = await computeNodesApi.listOptions() || []
+  } catch { computeNodeOptions.value = [] }
   loadData()
 })
 </script>
@@ -683,5 +727,14 @@ onMounted(async () => {
   font-size: 14px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.inference-routed-node {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.deploy-target-name {
+  margin: 0 0 16px;
+  font-weight: 500;
 }
 </style>

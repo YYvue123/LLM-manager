@@ -140,7 +140,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, CollectionTag, Opportunity, Aim, Cpu } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
