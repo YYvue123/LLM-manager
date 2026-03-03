@@ -41,7 +41,7 @@ def _parse_sort(sort_by: str, sort_order: str):
 @router.get("")
 async def list_datasets(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    page_size: int = Query(10, ge=1, le=500),
     search: str = Query("", description="名称或描述关键词"),
     version: str = Query("", description="版本关键词"),
     sample_count_min: int = Query(None, ge=0, description="样本数下限"),

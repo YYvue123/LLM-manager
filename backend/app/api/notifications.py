@@ -23,7 +23,7 @@ class NotificationCreate(BaseModel):
 @router.get("/mine")
 async def list_my_notifications(
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("notification:view_mine")),
 ):
@@ -152,7 +152,7 @@ def _parse_notif_sort(sort_by: str, sort_order: str):
 @router.get("")
 async def list_all_notifications(
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=500),
     search: str = Query("", description="搜索标题或内容"),
     type_filter: str = Query("", alias="type", description="类型筛选: info, success, warning, error"),
     target_filter: str = Query("", alias="target", description="目标: all=广播, user=指定用户"),

@@ -4,7 +4,7 @@ LLM 微调平台 - FastAPI 主入口
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor, audit
+from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor, audit, experiments, task_templates
 from app.database import init_db, seed_db
 from app.config import settings
 from app.exceptions import register_exception_handlers
@@ -60,3 +60,5 @@ app.include_router(notifications.router, prefix="/api/notifications", tags=["通
 app.include_router(roles.router, prefix="/api/roles", tags=["角色管理"])
 app.include_router(system_monitor.router, prefix="/api/system", tags=["系统监控"])
 app.include_router(audit.router, prefix="/api/audit", tags=["操作审计"])
+app.include_router(experiments.router, prefix="/api/experiments", tags=["实验分组"])
+app.include_router(task_templates.router, prefix="/api/task-templates", tags=["任务模板"])

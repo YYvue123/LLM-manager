@@ -14,6 +14,7 @@ class Task(Base):
     base_model_id: Mapped[int] = mapped_column(Integer, nullable=True)   # 来自基础模型
     parent_model_id: Mapped[int] = mapped_column(Integer, nullable=True)  # 来自微调模型（继续微调）
     source_name: Mapped[str] = mapped_column(String(255), default="")    # 展示用：基础/父模型名称
+    experiment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 所属实验分组
     dataset_id: Mapped[int] = mapped_column(Integer)
     val_dataset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 可选验证集，按文件指定时使用
     gpu_count: Mapped[int] = mapped_column(Integer, default=1)

@@ -31,7 +31,7 @@ def _parse_base_sort(sort_by: str, sort_order: str):
 @router.get("")
 async def list_base_models(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    page_size: int = Query(10, ge=1, le=500),
     search: str = Query(""),
     version_filter: str = Query("", alias="version", description="版本筛选"),
     created_by: int = Query(None, description="创建人 user_id"),

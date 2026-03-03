@@ -18,6 +18,7 @@ const routes = [
       { path: 'system-monitor', name: 'SystemMonitor', component: () => import('@/views/SystemMonitor.vue'), meta: { permission: 'system_monitor:view', title: '系统监控' } },
       { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue'), meta: { title: '基础模型' } },
       { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue'), meta: { title: '任务管理' } },
+      { path: 'experiments', name: 'Experiments', component: () => import('@/views/Experiments.vue'), meta: { permission: 'task:list', title: '实验与可复现' } },
       { path: 'models', name: 'Models', component: () => import('@/views/Models.vue'), meta: { title: '微调模型' } },
       { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true, title: '通知管理' } },
       { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },

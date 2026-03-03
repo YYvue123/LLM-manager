@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get("")
 async def list_audit_logs(
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=500),
     resource: str = Query("", description="资源: auth, dataset, task, model, base_model, user, role, notification"),
     action: str = Query("", description="操作: login, create, update, delete, deploy, undeploy, stop, retry 等"),
     username: str = Query("", description="操作人用户名"),

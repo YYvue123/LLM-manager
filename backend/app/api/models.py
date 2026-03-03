@@ -28,7 +28,7 @@ def _parse_model_sort(sort_by: str, sort_order: str):
 @router.get("")
 async def list_models(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    page_size: int = Query(10, ge=1, le=500),
     search: str = Query(""),
     deployed: str = Query("", description="部署状态: true, false"),
     created_by: int = Query(None, description="创建人 user_id"),

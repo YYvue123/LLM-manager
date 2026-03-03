@@ -28,6 +28,10 @@
           <el-icon><VideoPlay /></el-icon>
           <span>任务管理</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('task:list')" index="/experiments">
+          <el-icon><Grid /></el-icon>
+          <span>实验与可复现</span>
+        </el-menu-item>
         <el-menu-item index="/models">
           <el-icon><Box /></el-icon>
           <span>微调模型</span>
@@ -116,7 +120,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

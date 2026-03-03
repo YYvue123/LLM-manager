@@ -6,5 +6,7 @@ from app.models.model import FinetunedModel
 from app.models.notification import Notification, NotificationRead
 from app.models.role import Role, Permission
 from app.models.audit_log import AuditLog
+from app.models.experiment import Experiment
+from app.models.task_template import TaskTemplate
 
-__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "Notification", "NotificationRead", "Role", "Permission", "AuditLog"]
+__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate"]

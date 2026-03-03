@@ -69,7 +69,7 @@ async def list_user_options(
 @router.get("")
 async def list_users(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    page_size: int = Query(10, ge=1, le=500),
     search: str = Query(""),
     role_filter: str = Query("", alias="role"),
     created_by: int = Query(None, description="创建人 user_id"),

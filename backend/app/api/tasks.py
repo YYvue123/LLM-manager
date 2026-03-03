@@ -7,7 +7,7 @@ from sqlalchemy import select, func, update, or_, asc, desc
 from pydantic import BaseModel, field_validator
 
 from app.database import get_db, async_session
-from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification
+from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification, Experiment
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
@@ -151,6 +151,7 @@ class TaskCreate(BaseModel):
     val_dataset_id: int | None = None  # 可选，按文件指定验证集
     gpu_count: int = 1
     training_config: dict | None = None  # 训练超参数，可选
+    experiment_id: int | None = None  # 所属实验分组
 
     @field_validator("source_id", "dataset_id", "gpu_count", mode="before")
     @classmethod
@@ -257,13 +258,15 @@ def _parse_task_sort(sort_by: str, sort_order: str):
 @router.get("")
 async def list_tasks(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    page_size: int = Query(10, ge=1, le=500),
     status: str = Query(""),
     search: str = Query("", description="搜索任务名称或训练源"),
     gpu_count: int = Query(None, description="按 GPU 数量筛选"),
     created_by: int = Query(None, description="创建人 user_id"),
     created_at_start: str = Query("", description="创建时间起 YYYY-MM-DD"),
     created_at_end: str = Query("", description="创建时间止 YYYY-MM-DD"),
+    experiment_id: int = Query(None, description="按实验分组筛选"),
+    dataset_id: int = Query(None, description="按数据集筛选（用于实验对比）"),
     sort_by: str = Query("created_at", description="created_at, name, status, gpu_count, progress, id"),
     sort_order: str = Query("desc", description="asc, desc"),
     db: AsyncSession = Depends(get_db),
@@ -275,6 +278,10 @@ async def list_tasks(
         q = q.where(Task.created_by == current.id)
     if status:
         q = q.where(Task.status == status)
+    if experiment_id is not None:
+        q = q.where(Task.experiment_id == experiment_id)
+    if dataset_id is not None:
+        q = q.where(Task.dataset_id == dataset_id)
     if search:
         q = q.where(or_(Task.name.contains(search), Task.source_name.contains(search)))
     if gpu_count is not None:
@@ -301,6 +308,11 @@ async def list_tasks(
     if dataset_ids:
         ds_r = await db.execute(select(Dataset.id, Dataset.name).where(Dataset.id.in_(dataset_ids)))
         dataset_map = {r[0]: r[1] for r in ds_r.all()}
+    exp_ids = {getattr(t, "experiment_id", None) for t in items if getattr(t, "experiment_id", None)}
+    experiment_map = {}
+    if exp_ids:
+        ex_r = await db.execute(select(Experiment.id, Experiment.name).where(Experiment.id.in_(exp_ids)))
+        experiment_map = {r[0]: r[1] for r in ex_r.all()}
     def _fmt_duration(sec):
         if sec is None or sec < 0:
             return None
@@ -317,6 +329,8 @@ async def list_tasks(
                 "dataset_id": t.dataset_id, "dataset_name": dataset_map.get(t.dataset_id, "-"),
                 "val_dataset_id": getattr(t, "val_dataset_id", None),
                 "val_dataset_name": dataset_map.get(t.val_dataset_id, "-") if getattr(t, "val_dataset_id", None) else "-",
+                "experiment_id": getattr(t, "experiment_id", None),
+                "experiment_name": experiment_map.get(getattr(t, "experiment_id", None), "") or "",
                 "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
                 "created_model_id": t.created_model_id,
                 "training_duration_seconds": getattr(t, "training_duration_seconds", None),
@@ -384,12 +398,18 @@ async def get_task(
         vr = await db.execute(select(Dataset.name).where(Dataset.id == t.val_dataset_id))
         vn = vr.scalar_one_or_none()
         val_dataset_name = vn if vn else "-"
+    experiment_name = ""
+    if getattr(t, "experiment_id", None):
+        er = await db.execute(select(Experiment.name).where(Experiment.id == t.experiment_id))
+        en = er.scalar_one_or_none()
+        experiment_name = en or ""
 
     return {
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
         "dataset_id": t.dataset_id, "dataset_name": dataset_name,
         "val_dataset_id": getattr(t, "val_dataset_id", None), "val_dataset_name": val_dataset_name,
+        "experiment_id": getattr(t, "experiment_id", None), "experiment_name": experiment_name,
         "gpu_count": t.gpu_count, "status": t.status, "progress": t.progress,
         "training_config": tc,
         "script_command": getattr(t, "script_command", None) or "",
@@ -467,6 +487,7 @@ async def create_task(
         base_model_id=data.source_id if data.source_type == "base" else None,
         parent_model_id=data.source_id if data.source_type == "finetuned" else None,
         source_name=source_name,
+        experiment_id=getattr(data, "experiment_id", None),
         dataset_id=data.dataset_id,
         val_dataset_id=data.val_dataset_id,
         gpu_count=data.gpu_count,

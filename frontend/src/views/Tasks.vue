@@ -26,6 +26,10 @@
           <el-option label="全部" value="" />
           <el-option v-for="n in 8" :key="n" :label="`${n} 卡`" :value="n" />
         </el-select>
+        <el-select v-model="experimentFilter" placeholder="实验分组" clearable style="width: 130px">
+          <el-option label="全部" :value="null" />
+          <el-option v-for="e in experimentOptions" :key="e.id" :label="e.name" :value="e.id" />
+        </el-select>
         <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
           <el-option label="全部" :value="null" />
           <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
@@ -59,6 +63,9 @@
         </el-table-column>
         <el-table-column prop="val_dataset_name" label="验证集" width="120">
           <template #default="{ row }">{{ row.val_dataset_name || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="experiment_name" label="实验" width="100">
+          <template #default="{ row }">{{ row.experiment_name || '-' }}</template>
         </el-table-column>
         <el-table-column prop="gpu_count" label="GPU 数量" width="100" sortable="custom" />
         <el-table-column prop="status" label="状态" width="120" sortable="custom">
@@ -105,7 +112,7 @@
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :total="total"
-        :page-sizes="[10, 20, 50]"
+        :page-sizes="[10, 20, 50, 100, 200, 500]"
         layout="total, sizes, prev, pager, next"
         class="pagination"
         @change="loadData"
@@ -138,6 +145,11 @@
         <el-form-item label="数据集" prop="dataset_id">
           <el-select v-model="createForm.dataset_id" placeholder="选择数据集" style="width: 100%">
             <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="实验分组">
+          <el-select v-model="createForm.experiment_id" placeholder="不指定" clearable style="width: 100%">
+            <el-option v-for="e in experimentOptions" :key="e.id" :label="e.name" :value="e.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="验证集">
@@ -257,7 +269,23 @@
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
+        <el-button plain @click="openSaveTemplate">保存为模板</el-button>
         <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showSaveTemplate" title="保存为任务模板" width="400px">
+      <el-form ref="saveTplFormRef" :model="saveTplForm" label-width="80px">
+        <el-form-item label="模板名称" required>
+          <el-input v-model="saveTplForm.name" placeholder="输入模板名称" />
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="saveTplForm.description" type="textarea" rows="2" placeholder="选填" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showSaveTemplate = false">取消</el-button>
+        <el-button type="primary" :loading="savingTemplate" @click="submitSaveTemplate">保存</el-button>
       </template>
     </el-dialog>
 
@@ -272,6 +300,7 @@
           <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
           <el-descriptions-item label="数据集">{{ detail.dataset_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="实验分组">{{ detail.experiment_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
           <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
@@ -327,13 +356,17 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { DocumentCopy, QuestionFilled } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi } from '@/api'
+import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
+const route = useRoute()
 const userStore = useUserStore()
 
 const loading = ref(false)
+const experimentFilter = ref(null)
+const experimentOptions = ref([])
 const items = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -359,6 +392,7 @@ const createForm = reactive({
   source_id: null,
   dataset_id: null,
   val_dataset_id: null,
+  experiment_id: null,
   gpu_count: 1,
   training_config: {}
 })
@@ -374,6 +408,10 @@ const datasets = ref([])
 const creating = ref(false)
 const retryingId = ref(null)
 const estimateResult = ref(null)
+const showSaveTemplate = ref(false)
+const saveTplFormRef = ref(null)
+const saveTplForm = reactive({ name: '', description: '' })
+const savingTemplate = ref(false)
 
 const showDetail = ref(false)
 const detail = ref(null)
@@ -417,6 +455,7 @@ async function loadData() {
     const params = { page: page.value, page_size: pageSize.value, status: statusFilter.value, search: search.value, sort_by: sortBy.value, sort_order: sortOrder.value }
     if (gpuFilter.value) params.gpu_count = Number(gpuFilter.value)
     if (creatorFilter.value != null) params.created_by = creatorFilter.value
+    if (experimentFilter.value != null) params.experiment_id = experimentFilter.value
     if (createdAtRange.value && createdAtRange.value.length === 2) {
       params.created_at_start = createdAtRange.value[0]
       params.created_at_end = createdAtRange.value[1]
@@ -434,17 +473,19 @@ async function loadData() {
 
 async function loadOptions() {
   try {
-    const [dm, bm, fm, specRes, usersOpt] = await Promise.all([
+    const [dm, bm, fm, specRes, usersOpt, expOpt] = await Promise.all([
       datasetsApi.list({ page: 1, page_size: 100 }),
       baseModelsApi.listAll().catch(() => []),
       modelsApi.listAll().catch(() => []),
       tasksApi.getTrainingParamsSpec().catch(() => ({ items: [] })),
-      usersApi.listOptions().catch(() => [])
+      usersApi.listOptions().catch(() => []),
+      experimentsApi.listOptions().catch(() => [])
     ])
     datasets.value = dm.items || []
     baseModels.value = Array.isArray(bm) ? bm : []
     finetunedModels.value = Array.isArray(fm) ? fm : []
     creatorOptions.value = Array.isArray(usersOpt) ? usersOpt : []
+    experimentOptions.value = Array.isArray(expOpt) ? expOpt : []
     trainingParamsSpec.value = specRes?.items || []
     trainingPresets.value = specRes?.presets || []
     trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA', advanced: '高级参数' }
@@ -530,6 +571,7 @@ function resetCreate() {
   createForm.source_id = null
   createForm.dataset_id = null
   createForm.val_dataset_id = null
+  createForm.experiment_id = null
   createForm.gpu_count = 1
   selectedPreset.value = 'lora_default'
   estimateResult.value = null
@@ -567,6 +609,39 @@ function formatTrainingParamValue(val) {
   return String(val)
 }
 
+function openSaveTemplate() {
+  saveTplForm.name = createForm.name ? `${createForm.name}（模板）` : ''
+  saveTplForm.description = ''
+  showSaveTemplate.value = true
+}
+
+async function submitSaveTemplate() {
+  if (!saveTplForm.name?.trim()) {
+    ElMessage.warning('请输入模板名称')
+    return
+  }
+  savingTemplate.value = true
+  try {
+    await taskTemplatesApi.create({
+      name: saveTplForm.name.trim(),
+      description: saveTplForm.description?.trim() || '',
+      config: {
+        source_type: createForm.source_type,
+        source_id: createForm.source_id,
+        dataset_id: createForm.dataset_id,
+        val_dataset_id: createForm.val_dataset_id || null,
+        experiment_id: createForm.experiment_id || null,
+        gpu_count: createForm.gpu_count,
+        training_config: { ...createForm.training_config }
+      }
+    })
+    ElMessage.success('模板已保存')
+    showSaveTemplate.value = false
+  } finally {
+    savingTemplate.value = false
+  }
+}
+
 async function submitCreate() {
   await createFormRef.value.validate()
   creating.value = true
@@ -577,6 +652,7 @@ async function submitCreate() {
       source_id: Number(createForm.source_id),
       dataset_id: Number(createForm.dataset_id),
       val_dataset_id: createForm.val_dataset_id ? Number(createForm.val_dataset_id) : null,
+      experiment_id: createForm.experiment_id ? Number(createForm.experiment_id) : null,
       gpu_count: Number(createForm.gpu_count) || 1,
       training_config: { ...createForm.training_config }
     })
@@ -727,9 +803,33 @@ watch(
   { deep: true }
 )
 
-onMounted(() => {
+onMounted(async () => {
   loadData()
-  loadOptions()
+  await loadOptions()
+  const fromTpl = route.query.fromTemplate
+  const detailId = route.query.detail
+  if (fromTpl) {
+    try {
+      const tpl = await taskTemplatesApi.get(Number(fromTpl))
+      const cfg = tpl.config || {}
+      createForm.source_type = cfg.source_type || 'base'
+      createForm.source_id = cfg.source_id ?? null
+      createForm.dataset_id = cfg.dataset_id ?? null
+      createForm.val_dataset_id = cfg.val_dataset_id ?? null
+      createForm.experiment_id = cfg.experiment_id ?? null
+      createForm.gpu_count = cfg.gpu_count ?? 1
+      if (cfg.training_config && Object.keys(cfg.training_config).length) {
+        createForm.training_config = { ...createForm.training_config, ...cfg.training_config }
+      }
+      createForm.name = ''
+      showCreate.value = true
+    } catch (_) {
+      ElMessage.error('模板加载失败')
+    }
+  }
+  if (detailId) {
+    openDetail(Number(detailId))
+  }
 })
 
 onUnmounted(() => {

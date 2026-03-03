@@ -29,6 +29,8 @@ RESOURCE_NAMES = {
     "role": "角色权限",
     "system_monitor": "系统监控",
     "audit": "操作审计",
+    "experiment": "实验分组",
+    "task_template": "任务模板",
 }
 
 

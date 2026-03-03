@@ -10,7 +10,7 @@ class Base(DeclarativeBase):
 
 async def init_db():
     from sqlalchemy import text
-    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, Notification, NotificationRead, Role, Permission, AuditLog  # noqa: F401
+    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table, col, sql in [
@@ -34,6 +34,7 @@ async def init_db():
             ("tasks", "training_started_at", "ALTER TABLE tasks ADD COLUMN training_started_at DATETIME"),
             ("tasks", "training_duration_seconds", "ALTER TABLE tasks ADD COLUMN training_duration_seconds REAL"),
             ("tasks", "val_dataset_id", "ALTER TABLE tasks ADD COLUMN val_dataset_id INTEGER"),
+            ("tasks", "experiment_id", "ALTER TABLE tasks ADD COLUMN experiment_id INTEGER"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))

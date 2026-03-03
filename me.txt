@@ -297,6 +297,29 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+
+
+已按「实验与可复现」需求做完实现，概要如下。
+1. 实验分组
+后端：新增 Experiment 模型（name, description, created_by）；任务表增加 experiment_id；/api/experiments 提供实验 CRUD、/api/experiments/{id}/tasks 查询某实验下任务。
+前端：「实验与可复现」页 实验分组 Tab：实验列表（名称、说明、Run 数量）、新建/编辑/删除实验、「查看 Runs」打开该实验下的任务列表并支持跳转任务详情。
+任务管理：列表增加「实验分组」筛选和「实验」列；创建任务时可选「实验分组」。
+2. 实验对比
+后端：任务列表接口支持按 experiment_id、dataset_id 筛选。
+前端：「实验与可复现」页 实验对比 Tab：按「实验」或「数据集」筛选后，表格展示多 run 的 Run 名称、训练源、数据集、超参摘要（LoRA、lr、epoch、batch 等）、状态、指标（train/eval loss）、创建时间，支持跳转任务详情。
+3. 任务模板
+后端：新增 TaskTemplate 模型（name, description, config JSON）；/api/task-templates 提供模板 CRUD；config 存 source_type、source_id、dataset_id、val_dataset_id、gpu_count、training_config 等。
+前端：
+实验与可复现 页 任务模板 Tab：模板列表、新建（提示去任务管理创建任务并保存为模板）、编辑/删除、用此模板创建任务（跳转 /tasks?fromTemplate=id）。
+任务管理 创建任务弹窗：「保存为模板」将当前配置存为模板；URL 带 ?fromTemplate=id 时自动拉取该模板并填入表单，仅需输入任务名称即可创建。
+4. 其他
+路由：/experiments → 实验与可复现页，需 task:list 权限。
+侧栏：在「任务管理」与「微调模型」之间增加「实验与可复现」菜单（需 task:list）。
+README：已更新功能说明表与更新记录。
+重启后端并执行一次 python init_db.py（或启动时自动执行）以创建 experiments、task_templates 表及 tasks.experiment_id 列。
+
+
+
 个人中心和头部头像下拉已按你的要求实现，修改总结如下。
 1. 后端
 User 模型（backend/app/models/user.py）

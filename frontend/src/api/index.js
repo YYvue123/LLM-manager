@@ -58,6 +58,27 @@ export const tasksApi = {
   delete: (id) => request.delete(`/tasks/${id}`)
 }
 
+// 实验分组
+export const experimentsApi = {
+  list: (params) => request.get('/experiments', { params }),
+  listOptions: () => request.get('/experiments/options'),
+  get: (id) => request.get(`/experiments/${id}`),
+  getTasks: (id) => request.get(`/experiments/${id}/tasks`),
+  create: (data) => request.post('/experiments', data),
+  update: (id, data) => request.put(`/experiments/${id}`, data),
+  delete: (id) => request.delete(`/experiments/${id}`)
+}
+
+// 任务模板
+export const taskTemplatesApi = {
+  list: (params) => request.get('/task-templates', { params }),
+  listOptions: () => request.get('/task-templates/options'),
+  get: (id) => request.get(`/task-templates/${id}`),
+  create: (data) => request.post('/task-templates', data),
+  update: (id, data) => request.put(`/task-templates/${id}`, data),
+  delete: (id) => request.delete(`/task-templates/${id}`)
+}
+
 // 角色与权限
 export const rolesApi = {
   list: () => request.get('/roles'),
