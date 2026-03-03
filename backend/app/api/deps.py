@@ -20,15 +20,15 @@ async def get_current_user(
     if not payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="无效的认证凭证"
+            detail="登录已过期或认证无效，请重新登录"
         )
     username = payload.get("sub")
     if not username:
-        raise HTTPException(status_code=401, detail="无效的 token")
+        raise HTTPException(status_code=401, detail="登录已过期，请重新登录")
     result = await db.execute(select(User).where(User.username == username))
     user = result.scalar_one_or_none()
     if not user:
-        raise HTTPException(status_code=401, detail="用户不存在")
+        raise HTTPException(status_code=401, detail="用户不存在或已失效，请重新登录")
     return user
 
 

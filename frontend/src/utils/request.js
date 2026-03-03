@@ -31,17 +31,27 @@ request.interceptors.response.use(
   },
   (error) => {
     if (error.response) {
-      const { status, data } = error.response
-      let msg = data?.detail
+      const { status, data, config } = error.response
+      // 后端 HTTPException 返回 message，部分接口返回 detail，兼容两种格式
+      let msg = data?.message ?? data?.detail
       if (Array.isArray(msg)) msg = msg.map((m) => m?.msg || JSON.stringify(m)).join('; ')
       else if (typeof msg !== 'string') msg = msg ? JSON.stringify(msg) : '请求失败'
+      const displayMsg = typeof msg === 'string' ? msg : JSON.stringify(msg)
+
       if (status === 401) {
-        const userStore = useUserStore()
-        userStore.logout()
-        router.push('/login')
-        ElMessage.error('登录已过期，请重新登录')
+        const isAuthEndpoint = config?.url && (config.url.endsWith('auth/login') || config.url.endsWith('auth/register'))
+        if (isAuthEndpoint) {
+          // 登录/注册接口的 401：仅展示后端文案（如「用户名或密码错误」），不登出、不跳转
+          ElMessage.error(displayMsg)
+        } else {
+          // 其它接口 401（如 token 失效）：登出并跳转登录页，优先展示后端文案
+          const userStore = useUserStore()
+          userStore.logout()
+          router.push('/login')
+          ElMessage.error(displayMsg || '登录已过期，请重新登录')
+        }
       } else {
-        ElMessage.error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+        ElMessage.error(displayMsg)
       }
     } else {
       ElMessage.error(error.message || '网络错误')

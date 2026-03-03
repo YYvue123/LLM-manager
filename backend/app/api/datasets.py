@@ -102,6 +102,27 @@ async def list_datasets(
         "total": total or 0,
     }
 
+def _count_samples(file_path: str, ext: str) -> int:
+    """根据文件类型解析并统计真实行数/样本数（不估算）"""
+    ext = ext.lower()
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            if ext == ".jsonl":
+                return sum(1 for line in f if line.strip())
+            elif ext == ".json":
+                data = json.load(f)
+                return len(data) if isinstance(data, list) else 1
+            elif ext == ".csv":
+                reader = csv.reader(f)
+                next(reader, None)  # 跳过表头
+                return sum(1 for _ in reader)
+            else:
+                # .txt 等：按非空行计数
+                return sum(1 for line in f if line.strip())
+    except Exception:
+        return 0
+
+
 def _read_preview_samples(file_path: str, limit: int) -> list:
     """从数据集文件中读取前 limit 条样本"""
     ext = Path(file_path).suffix.lower()
@@ -208,8 +229,10 @@ async def upload_dataset(
     with open(path, "wb") as f:
         f.write(content)
     size = len(content)
-    # 模拟样本数
-    sample_count = min(10000, max(100, size // 200))
+    # 解析文件统计真实样本数/行数
+    sample_count = _count_samples(path, ext)
+    if sample_count <= 0:
+        sample_count = max(1, size // 200)  # 解析失败时回退为估算，至少为 1
     
     ds = Dataset(
         name=name or fname,
