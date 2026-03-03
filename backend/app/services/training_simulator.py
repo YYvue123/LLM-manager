@@ -103,8 +103,8 @@ class TrainingSimulator:
                 # 假设每 epoch 约 100 步（简化）
                 steps_per_epoch = 100
                 total_steps = int(epochs * steps_per_epoch)
-                # 模拟步数：取配置总步数与 MAX_SIM_STEPS 的较小值，不再做“短模拟”特殊缩短
-                max_sim_steps = min(total_steps, MAX_SIM_STEPS)
+                # 模拟步数：至少跑满 MAX_SIM_STEPS（如 600），以便看到完整曲线与 checkpoint；若配置总步数更大则取 min 避免过长
+                max_sim_steps = min(max(total_steps, MAX_SIM_STEPS), MAX_SIM_STEPS)
                 # 评估间隔：完全按用户配置
                 if eval_strategy == "no":
                     eval_interval = total_steps + 1
@@ -129,7 +129,12 @@ class TrainingSimulator:
                 train_loss = _simulate_loss(step, total_steps)
                 # 按 eval_interval 决定是否在本步做评估
                 do_eval = (eval_interval <= total_steps) and (step % eval_interval == 0 or step == total_steps)
-                eval_loss = train_loss * (0.95 + (step % 5) * 0.02) if do_eval else None
+                eval_loss = None
+                if do_eval:
+                    # 模拟 eval：略低于 train_loss，并加小幅周期性波动便于演示早停（前几次评估呈小幅上升，易触发 patience）
+                    raw_eval = train_loss * (0.95 + (step % 5) * 0.02)
+                    bump = 0.08 * (1 + (step // max(eval_interval, 1)) % 3) if early_stopping_patience > 0 else 0
+                    eval_loss = raw_eval + bump
                 current_lr = _simulate_lr(step, total_steps, lr, warmup_ratio)
 
                 loss_history.append(round(train_loss, 4))
