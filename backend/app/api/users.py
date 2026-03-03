@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import User, Role
 from app.api.deps import get_current_user, require_admin, require_permission
 from app.services.rbac import get_user_permissions, get_role_code, get_user_data_scope
-from app.utils.auth import get_password_hash, verify_password
+from app.utils.auth import get_password_hash, verify_password, validate_password_strength
 from app.services.audit import log_audit, get_client_ip
 from app.config import settings
 
@@ -198,6 +198,10 @@ async def update_me(
             raise HTTPException(400, "修改密码需提供原密码")
         if not verify_password(old_password, current.password_hash):
             raise HTTPException(400, "原密码错误")
+        try:
+            validate_password_strength(new_password)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
         current.password_hash = get_password_hash(new_password)
 
     if avatar and avatar.filename:
@@ -267,6 +271,10 @@ async def create_user(
     result = await db.execute(select(User).where(User.username == data.username))
     if result.scalar_one_or_none():
         raise HTTPException(400, "用户名已存在")
+    try:
+        validate_password_strength(data.password)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     role_id = data.role_id
     if not role_id and data.role:
         r = await db.execute(select(Role).where(Role.code == data.role))
@@ -317,6 +325,10 @@ async def update_user(
         if data.email is not None:
             u.email = data.email
         if data.password:
+            try:
+                validate_password_strength(data.password)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
             u.password_hash = get_password_hash(data.password)
     elif "user:list" in perms:
         if data.phone is not None:
@@ -330,6 +342,10 @@ async def update_user(
             if ro:
                 u.role_id = ro.id
         if data.password:
+            try:
+                validate_password_strength(data.password)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
             u.password_hash = get_password_hash(data.password)
     await db.commit()
     await db.refresh(u)

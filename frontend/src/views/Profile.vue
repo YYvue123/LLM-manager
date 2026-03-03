@@ -51,7 +51,17 @@
               <el-input v-model="pwdForm.old_password" type="password" placeholder="请输入当前密码" show-password autocomplete="off" />
             </el-form-item>
             <el-form-item label="新密码" prop="new_password">
-              <el-input v-model="pwdForm.new_password" type="password" placeholder="请输入新密码" show-password autocomplete="off" />
+              <el-input v-model="pwdForm.new_password" type="password" placeholder="字母与数字组合，大于6位" show-password autocomplete="off" />
+              <div v-if="pwdForm.new_password" class="password-strength">
+                <span class="strength-label">强度：</span>
+                <el-progress
+                  :percentage="passwordStrength.level * 25"
+                  :stroke-width="6"
+                  :color="strengthColor"
+                  :show-text="false"
+                />
+                <span :class="['strength-text', 'strength-' + passwordStrength.type]">{{ passwordStrength.label }}</span>
+              </div>
             </el-form-item>
             <el-form-item label="确认密码" prop="confirm_password">
               <el-input v-model="pwdForm.confirm_password" type="password" placeholder="再次输入新密码" show-password autocomplete="off" />
@@ -80,6 +90,7 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { usersApi } from '@/api'
+import { getPasswordStrength, validatePassword } from '@/utils/password'
 
 const userStore = useUserStore()
 const formRef = ref(null)
@@ -99,11 +110,24 @@ const pwdForm = reactive({
   confirm_password: ''
 })
 
+const passwordStrength = computed(() => getPasswordStrength(pwdForm.new_password))
+const strengthColor = computed(() => {
+  const t = passwordStrength.value.type
+  return t === 'danger' ? '#f56c6c' : t === 'warning' ? '#e6a23c' : '#67c23a'
+})
+
 const pwdRules = {
   old_password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
   new_password: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' }
+    {
+      validator: (rule, value, cb) => {
+        const r = validatePassword(value)
+        if (!r.valid) cb(new Error(r.message))
+        else cb()
+      },
+      trigger: 'blur'
+    }
   ],
   confirm_password: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
@@ -221,4 +245,11 @@ onMounted(() => {
 .profile-page .info-list dt { font-size: 12px; color: var(--text-secondary); margin-top: 12px; }
 .profile-page .info-list dt:first-child { margin-top: 0; }
 .profile-page .info-list dd { margin: 4px 0 0; font-size: 14px; }
+.profile-page .password-strength { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.profile-page .password-strength .strength-label { color: var(--text-secondary); }
+.profile-page .password-strength .el-progress { flex: 1; max-width: 120px; }
+.profile-page .password-strength .strength-text { min-width: 28px; }
+.profile-page .password-strength .strength-danger { color: var(--el-color-danger); }
+.profile-page .password-strength .strength-warning { color: var(--el-color-warning); }
+.profile-page .password-strength .strength-success { color: var(--el-color-success); }
 </style>

@@ -85,10 +85,20 @@
           <el-input v-model="form.username" placeholder="请输入用户名" :disabled="formMode === 'edit'" />
         </el-form-item>
         <el-form-item v-if="formMode === 'create'" label="密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+          <el-input v-model="form.password" type="password" placeholder="字母与数字组合，大于6位" show-password />
+          <div v-if="form.password" class="password-strength">
+            <span class="strength-label">强度：</span>
+            <el-progress :percentage="passwordStrength.level * 25" :stroke-width="6" :color="userStrengthColor" :show-text="false" />
+            <span :class="['strength-text', 'strength-' + passwordStrength.type]">{{ passwordStrength.label }}</span>
+          </div>
         </el-form-item>
         <el-form-item v-else label="新密码">
-          <el-input v-model="form.password" type="password" placeholder="不修改请留空" show-password />
+          <el-input v-model="form.password" type="password" placeholder="不修改请留空；修改时需字母与数字组合、大于6位" show-password />
+          <div v-if="form.password" class="password-strength">
+            <span class="strength-label">强度：</span>
+            <el-progress :percentage="passwordStrength.level * 25" :stroke-width="6" :color="userStrengthColor" :show-text="false" />
+            <span :class="['strength-text', 'strength-' + passwordStrength.type]">{{ passwordStrength.label }}</span>
+          </div>
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" placeholder="请输入手机号" />
@@ -133,6 +143,7 @@ import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import { getPasswordStrength, validatePassword } from '@/utils/password'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.isAdmin())
@@ -155,11 +166,23 @@ const showForm = ref(false)
 const formRef = ref()
 const formMode = ref('create')
 const form = reactive({ username: '', password: '', phone: '', email: '', role: 'viewer' })
+const passwordStrength = computed(() => getPasswordStrength(form.password))
+const userStrengthColor = computed(() => {
+  const t = passwordStrength.value.type
+  return t === 'danger' ? '#f56c6c' : t === 'warning' ? '#e6a23c' : '#67c23a'
+})
 const formRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少6位', trigger: 'blur' }
+    {
+      validator: (rule, value, cb) => {
+        const r = validatePassword(value)
+        if (!r.valid) cb(new Error(r.message))
+        else cb()
+      },
+      trigger: 'blur'
+    }
   ]
 }
 const editId = ref(null)
@@ -239,20 +262,31 @@ function resetForm() {
   form.role = 'viewer'
   formRules.password = [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少6位', trigger: 'blur' }
+    {
+      validator: (rule, value, cb) => {
+        const r = validatePassword(value)
+        if (!r.valid) cb(new Error(r.message))
+        else cb()
+      },
+      trigger: 'blur'
+    }
   ]
 }
 
 async function submitForm() {
   if (formMode.value === 'create') {
     await formRef.value.validate()
-    if (!form.password || form.password.length < 6) {
-      ElMessage.warning('密码至少6位')
+    const r = validatePassword(form.password)
+    if (!r.valid) {
+      ElMessage.warning(r.message)
       return
     }
-  } else if (form.password && form.password.length < 6) {
-    ElMessage.warning('修改密码时至少6位')
-    return
+  } else if (form.password) {
+    const r = validatePassword(form.password)
+    if (!r.valid) {
+      ElMessage.warning(r.message)
+      return
+    }
   }
   submitting.value = true
   try {
@@ -316,4 +350,11 @@ onMounted(async () => {
 }
 .toolbar { margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
+.password-strength { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.password-strength .strength-label { color: var(--text-secondary); }
+.password-strength .el-progress { flex: 1; max-width: 120px; }
+.password-strength .strength-text { min-width: 28px; }
+.password-strength .strength-danger { color: var(--el-color-danger); }
+.password-strength .strength-warning { color: var(--el-color-warning); }
+.password-strength .strength-success { color: var(--el-color-success); }
 </style>
