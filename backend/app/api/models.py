@@ -1,7 +1,7 @@
 """微调模型管理 API"""
 import json
 import os
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models import FinetunedModel, Task, User, Dataset
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
+from app.services.audit import log_audit, get_client_ip
 from app.models import User
 
 router = APIRouter()
@@ -285,6 +286,7 @@ async def chat_inference(
 @router.post("/{model_id}/deploy")
 async def deploy_model(
     model_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:deploy")),
 ):
@@ -301,12 +303,15 @@ async def deploy_model(
     m.deployed = 1
     m.endpoint = endpoint
     await db.commit()
+    await log_audit(db, "model", "deploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
+    await db.commit()
     return {"endpoint": endpoint}
 
 
 @router.post("/{model_id}/undeploy")
 async def undeploy_model(
     model_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:undeploy")),
 ):
@@ -320,12 +325,15 @@ async def undeploy_model(
     m.deployed = 0
     m.endpoint = ""
     await db.commit()
+    await log_audit(db, "model", "undeploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
+    await db.commit()
     return {"message": "已停止部署"}
 
 
 @router.delete("/{model_id}")
 async def delete_model(
     model_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:delete")),
 ):
@@ -336,6 +344,8 @@ async def delete_model(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    name = m.name
     await db.delete(m)
+    await log_audit(db, "model", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

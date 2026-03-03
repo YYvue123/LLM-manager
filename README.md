@@ -32,6 +32,7 @@
 | 用户管理 | 手机号、邮箱、角色；**排序与筛选**（角色、创建人、创建时间范围）、**点击查询**；管理员可见全部，普通用户仅可见自己 |
 | 通知管理 | **排序与筛选**（类型、目标、标题、创建时间范围）、**点击查询**；发送/删除；**训练完成/失败自动推送**；**已读/未读**（数据库持久化、跨设备/浏览器同步） |
 | 角色权限 | 管理员、研究员、访客；可配置数据范围与权限；细粒度 resource:action 控制；**权限自动收集**（predev/prebuild 扫描前端） |
+| **操作审计** | **记录登录、删除、权限变更等关键操作**；数据集上传/删除、任务创建/停止/重试/删除、模型部署/删除、用户/角色/通知增删改；**按资源、操作、操作人、时间范围筛选**；仅管理员可见 |
 
 ## 目录结构
 
@@ -355,6 +356,10 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 - 推理测试：新增 `model:inference` 权限，列表/详情「推理测试」按钮需此权限；`POST /models/{id}/chat` 接口校验
 - 模型下载：新增 `model:download` 权限，列表「下载」下拉需此权限；`GET /models/{id}/download` 接口校验
 - 新增 Cursor 规则 `.cursor/rules/permission-workflow.mdc`：约定新增页面/按钮时的权限配置流程（前端 hasPermission、后端 require_permission、permissions.json、rbac.py、collect-permissions）
+
+**操作审计**
+- 新增「操作审计」菜单与列表页：记录登录、注册、数据集上传/删除、任务创建/停止/重试/删除、基础模型/微调模型增删改与部署、用户/角色/通知增删改等关键操作
+- 后端：`audit_logs` 表与 `AuditLog` 模型，`log_audit` 写入工具，`GET /api/audit` 分页查询（按资源、操作、操作人、时间范围筛选）；权限 `audit:list`，仅管理员可见
 
 **API 权限加固**
 - `GET /tasks/training-params-spec`、`GET /tasks/estimate` 改为 `require_permission("task:create")`，仅可创建任务的用户可调用

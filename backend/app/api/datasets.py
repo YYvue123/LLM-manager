@@ -3,7 +3,7 @@ import uuid
 import json
 import csv
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, Query, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, Query, Form, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models import Dataset, User
 from app.api.deps import require_permission
 from app.services.rbac import get_user_data_scope
+from app.services.audit import log_audit, get_client_ip
 from app.config import settings
 
 router = APIRouter()
@@ -190,6 +191,7 @@ async def get_dataset(
 
 @router.post("/upload")
 async def upload_dataset(
+    request: Request,
     file: UploadFile,
     name: str = Form(""),
     description: str = Form(""),
@@ -221,6 +223,8 @@ async def upload_dataset(
     db.add(ds)
     await db.commit()
     await db.refresh(ds)
+    await log_audit(db, "dataset", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=ds.id, detail=ds.name, ip=get_client_ip(request))
+    await db.commit()
     return {"id": ds.id, "name": ds.name, "file_size": size, "version": ds.version, "sample_count": sample_count}
 
 @router.get("/{dataset_id}/download")
@@ -252,6 +256,7 @@ class BatchDeleteBody(BaseModel):
 @router.post("/batch-delete")
 async def batch_delete_datasets(
     body: BatchDeleteBody,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("dataset:delete")),
 ):
@@ -272,6 +277,7 @@ async def batch_delete_datasets(
                 pass
         await db.delete(d)
         deleted += 1
+    await log_audit(db, "dataset", "batch_delete", user_id=current.id, username=getattr(current, "username", ""), detail=f"删除 {deleted} 个, ids={body.ids}", ip=get_client_ip(request))
     await db.commit()
     return {"message": f"已删除 {deleted} 个数据集", "deleted": deleted}
 
@@ -279,6 +285,7 @@ async def batch_delete_datasets(
 @router.delete("/{dataset_id}")
 async def delete_dataset(
     dataset_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("dataset:delete")),
 ):
@@ -291,6 +298,8 @@ async def delete_dataset(
         raise HTTPException(403, "无权限删除")
     if os.path.exists(d.file_path):
         os.remove(d.file_path)
+    name = d.name
     await db.delete(d)
+    await log_audit(db, "dataset", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=dataset_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

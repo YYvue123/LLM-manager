@@ -1,5 +1,5 @@
 """角色与权限管理 API - 仅管理员"""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
 from pydantic import BaseModel
@@ -9,6 +9,7 @@ from app.models import Role, Permission
 from app.api.deps import require_admin, require_permission
 from app.models import User
 from app.models.role import role_permission
+from app.services.audit import log_audit, get_client_ip
 
 router = APIRouter()
 
@@ -58,6 +59,7 @@ def _resource_name(resource: str) -> str:
         "notification": "通知",
         "role": "角色权限",
         "system_monitor": "系统监控",
+        "audit": "操作审计",
     }
     return names.get(resource, resource)
 
@@ -92,8 +94,9 @@ async def get_role(
 async def update_role(
     role_id: int,
     data: RoleUpdate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_permission("role:edit")),
+    current: User = Depends(require_permission("role:edit")),
 ):
     """更新角色：数据范围、权限配置"""
     r = await db.execute(select(Role).where(Role.id == role_id))
@@ -118,5 +121,7 @@ async def update_role(
                 await db.execute(
                     role_permission.insert().values(role_id=role_id, permission_id=perm_map[code])
                 )
+    await db.commit()
+    await log_audit(db, "role", "update", user_id=current.id, username=getattr(current, "username", ""), target_id=role_id, detail=ro.name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "更新成功"}

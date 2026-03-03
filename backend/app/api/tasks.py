@@ -1,7 +1,7 @@
 import json
 import re
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update, or_, asc, desc
 from pydantic import BaseModel, field_validator
@@ -15,6 +15,7 @@ from app.services.training_simulator import TrainingSimulator
 from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
 from app.training_script import generate_training_script
 from app.config import settings
+from app.services.audit import log_audit, get_client_ip
 
 router = APIRouter()
 
@@ -406,6 +407,7 @@ async def get_task(
 @router.post("")
 async def create_task(
     data: TaskCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("task:create")),
 ):
@@ -480,6 +482,8 @@ async def create_task(
         script_cmd = script_cmd.replace("TASK_ID", str(task_id))
         await db.execute(update(Task).where(Task.id == task_id).values(script_command=script_cmd))
         await db.commit()
+    await log_audit(db, "task", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=task.name, ip=get_client_ip(request))
+    await db.commit()
     TrainingSimulator.start_task(task_id, _update_task_callback)
     return {"id": task_id, "name": task.name, "status": "pending"}
 
@@ -487,6 +491,7 @@ async def create_task(
 @router.post("/{task_id}/stop")
 async def stop_task(
     task_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("task:stop")),
 ):
@@ -499,6 +504,8 @@ async def stop_task(
         raise HTTPException(403, "无权限")
     if t.status != "running":
         raise HTTPException(400, "只能停止运行中的任务")
+    await log_audit(db, "task", "stop", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=t.name, ip=get_client_ip(request))
+    await db.commit()
     TrainingSimulator.stop_task(task_id)
     return {"message": "已发送停止请求"}
 
@@ -506,6 +513,7 @@ async def stop_task(
 @router.post("/{task_id}/retry")
 async def retry_task(
     task_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("task:create")),
 ):
@@ -533,6 +541,8 @@ async def retry_task(
         )
     )
     await db.commit()
+    await log_audit(db, "task", "retry", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=t.name, ip=get_client_ip(request))
+    await db.commit()
     TrainingSimulator.start_task(task_id, _update_task_callback)
     return {"message": "已重新启动任务", "status": "pending"}
 
@@ -540,6 +550,7 @@ async def retry_task(
 @router.delete("/{task_id}")
 async def delete_task(
     task_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("task:delete")),
 ):
@@ -552,6 +563,8 @@ async def delete_task(
         raise HTTPException(403, "无权限")
     if t.status not in ("pending", "failed"):
         raise HTTPException(400, "只能删除 pending 或 failed 状态的任务")
+    name = t.name
     await db.delete(t)
+    await log_audit(db, "task", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

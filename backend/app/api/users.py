@@ -1,5 +1,5 @@
 """用户管理 API - RBAC 权限控制"""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 from pydantic import BaseModel
@@ -9,6 +9,7 @@ from app.models import User, Role
 from app.api.deps import get_current_user, require_admin, require_permission
 from app.services.rbac import get_user_permissions, get_role_code, get_user_data_scope
 from app.utils.auth import get_password_hash
+from app.services.audit import log_audit, get_client_ip
 
 router = APIRouter()
 
@@ -175,6 +176,7 @@ async def get_user(
 @router.post("")
 async def create_user(
     data: UserCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_admin),
 ):
@@ -202,6 +204,8 @@ async def create_user(
     db.add(u)
     await db.commit()
     await db.refresh(u)
+    await log_audit(db, "user", "create", user_id=current.id, username=current.username, target_id=u.id, detail=u.username, ip=get_client_ip(request))
+    await db.commit()
     return _user_to_dict(u, role_code)
 
 
@@ -209,6 +213,7 @@ async def create_user(
 async def update_user(
     user_id: int,
     data: UserUpdate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(get_current_user),
 ):
@@ -244,12 +249,15 @@ async def update_user(
             u.password_hash = get_password_hash(data.password)
     await db.commit()
     await db.refresh(u)
+    await log_audit(db, "user", "update", user_id=current.id, username=current.username, target_id=user_id, detail=u.username, ip=get_client_ip(request))
+    await db.commit()
     return _user_to_dict(u)
 
 
 @router.delete("/{user_id}")
 async def delete_user(
     user_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_admin),
 ):
@@ -259,6 +267,8 @@ async def delete_user(
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "用户不存在")
+    name = u.username
     await db.delete(u)
+    await log_audit(db, "user", "delete", user_id=current.id, username=current.username, target_id=user_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

@@ -1,5 +1,5 @@
 """基础模型管理 API - 基础模型为平台资源，data_scope 不过滤"""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 from pydantic import BaseModel as PydanticBase
@@ -8,6 +8,7 @@ from app.database import get_db
 from app.models import BaseModel as BaseModelRecord, User
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
+from app.services.audit import log_audit, get_client_ip
 from app.models import User
 
 router = APIRouter()
@@ -116,6 +117,7 @@ async def get_base_model(
 @router.post("")
 async def create_base_model(
     data: BaseModelCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("base_model:create")),
 ):
@@ -133,6 +135,8 @@ async def create_base_model(
     db.add(m)
     await db.commit()
     await db.refresh(m)
+    await log_audit(db, "base_model", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=m.id, detail=m.name, ip=get_client_ip(request))
+    await db.commit()
     return {"id": m.id, "name": m.name, "version": m.version}
 
 
@@ -140,6 +144,7 @@ async def create_base_model(
 async def update_base_model(
     model_id: int,
     data: BaseModelCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("base_model:edit")),
 ):
@@ -156,12 +161,15 @@ async def update_base_model(
     m.size_gb = data.size_gb
     m.description = data.description
     await db.commit()
+    await log_audit(db, "base_model", "update", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
+    await db.commit()
     return {"message": "更新成功"}
 
 
 @router.delete("/{model_id}")
 async def delete_base_model(
     model_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("base_model:delete")),
 ):
@@ -172,6 +180,8 @@ async def delete_base_model(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    name = m.name
     await db.delete(m)
+    await log_audit(db, "base_model", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

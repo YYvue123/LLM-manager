@@ -28,6 +28,7 @@ RESOURCE_NAMES = {
     "notification": "通知",
     "role": "角色权限",
     "system_monitor": "系统监控",
+    "audit": "操作审计",
 }
 
 

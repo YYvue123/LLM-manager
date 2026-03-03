@@ -1,5 +1,5 @@
 """通知管理 API"""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 from pydantic import BaseModel
@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models import Notification, NotificationRead, User
 from app.api.deps import get_current_user, require_permission
+from app.services.audit import log_audit, get_client_ip
 
 router = APIRouter()
 
@@ -200,6 +201,7 @@ async def list_all_notifications(
 @router.post("")
 async def create_notification(
     data: NotificationCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("notification:create")),
 ):
@@ -215,12 +217,15 @@ async def create_notification(
     db.add(n)
     await db.commit()
     await db.refresh(n)
+    await log_audit(db, "notification", "create", user_id=current_user.id, username=getattr(current_user, "username", ""), target_id=n.id, detail=data.title, ip=get_client_ip(request))
+    await db.commit()
     return {"id": n.id, "message": "发送成功"}
 
 
 @router.delete("/{notification_id}")
 async def delete_notification(
     notification_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("notification:delete")),
 ):
@@ -229,6 +234,8 @@ async def delete_notification(
     n = r.scalar_one_or_none()
     if not n:
         raise HTTPException(404, "通知不存在")
+    title = n.title
     await db.delete(n)
+    await log_audit(db, "notification", "delete", user_id=current_user.id, username=getattr(current_user, "username", ""), target_id=notification_id, detail=title, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}

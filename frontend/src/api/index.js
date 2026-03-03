@@ -95,6 +95,11 @@ export const systemApi = {
   getStats: () => request.get('/system/stats')
 }
 
+// 操作审计
+export const auditApi = {
+  list: (params) => request.get('/audit', { params })
+}
+
 // 通知
 export const notificationsApi = {
   listMine: (params) => request.get('/notifications/mine', { params }),

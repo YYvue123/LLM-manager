@@ -44,6 +44,10 @@
           <el-icon><Key /></el-icon>
           <span>权限管理</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('audit:list')" index="/audit">
+          <el-icon><DocumentChecked /></el-icon>
+          <span>操作审计</span>
+        </el-menu-item>
         <el-menu-item index="/users">
           <el-icon><User /></el-icon>
           <span>用户管理</span>
@@ -89,7 +93,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
