@@ -71,9 +71,11 @@ export const usersApi = {
   list: (params) => request.get('/users', { params }),
   listOptions: () => request.get('/users/options'),
   getMe: () => request.get('/users/me'),
+  getMeAvatar: () => request.get('/users/me/avatar', { responseType: 'blob' }),
   get: (id) => request.get(`/users/${id}`),
   create: (data) => request.post('/users', data),
   update: (id, data) => request.put(`/users/${id}`, data),
+  updateMe: (formData) => request.put('/users/me', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   delete: (id) => request.delete(`/users/${id}`)
 }
 

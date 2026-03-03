@@ -19,6 +19,8 @@ async def init_db():
             ("users", "role", "ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user'"),
             ("users", "updated_at", "ALTER TABLE users ADD COLUMN updated_at DATETIME"),
             ("users", "role_id", "ALTER TABLE users ADD COLUMN role_id INTEGER"),
+            ("users", "avatar", "ALTER TABLE users ADD COLUMN avatar VARCHAR(255)"),
+            ("users", "nickname", "ALTER TABLE users ADD COLUMN nickname VARCHAR(50)"),
             ("users", "created_by", "ALTER TABLE users ADD COLUMN created_by INTEGER"),
             ("datasets", "created_by", "ALTER TABLE datasets ADD COLUMN created_by INTEGER"),
             ("tasks", "created_by", "ALTER TABLE tasks ADD COLUMN created_by INTEGER"),

@@ -13,6 +13,13 @@ export const useUserStore = defineStore('user', () => {
   const permissions = ref([])
   const dataScope = ref('all')
   const roleCode = ref(role.value)
+  const avatar = ref('')
+  const nickname = ref('')
+  const phone = ref('')
+  const email = ref('')
+  const createdAt = ref('')
+  /** 头像展示 URL（blob 或空，用于 header/个人中心） */
+  const avatarDisplayUrl = ref('')
 
   function setAuth(accessToken, name, userRole = 'viewer') {
     token.value = accessToken
@@ -31,15 +38,33 @@ export const useUserStore = defineStore('user', () => {
       roleCode.value = info.role_code
       role.value = info.role_code
     }
+    if (info.avatar !== undefined) avatar.value = info.avatar || ''
+    if (info.nickname !== undefined) nickname.value = info.nickname || ''
+    if (info.phone !== undefined) phone.value = info.phone || ''
+    if (info.email !== undefined) email.value = info.email || ''
+    if (info.created_at !== undefined) createdAt.value = info.created_at || ''
+  }
+
+  function setAvatarDisplayUrl(url) {
+    if (avatarDisplayUrl.value && avatarDisplayUrl.value.startsWith('blob:')) {
+      try { URL.revokeObjectURL(avatarDisplayUrl.value) } catch (_) {}
+    }
+    avatarDisplayUrl.value = url || ''
   }
 
   function logout() {
+    setAvatarDisplayUrl('')
     token.value = ''
     username.value = ''
     role.value = 'viewer'
     roleCode.value = 'viewer'
     permissions.value = []
     dataScope.value = 'all'
+    avatar.value = ''
+    nickname.value = ''
+    phone.value = ''
+    email.value = ''
+    createdAt.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USERNAME_KEY)
     localStorage.removeItem(ROLE_KEY)
@@ -50,9 +75,21 @@ export const useUserStore = defineStore('user', () => {
     try {
       const info = await usersApi.getMe()
       setUserInfo(info)
+      if (info.avatar) {
+        try {
+          const blob = await usersApi.getMeAvatar()
+          const url = URL.createObjectURL(blob)
+          setAvatarDisplayUrl(url)
+        } catch (_) {
+          setAvatarDisplayUrl('')
+        }
+      } else {
+        setAvatarDisplayUrl('')
+      }
     } catch (_) {
       permissions.value = []
       dataScope.value = 'all'
+      setAvatarDisplayUrl('')
     }
   }
 
@@ -74,6 +111,9 @@ export const useUserStore = defineStore('user', () => {
   /** 是否仅能看到自己的数据 */
   const isDataScopeOwn = computed(() => dataScope.value === 'own')
 
+  /** 显示名称：昵称优先，否则用户名 */
+  const displayName = computed(() => (nickname.value && nickname.value.trim()) || username.value)
+
   return {
     token,
     username,
@@ -81,8 +121,16 @@ export const useUserStore = defineStore('user', () => {
     roleCode,
     permissions,
     dataScope,
+    avatar,
+    nickname,
+    phone,
+    email,
+    createdAt,
+    avatarDisplayUrl,
+    displayName,
     setAuth,
     setUserInfo,
+    setAvatarDisplayUrl,
     logout,
     fetchUserInfo,
     isLoggedIn,

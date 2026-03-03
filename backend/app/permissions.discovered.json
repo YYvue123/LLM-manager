@@ -1,4 +1,5 @@
 [
+  "audit:list",
   "base_model:create",
   "base_model:delete",
   "base_model:edit",

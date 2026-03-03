@@ -295,6 +295,103 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+
+
+个人中心和头部头像下拉已按你的要求实现，修改总结如下。
+1. 后端
+User 模型（backend/app/models/user.py）
+新增字段：avatar（头像路径）、nickname（昵称）。
+数据库（backend/app/database.py）
+init_db 中为 users 表增加 avatar、nickname 的迁移。
+用户 API（backend/app/api/users.py）
+_user_to_dict、GET /users/me：返回中增加 avatar、nickname。
+GET /users/me/avatar：返回当前用户头像文件（无头像 404）。
+PUT /users/me：个人资料更新（multipart/form-data）
+支持：phone、email、nickname、可选 avatar 文件；可选 old_password + new_password 修改密码。
+头像限制：jpg/png/gif/webp，≤5MB；保存到 uploads/avatars/，并覆盖旧头像文件。
+2. 前端
+API（frontend/src/api/index.js）
+usersApi.getMeAvatar()：拉取头像 blob。
+usersApi.updateMe(formData)：PUT /users/me，用于资料与头像更新。
+userStore（frontend/src/stores/user.js）
+新增：avatar、nickname、phone、email、createdAt、avatarDisplayUrl、displayName。
+fetchUserInfo：在拉取 /me 后如若有头像则请求 getMeAvatar，生成 blob URL 写入 avatarDisplayUrl。
+退出时撤销 blob URL 并清空上述字段。
+个人中心页（frontend/src/views/Profile.vue）
+基本信息：头像预览 + 更换头像（上传即保存）、用户名只读、昵称 / 手机 / 邮箱编辑、保存资料。
+修改密码：原密码、新密码、确认密码，校验一致后调用 updateMe 只传密码相关字段。
+账号信息：角色、注册时间展示。
+路由
+新增 /profile → 个人中心，meta.title = '个人中心'。
+MainLayout
+Header：右侧改为头像 + 显示名（displayName，昵称优先否则用户名）+ 下拉。
+下拉项：个人设置（跳转 /profile）、退出登录（与原先退出一致）。
+头像无图时用首字母占位。
+侧栏：新增「个人中心」菜单（/profile），图标 User；「用户管理」图标改为 Avatar 以区分。
+3. 使用说明
+登录后右上角显示头像（或首字母）和名称，点击展开下拉，选「个人设置」进入个人中心。
+个人中心可：更换头像、改昵称/手机/邮箱并保存、修改密码（需填原密码）。
+侧栏也可通过「个人中心」进入同一页。
+重启后端并刷新前端后即可使用。若数据库是已有库，首次启动会自动执行新增的 avatar、nickname 列迁移。
+
+
+
+按之前的约定，已把操作审计的前端和文档补全，当前状态如下：
+1. 操作审计列表页（frontend/src/views/AuditLog.vue）
+筛选：资源（认证/数据集/任务/微调模型/基础模型/用户/角色/通知）、操作（登录/注册/创建/更新/删除等）、操作人、时间范围
+表格列：ID、时间、操作人、资源、操作、对象ID、说明、IP
+分页：20/50/100 条每页，调用 auditApi.list(params) 拉取数据
+2. 侧栏菜单（frontend/src/layouts/MainLayout.vue）
+在「权限管理」与「用户管理」之间增加「操作审计」菜单项
+index="/audit"，v-if="userStore.hasPermission('audit:list')"，图标为 DocumentChecked
+3. README
+功能说明表中增加「操作审计」一行
+更新记录中增加「操作审计」说明（菜单、列表、audit_logs、log_audit、GET /api/audit、audit:list）
+权限与后端接口（含 audit:list、各关键接口打点）此前已完成，无需再改。拥有「操作审计」权限（默认仅管理员）的用户登录后可在侧栏看到「操作审计」，进入即可按条件查询审计记录。
+
+
+
+
+已按你的需求做完两处改动：
+1. 404 页面
+frontend/src/views/NotFound.vue
+大号 “404” 文案
+标题：「页面不存在」
+说明：您访问的地址无效或已被移除，请检查链接或返回首页
+「返回首页」按钮跳转到 /dashboard
+frontend/src/router/index.js
+增加通配路由：path: '/:pathMatch(.*)*'
+使用 MainLayout 包裹，仍显示侧栏和顶栏
+子路由渲染 NotFound.vue
+未登录访问无效路径会先走原有逻辑跳到登录，登录后访问无效路径会进入该 404 页
+2. 面包屑
+frontend/src/layouts/MainLayout.vue
+在主体内容上方增加 el-breadcrumb
+规则：
+当前为 /dashboard：仪表盘
+其他页面：仪表盘 / 当前页标题（例如：仪表盘 / 数据集、仪表盘 / 任务管理）
+404 页：页面不存在
+除当前页外均可点击，点击跳转到对应路由
+用主题色和字重区分当前页
+访问不存在的路径（如 /abc）会进入 404 页；在任意正常页面顶部都会看到「仪表盘 / 当前页」形式的面包屑。
+
+
+
+已完成 API 权限审计并完成修复，结果如下：
+审计结论
+其余接口：权限配置正确，未发现越权或缺失校验。
+需修复的 3 处（均已处理）：
+接口	原问题	修复方式
+GET /tasks/training-params-spec	任意登录用户可获取训练参数规格	改为 require_permission("task:create")
+GET /tasks/estimate	任意登录用户可调用显存/时间预估	改为 require_permission("task:create")
+GET /users/options	任意登录用户可获取全部用户列表	有 user:list 返回全部用户，否则仅返回当前用户
+修改的文件
+backend/app/api/tasks.py：training-params-spec、estimate 增加 task:create 校验
+backend/app/api/users.py：list_user_options 按权限返回不同用户集合
+backend/API_PERMISSION_AUDIT.md：新增权限审计说明
+当前所有业务接口均已做权限校验，无权限用户即便直接调用接口也会被拦截。
+
+
 已完成以下修改：
 1. 新增 Cursor 权限规则
 已创建 .cursor/rules/permission-workflow.mdc，在新增页面或按钮时，只要编辑 frontend/src/**/*.vue、backend/app/api/**/*.py 等文件，规则会自动生效，提醒完成权限相关步骤。

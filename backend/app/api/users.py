@@ -1,5 +1,8 @@
 """用户管理 API - RBAC 权限控制"""
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+import os
+import uuid
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, Form
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 from pydantic import BaseModel
@@ -8,8 +11,9 @@ from app.database import get_db
 from app.models import User, Role
 from app.api.deps import get_current_user, require_admin, require_permission
 from app.services.rbac import get_user_permissions, get_role_code, get_user_data_scope
-from app.utils.auth import get_password_hash
+from app.utils.auth import get_password_hash, verify_password
 from app.services.audit import log_audit, get_client_ip
+from app.config import settings
 
 router = APIRouter()
 
@@ -121,7 +125,7 @@ async def list_users(
 
 
 def _user_to_dict(u: User, role_code: str | None = None) -> dict:
-    return {
+    d = {
         "id": u.id,
         "username": u.username,
         "phone": u.phone or "",
@@ -131,6 +135,9 @@ def _user_to_dict(u: User, role_code: str | None = None) -> dict:
         "created_at": u.created_at.isoformat(),
         "updated_at": getattr(u, "updated_at", u.created_at).isoformat() if getattr(u, "updated_at", None) else u.created_at.isoformat(),
     }
+    d["avatar"] = getattr(u, "avatar", None) or ""
+    d["nickname"] = getattr(u, "nickname", None) or ""
+    return d
 
 
 @router.get("/me")
@@ -141,11 +148,88 @@ async def get_me(
     perms = await get_user_permissions(db, current)
     scope = await get_user_data_scope(db, current)
     role_code = await _resolve_role_code(db, current)
-    d = _user_to_dict(current)
+    d = _user_to_dict(current, role_code)
     d["permissions"] = list(perms)
     d["data_scope"] = scope
     d["role_code"] = role_code
     return d
+
+
+@router.get("/me/avatar")
+async def get_me_avatar(
+    current: User = Depends(get_current_user),
+):
+    """返回当前用户头像图片，无头像时 404"""
+    avatar = getattr(current, "avatar", None)
+    if not avatar or not avatar.strip():
+        raise HTTPException(404, "未设置头像")
+    path = os.path.join(settings.UPLOAD_DIR, avatar)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "头像文件不存在")
+    ext = os.path.splitext(path)[1].lower()
+    media = "image/jpeg" if ext in (".jpg", ".jpeg") else "image/png" if ext == ".png" else "image/gif" if ext == ".gif" else "image/webp"
+    return FileResponse(path, media_type=media)
+
+
+@router.put("/me")
+async def update_me(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(get_current_user),
+    phone: str = Form(""),
+    email: str = Form(""),
+    nickname: str = Form(""),
+    old_password: str = Form(""),
+    new_password: str = Form(""),
+    avatar: UploadFile | None = File(None),
+):
+    """个人资料更新：头像、手机、邮箱、昵称、修改密码"""
+    if phone is not None and phone != "":
+        current.phone = phone.strip()
+    if email is not None:
+        current.email = email.strip() if email else ""
+    if nickname is not None:
+        current.nickname = nickname.strip() if nickname else None
+    if current.nickname == "":
+        current.nickname = None
+
+    if new_password:
+        if not old_password:
+            raise HTTPException(400, "修改密码需提供原密码")
+        if not verify_password(old_password, current.password_hash):
+            raise HTTPException(400, "原密码错误")
+        current.password_hash = get_password_hash(new_password)
+
+    if avatar and avatar.filename:
+        allowed = (".jpg", ".jpeg", ".png", ".gif", ".webp")
+        ext = os.path.splitext((avatar.filename or "").lower())[1]
+        if ext not in allowed:
+            raise HTTPException(400, "头像仅支持 jpg/png/gif/webp")
+        avatars_dir = os.path.join(settings.UPLOAD_DIR, "avatars")
+        os.makedirs(avatars_dir, exist_ok=True)
+        fname = f"user_{current.id}_{uuid.uuid4().hex[:8]}{ext}"
+        rel_path = os.path.join("avatars", fname)
+        full_path = os.path.join(settings.UPLOAD_DIR, rel_path)
+        content = await avatar.read()
+        if len(content) > 5 * 1024 * 1024:
+            raise HTTPException(400, "头像大小不能超过 5MB")
+        with open(full_path, "wb") as f:
+            f.write(content)
+        if getattr(current, "avatar", None):
+            old_path = os.path.join(settings.UPLOAD_DIR, current.avatar)
+            if os.path.isfile(old_path):
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+        current.avatar = rel_path.replace("\\", "/")
+
+    await db.commit()
+    await db.refresh(current)
+    await log_audit(db, "user", "update", user_id=current.id, username=current.username, target_id=current.id, detail="个人资料", ip=get_client_ip(request))
+    await db.commit()
+    role_code = await _resolve_role_code(db, current)
+    return _user_to_dict(current, role_code)
 
 
 @router.get("/{user_id}")

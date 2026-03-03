@@ -48,8 +48,12 @@
           <el-icon><DocumentChecked /></el-icon>
           <span>操作审计</span>
         </el-menu-item>
-        <el-menu-item index="/users">
+        <el-menu-item index="/profile">
           <el-icon><User /></el-icon>
+          <span>个人中心</span>
+        </el-menu-item>
+        <el-menu-item index="/users">
+          <el-icon><Avatar /></el-icon>
           <span>用户管理</span>
         </el-menu-item>
       </el-menu>
@@ -64,8 +68,27 @@
           <el-tag v-if="userStore.isAdmin()" type="danger" size="small">管理员</el-tag>
           <el-tag v-else-if="userStore.roleCode === 'researcher'" type="success" size="small">研究员</el-tag>
           <el-tag v-else type="info" size="small">访客</el-tag>
-          <span class="username">{{ userStore.username }}</span>
-          <el-button type="danger" plain size="small" @click="handleLogout">退出</el-button>
+          <el-dropdown trigger="click" class="user-dropdown" @command="handleUserCommand">
+            <span class="user-trigger">
+              <el-avatar :size="32" :src="userStore.avatarDisplayUrl" class="header-avatar">
+                {{ (userStore.displayName || userStore.username || 'U').charAt(0).toUpperCase() }}
+              </el-avatar>
+              <span class="username">{{ userStore.displayName || userStore.username }}</span>
+              <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">
+                  <el-icon><User /></el-icon>
+                  个人设置
+                </el-dropdown-item>
+                <el-dropdown-item command="logout" divided>
+                  <el-icon><SwitchButton /></el-icon>
+                  退出登录
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </el-header>
       <el-main class="main">
@@ -93,7 +116,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
@@ -120,9 +143,13 @@ onMounted(() => {
   userStore.fetchUserInfo()
 })
 
-function handleLogout() {
-  userStore.logout()
-  router.push('/login')
+function handleUserCommand(cmd) {
+  if (cmd === 'profile') {
+    router.push('/profile')
+  } else if (cmd === 'logout') {
+    userStore.logout()
+    router.push('/login')
+  }
 }
 </script>
 
@@ -164,9 +191,25 @@ function handleLogout() {
   align-items: center;
   gap: 16px;
 }
+.user-dropdown {
+  cursor: pointer;
+}
+.user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-avatar {
+  flex-shrink: 0;
+  background: var(--el-color-primary);
+}
 .username {
   color: var(--text-secondary);
   font-size: 14px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .main {
   background: var(--bg-page);
