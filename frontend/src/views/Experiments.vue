@@ -130,7 +130,7 @@
             <el-table-column prop="description" label="说明" min-width="180" show-overflow-tooltip />
             <el-table-column label="配置摘要" min-width="200">
               <template #default="{ row }">
-                <span class="config-summary">{{ configSummary(row.config || {}) }}</span>
+                <span class="config-summary">{{ configSummary(row.config?.training_config ?? row.config ?? {}) }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="updated_at" label="更新时间" width="170">
