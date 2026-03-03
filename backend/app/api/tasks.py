@@ -1,7 +1,11 @@
 import json
 import re
+import os
+import zipfile
+import io
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update, or_, asc, desc
 from pydantic import BaseModel, field_validator
@@ -53,6 +57,16 @@ TRAINING_PARAMS_SPEC = [
     {"key": "lora_alpha", "label": "LoRA Alpha", "control": "select", "default": 16, "group": "lora", "advanced": False,
      "options": [{"value": 8, "label": "8"}, {"value": 16, "label": "16"}, {"value": 32, "label": "32"}, {"value": 64, "label": "64"}, {"value": 128, "label": "128"}]},
     {"key": "lora_dropout", "label": "LoRA Dropout", "control": "slider", "default": 0.05, "min": 0, "max": 0.2, "step": 0.01, "group": "lora", "advanced": False},
+    # 评估与保存
+    {"key": "eval_strategy", "label": "评估策略", "control": "select", "default": "steps", "group": "eval_save", "advanced": False,
+     "options": [{"value": "no", "label": "不评估"}, {"value": "steps", "label": "按步数 (eval_steps)"}, {"value": "epoch", "label": "按 epoch"}]},
+    {"key": "eval_steps", "label": "评估间隔步数", "control": "input-number", "default": 100, "min": 1, "max": 10000, "group": "eval_save", "advanced": False},
+    {"key": "save_steps", "label": "保存间隔步数", "control": "input-number", "default": 500, "min": 1, "max": 10000, "group": "eval_save", "advanced": False},
+    {"key": "save_total_limit", "label": "最多保留 checkpoint 数", "control": "input-number", "default": 3, "min": 0, "max": 100, "group": "eval_save", "advanced": False},
+    {"key": "gradient_checkpointing", "label": "梯度检查点", "control": "switch", "default": False, "group": "eval_save", "advanced": False},
+    {"key": "early_stopping_patience", "label": "早停 patience", "control": "input-number", "default": 0, "min": 0, "max": 20, "group": "eval_save", "advanced": False},
+    {"key": "early_stopping_metric", "label": "早停监控指标", "control": "select", "default": "eval_loss", "group": "eval_save", "advanced": False,
+     "options": [{"value": "eval_loss", "label": "eval_loss"}, {"value": "train_loss", "label": "train_loss"}, {"value": "loss", "label": "loss"}]},
     # 高级（折叠）
     {"key": "weight_decay", "label": "权重衰减", "control": "slider", "default": 0.01, "min": 0, "max": 0.1, "step": 0.01, "group": "advanced", "advanced": True},
     {"key": "seed", "label": "随机种子", "control": "input-number", "default": 42, "min": 0, "max": 99999, "group": "advanced", "advanced": True},
@@ -60,7 +74,7 @@ TRAINING_PARAMS_SPEC = [
     {"key": "fp16", "label": "FP16 混合精度", "control": "switch", "default": False, "group": "advanced", "advanced": True},
 ]
 
-GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA / QLoRA", "advanced": "高级参数"}
+GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA / QLoRA", "eval_save": "评估与保存", "advanced": "高级参数"}
 
 
 @router.get("/training-params-spec")
@@ -90,6 +104,7 @@ def _estimate_vram_and_time(
     use_lora: bool,
     quantization_bits: int,
     gpu_count: int,
+    gradient_checkpointing: bool = False,
 ) -> dict:
     """粗略预估显存(GB)和训练时间(分钟)"""
     # 显存预估（单卡，经验公式）
@@ -102,10 +117,16 @@ def _estimate_vram_and_time(
     else:
         vram_gb = model_size_gb * 2.2 + batch_size * max_seq_length * 0.003 + 1  # LoRA
 
+    # 梯度检查点可显著降低显存（约 20–35%），以训练时间增加为代价
+    if gradient_checkpointing:
+        vram_gb = vram_gb * 0.72
+
     effective_batch = batch_size * grad_accum * gpu_count
     steps = max(1, int((sample_count / effective_batch) * epochs)) if sample_count > 0 else 100 * epochs
-    # 每步约 2-4 秒（7B 级别），按模型规模缩放
+    # 每步约 2-4 秒（7B 级别），梯度检查点时约增加 20%
     sec_per_step = 2.5 * (model_size_gb / 7.0) ** 0.6
+    if gradient_checkpointing:
+        sec_per_step *= 1.2
     time_minutes = round(steps * sec_per_step / 60, 1)
 
     return {
@@ -127,6 +148,7 @@ async def estimate_training(
     use_lora: bool = Query(True),
     quantization_bits: int = Query(0, ge=0, le=8),
     gpu_count: int = Query(1, ge=1, le=8),
+    gradient_checkpointing: bool = Query(False, description="梯度检查点，开启可降低显存"),
     _: User = Depends(require_permission("task:create")),
 ):
     """显存与训练时间预估"""
@@ -140,6 +162,7 @@ async def estimate_training(
         use_lora=use_lora,
         quantization_bits=quantization_bits,
         gpu_count=gpu_count,
+        gradient_checkpointing=gradient_checkpointing,
     )
 
 
@@ -404,6 +427,12 @@ async def get_task(
         en = er.scalar_one_or_none()
         experiment_name = en or ""
 
+    checkpoint_steps = []
+    try:
+        checkpoint_steps = json.loads(getattr(t, "checkpoint_steps", None) or "[]")
+    except Exception:
+        pass
+
     return {
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
@@ -418,10 +447,46 @@ async def get_task(
         "created_model_id": t.created_model_id,
         "training_duration_seconds": getattr(t, "training_duration_seconds", None),
         "training_duration_display": _fmt_duration(getattr(t, "training_duration_seconds", None)),
+        "checkpoint_steps": checkpoint_steps,
+        "best_checkpoint_step": getattr(t, "best_checkpoint_step", None),
+        "early_stopped_at_step": getattr(t, "early_stopped_at_step", None),
         "created_at": t.created_at.isoformat(),
         "created_by": getattr(t, "created_by", None),
         "created_by_username": creator_name,
     }
+
+
+@router.get("/{task_id}/checkpoint/{step}/download")
+async def download_task_checkpoint(
+    task_id: int,
+    step: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:view")),
+):
+    """下载指定步数的 checkpoint 目录（打包为 zip）"""
+    result = await db.execute(select(Task).where(Task.id == task_id))
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(404, "任务不存在")
+    checkpoint_dir = os.path.join(settings.MODELS_DIR, f"task_{task_id}", f"checkpoint-{step}")
+    if not os.path.isdir(checkpoint_dir):
+        raise HTTPException(404, f"checkpoint-{step} 不存在")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, _, files in os.walk(checkpoint_dir):
+            for f in files:
+                path = os.path.join(root, f)
+                arcname = os.path.join(f"checkpoint-{step}", os.path.relpath(path, checkpoint_dir))
+                zf.write(path, arcname)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="checkpoint-{step}.zip"'},
+    )
 
 
 @router.post("")
@@ -559,6 +624,9 @@ async def retry_task(
             error_message="",
             created_model_id=None,
             mlflow_metrics="{}",
+            checkpoint_steps="[]",
+            best_checkpoint_step=None,
+            early_stopped_at_step=None,
         )
     )
     await db.commit()

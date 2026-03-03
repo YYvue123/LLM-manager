@@ -137,6 +137,9 @@ async def get_model(
         raise HTTPException(404, "微调模型不存在")
     loss_history = []
     mlflow_metrics = {}
+    checkpoint_steps = []
+    best_checkpoint_step = None
+    early_stopped_at_step = None
     if m.task_id:
         tr = await db.execute(select(Task).where(Task.id == m.task_id))
         t = tr.scalar_one_or_none()
@@ -155,6 +158,13 @@ async def get_model(
                 mlflow_metrics = json.loads(t.mlflow_metrics)
             except Exception:
                 pass
+        if t:
+            try:
+                checkpoint_steps = json.loads(getattr(t, "checkpoint_steps", None) or "[]")
+            except Exception:
+                pass
+            best_checkpoint_step = getattr(t, "best_checkpoint_step", None)
+            early_stopped_at_step = getattr(t, "early_stopped_at_step", None)
     creator_name = "-"
     if getattr(m, "created_by", None):
         ur = await db.execute(select(User.username).where(User.id == m.created_by))
@@ -187,6 +197,9 @@ async def get_model(
         "loss_history": loss_history,
         "mlflow_metrics": mlflow_metrics,
         "training_config": training_config,
+        "checkpoint_steps": checkpoint_steps,
+        "best_checkpoint_step": best_checkpoint_step,
+        "early_stopped_at_step": early_stopped_at_step,
         "created_at": m.created_at.isoformat(),
         "created_by": getattr(m, "created_by", None),
         "created_by_username": creator_name,

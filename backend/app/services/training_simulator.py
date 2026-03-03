@@ -14,6 +14,11 @@ from pathlib import Path
 from app.database import async_session
 from app.config import settings
 
+# 模拟时最大步数（与用户配置的 save_steps/eval_steps 一致使用，无额外缩短逻辑）
+MAX_SIM_STEPS = 600
+# 每步休眠（秒），步数多时用较短间隔以免单任务过长
+SIM_SLEEP_PER_STEP = 0.08
+
 
 def _simulate_loss(step: int, total_steps: int, initial_loss: float = 2.5) -> float:
     """模拟真实训练 loss 曲线：指数衰减 + 小幅波动"""
@@ -52,6 +57,18 @@ def _create_fake_adapter_files(output_dir: str) -> None:
     (path / "README.md").write_text("# 模拟微调权重\n\n真实场景下此处为 LoRA adapter 权重文件。\n", encoding="utf-8")
 
 
+def _create_checkpoint_dir(output_base: str, step: int, train_loss: float, eval_loss: float | None) -> None:
+    """模拟在指定步数保存 checkpoint：创建 checkpoint-{step} 目录及 meta 文件，便于断点续训/选最佳步数"""
+    path = Path(output_base) / f"checkpoint-{step}"
+    path.mkdir(parents=True, exist_ok=True)
+    meta = {"step": step, "train_loss": train_loss, "eval_loss": eval_loss}
+    (path / "checkpoint_meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    (path / "README.md").write_text(
+        f"# Checkpoint Step {step}\n\n断点续训时使用: `--resume_from_checkpoint {path.name}`\n",
+        encoding="utf-8",
+    )
+
+
 class TrainingSimulator:
     _tasks: dict[int, asyncio.Task] = {}
 
@@ -77,20 +94,42 @@ class TrainingSimulator:
                 grad_accum = int(tc.get("gradient_accumulation_steps", 4))
                 lr = float(tc.get("learning_rate", 2e-5))
                 warmup_ratio = float(tc.get("warmup_ratio", 0.03))
+                eval_strategy = tc.get("eval_strategy", "steps")
+                eval_steps = max(1, int(tc.get("eval_steps", 100)))
+                early_stopping_patience = int(tc.get("early_stopping_patience", 0))
+                early_stopping_metric = tc.get("early_stopping_metric", "eval_loss")
+                save_steps = max(1, int(tc.get("save_steps", 500)))
+                save_total_limit = int(tc.get("save_total_limit", 3))
                 # 假设每 epoch 约 100 步（简化）
                 steps_per_epoch = 100
                 total_steps = int(epochs * steps_per_epoch)
+                # 模拟步数：取配置总步数与 MAX_SIM_STEPS 的较小值，不再做“短模拟”特殊缩短
+                max_sim_steps = min(total_steps, MAX_SIM_STEPS)
+                # 评估间隔：完全按用户配置
+                if eval_strategy == "no":
+                    eval_interval = total_steps + 1
+                elif eval_strategy == "epoch":
+                    eval_interval = steps_per_epoch
+                else:
+                    eval_interval = eval_steps
 
             await db_update_callback(task_id, {"status": "running", "progress": 0})
 
             loss_history = []
             mlflow_metrics = {"steps": [], "train_loss": [], "eval_loss": [], "learning_rate": []}
             logs = []
+            best_eval = None
+            best_eval_step = None  # 验证集指标最优的步数（用于选最佳 checkpoint）
+            no_improve_count = 0
+            checkpoint_steps_list = []  # 已保存的 checkpoint 步数（受 save_total_limit 限制）
+            output_dir = os.path.join(settings.MODELS_DIR, f"task_{task_id}")
 
-            for step in range(1, min(total_steps + 1, 61)):  # 最多 60 步模拟，避免过长
-                await asyncio.sleep(0.5)
+            for step in range(1, max_sim_steps + 1):
+                await asyncio.sleep(SIM_SLEEP_PER_STEP)
                 train_loss = _simulate_loss(step, total_steps)
-                eval_loss = train_loss * (0.95 + (step % 5) * 0.02) if step % 5 == 0 else None
+                # 按 eval_interval 决定是否在本步做评估
+                do_eval = (eval_interval <= total_steps) and (step % eval_interval == 0 or step == total_steps)
+                eval_loss = train_loss * (0.95 + (step % 5) * 0.02) if do_eval else None
                 current_lr = _simulate_lr(step, total_steps, lr, warmup_ratio)
 
                 loss_history.append(round(train_loss, 4))
@@ -99,6 +138,48 @@ class TrainingSimulator:
                 mlflow_metrics["learning_rate"].append(round(current_lr, 8))
                 if eval_loss is not None:
                     mlflow_metrics["eval_loss"].append({"step": step, "value": round(eval_loss, 4)})
+                    if best_eval is None or eval_loss < best_eval:
+                        best_eval = eval_loss
+                        best_eval_step = step
+                        no_improve_count = 0
+                    else:
+                        no_improve_count += 1
+                    # 早停：监控指标无提升则计数，达到 patience 则提前结束
+                    if early_stopping_patience > 0 and no_improve_count >= early_stopping_patience:
+                        log_line = (
+                            f"[{datetime.now().strftime('%H:%M:%S')}] Early stopping at step {step} "
+                            f"(no improvement for {early_stopping_patience} evaluation(s))\n"
+                        )
+                        logs.append(log_line)
+                        await db_update_callback(task_id, {
+                            "progress": min(100, int(step / total_steps * 100)),
+                            "loss_history": json.dumps(loss_history),
+                            "mlflow_metrics": json.dumps(mlflow_metrics),
+                            "logs": "".join(logs),
+                            "checkpoint_steps": json.dumps(checkpoint_steps_list),
+                            "best_checkpoint_step": best_eval_step,
+                            "early_stopped_at_step": step,
+                        })
+                        try:
+                            _create_fake_adapter_files(output_dir)
+                        except Exception:
+                            pass
+                        await db_update_callback(task_id, {
+                            "status": "completed",
+                            "progress": 100,
+                            "mlflow_metrics": json.dumps(mlflow_metrics),
+                        })
+                        return
+
+                # 定期保存：每 save_steps 步保存一次（与真实训练一致）
+                if step % save_steps == 0:
+                    try:
+                        _create_checkpoint_dir(output_dir, step, train_loss, eval_loss if eval_loss is not None else train_loss)
+                        checkpoint_steps_list.append(step)
+                        if save_total_limit > 0:
+                            checkpoint_steps_list[:] = checkpoint_steps_list[-save_total_limit:]
+                    except Exception:
+                        pass
 
                 progress = min(100, int(step / total_steps * 100))
                 log_line = (
@@ -114,10 +195,13 @@ class TrainingSimulator:
                     "logs": "".join(logs),
                 })
 
-            # 训练完成：创建模拟 adapter 文件
-            output_dir = os.path.join(settings.MODELS_DIR, f"task_{task_id}")
+            # 训练完成：创建模拟 adapter 文件，并写入最佳步数说明
             try:
                 _create_fake_adapter_files(output_dir)
+                if best_eval_step is not None:
+                    (Path(output_dir) / "best_checkpoint_step.txt").write_text(
+                        str(best_eval_step), encoding="utf-8"
+                    )
             except Exception:
                 pass
 
@@ -125,6 +209,8 @@ class TrainingSimulator:
                 "status": "completed",
                 "progress": 100,
                 "mlflow_metrics": json.dumps(mlflow_metrics),
+                "checkpoint_steps": json.dumps(checkpoint_steps_list),
+                "best_checkpoint_step": best_eval_step,
             })
 
         except asyncio.CancelledError:

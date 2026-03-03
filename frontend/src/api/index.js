@@ -55,7 +55,9 @@ export const tasksApi = {
   create: (data) => request.post('/tasks', data),
   stop: (id) => request.post(`/tasks/${id}/stop`),
   retry: (id) => request.post(`/tasks/${id}/retry`),
-  delete: (id) => request.delete(`/tasks/${id}`)
+  delete: (id) => request.delete(`/tasks/${id}`),
+  downloadCheckpoint: (taskId, step) =>
+    request.get(`/tasks/${taskId}/checkpoint/${step}/download`, { responseType: 'blob' })
 }
 
 // 实验分组

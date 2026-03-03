@@ -29,5 +29,9 @@ class Task(Base):
     mlflow_metrics: Mapped[str] = mapped_column(Text, default="{}")  # 模拟 MLflow metrics JSON
     training_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 训练开始时间
     training_duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)  # 训练时长(秒)，开始到结束
+    # 定期保存与最佳步数（便于断点续训、选最佳 checkpoint）
+    checkpoint_steps: Mapped[str] = mapped_column(Text, default="[]")  # JSON 数组，已保存的 checkpoint 步数
+    best_checkpoint_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 验证集指标最优的步数
+    early_stopped_at_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 早停发生的步数（若有）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

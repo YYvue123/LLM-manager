@@ -295,6 +295,164 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+已经按「有必要，但不必和任务详情完全一致」的思路做完了，结论和实现如下。
+1. 有没有必要在模型详情里展示？
+有必要，但不必和任务详情完全一致。
+值得展示的（已做）
+保存的 Checkpoint / 最佳步数：在模型详情里就能看到「这次训练存了哪些步、最佳步是哪一步」，方便判断是否要换用别的 checkpoint 或做断点续训，不用再进任务页。
+Loss 曲线上的「最佳 eval」「早停」竖线：和任务详情一致，看曲线时就能对齐「最佳步」和「早停步」。
+来源任务链接：有 task_id 时展示「查看训练任务 #xx」，点进去看完整日志、脚本、重试等，避免在模型页堆太多「任务级」信息。
+不放在模型详情的
+完整训练日志（逐行 logs）、查看命令、重试、任务状态（running/failed）等留在任务详情更合适；模型详情侧重「这个模型是怎么来的」的结果摘要，而不是整场训练的完整过程。
+2. 已实现内容
+位置	改动
+后端 GET /models/{id}	当模型有关联任务（task_id）时，从 Task 带出 checkpoint_steps、best_checkpoint_step、early_stopped_at_step 并一并返回。
+前端 模型详情	① 有 task_id 时展示「来源任务」并带链接到 /tasks?detail=task_id；② Loss 曲线下增加最佳 eval / 早停的说明，并画两条竖线；③ 增加「保存的 Checkpoint」区块（步数标签 + 标出最佳 eval），并提示「完整列表与日志见来源任务」。
+这样在微调模型详情里也能看到和任务详情一致的关键信息（checkpoint 列表、最佳步、早停），同时用「来源任务」把需要完整过程的人引到任务详情，两边职责清晰、不重复堆内容。
+
+
+
+已经按「有必要」做了实现，并加上了 checkpoint 下载能力，总结如下。
+是否有必要提供 checkpoint 下载？
+有必要。
+用户可能想用某一 step 的权重（例如最佳 eval 步）而不是最终步。
+需要把 checkpoint 拷到别的机器做断点续训或离线评估。
+平台已经展示「保存的 Checkpoint」和最佳步，提供下载才能闭环使用。
+已实现内容
+位置	说明
+后端	新增 GET /api/tasks/{task_id}/checkpoint/{step}/download：校验任务存在与 task:view 权限，将 models/task_{id}/checkpoint-{step}/ 打成 zip（保留目录名 checkpoint-{step}/），以 checkpoint-{step}.zip 文件名返回。
+前端 API	tasksApi.downloadCheckpoint(taskId, step)，responseType: 'blob'。
+任务详情	在「保存的 Checkpoint」每个 Step 标签旁增加「下载」按钮（需 task:view），点击下载对应 zip。
+微调模型详情	同样在每个 checkpoint 步旁增加「下载」按钮（需 model:download），通过关联的 task_id 调用同一下载接口。
+下载到本地的是 checkpoint-{step}.zip，解压后得到 checkpoint-{step}/ 目录（内含 checkpoint_meta.json、README.md 及真实训练时的权重文件），可直接用于 --resume_from_checkpoint 或单独使用该步权重。
+
+
+
+
+
+已按你的建议改好模拟步数，并写好对接真实训练的说明，总结如下。
+1. 模拟步数改为 600，去掉特殊逻辑
+backend/app/services/training_simulator.py
+增加常量 MAX_SIM_STEPS = 600，模拟最多跑 600 步（若配置的 total_steps 更小则按配置来）。
+增加 SIM_SLEEP_PER_STEP = 0.08，每步 0.08 秒，600 步约 48 秒，避免单任务过长。
+去掉所有“短模拟”特殊逻辑：
+不再缩短 save_interval，直接使用用户配置的 save_steps（例如 500 就每 500 步保存）。
+不再缩短评估间隔，直接使用用户配置的 eval_steps/epoch。
+循环里保存 checkpoint 的条件改为 step % save_steps == 0，与真实训练一致。
+之后只需改 MAX_SIM_STEPS 或 SIM_SLEEP_PER_STEP 就能调节模拟长度和速度，无需再在逻辑里区分“短模拟”。
+2. 对接真实训练时要改哪些、怎么记真实数据
+已在 README 里新增一节 「对接真实训练：需修改的模块与要点」，这里概括要点。
+要改的	文件/位置	做什么
+脚本生成	backend/app/training_script.py	按你真实框架（LMFlow/自研等）改参数名和命令行格式；model_path、dataset_path、output_dir 用训练节点能访问的真实路径（如 NFS、对象存储路径），可从「基础模型」「数据集」表或配置里取。
+任务执行	backend/app/services/training_simulator.py	不再跑模拟循环，改为：A) 本机用 subprocess 执行生成好的命令，再轮询输出目录里的日志/state（如 trainer_state.json），解析 progress、loss、checkpoint 列表、best_step，调用现有 db_update_callback 写回 Task 表；B) 把命令提交到 K8s/Slurm/队列，训练镜像内脚本在关键步或结束时调平台提供的回调 API 上报同样信息。
+回调 API（用 B 时）	例如 backend/app/api/tasks.py 或新 router	新增如 POST /api/tasks/{task_id}/report，收 progress、mlflow_metrics、logs、checkpoint_steps、best_checkpoint_step、early_stopped_at_step、status、error_message 等；校验 task_id 与权限后，用和现在 _update_task_callback 相同的逻辑写 Task 表（可抽成共用函数）。
+路径与存储	config.py、Dataset/BaseModel 的 path	MODELS_DIR/UPLOAD_DIR 改为共享存储（NFS/PVC 等），保证 API 和训练进程都能读写；数据集的 file_path、基础模型的 source_path 改为训练节点可访问的真实路径。
+完成时写库	与当前 _update_task_callback 的完成分支一致	真实训练结束时，用真实 metrics、checkpoint 列表、best_checkpoint_step、early_stopped_at_step 调同一套更新逻辑；并像现在一样创建/更新 FinetunedModel，path 指向真实输出目录（或你选定的 checkpoint-{best_step}）。
+不需要改的：前端、任务/模型 CRUD、权限、Loss 曲线与 checkpoint 展示、显存预估、数据库表结构都保持不变；只要后端把真实训练产生的数据写入现有 Task/FinetunedModel 字段，真实过程和结果就会在平台里完整展示并持久化。
+更细的步骤（含 A/B 两种对接方式、回调字段、路径约定）都在 README 的「对接真实训练：需修改的模块与要点」里，之后对接真实服务器和真实模型微调时，按该节和上表改即可把真实训练和数据记录保存到现有系统里。
+
+
+
+
+已按“定期保存、断点续训、选最佳步数”和图表展示做完实现，总结如下。
+1. 是否真的在“定期保存”、能“断点续训 / 选最佳步数”？
+之前：只有训练参数（如 save_steps）和生成脚本里的命令行，没有真实落盘的 checkpoint 文件，也没有记录“哪些步数保存了”“哪一步最佳”。
+现在：
+有实体文件
+模拟器在训练过程中会按间隔在 models/task_{id}/ 下创建 checkpoint-{步数} 目录。
+每个目录里有：
+checkpoint_meta.json：step、train_loss、eval_loss
+README.md：说明断点续训用法（--resume_from_checkpoint checkpoint-XXX）
+任务结束后，最终输出目录里会有 best_checkpoint_step.txt，记录“最佳 eval 步数”。
+有数据记录
+任务表里新增：
+checkpoint_steps：已保存的步数列表（JSON）
+best_checkpoint_step：验证集指标最优的步数
+early_stopped_at_step：若发生早停，记录停止步数
+这样前端可以展示“保存了哪些 checkpoint”“最佳步数”“早停步数”，并和真实目录里的 checkpoint-* 对应。
+断点续训 / 选最佳步数
+生成的训练命令末尾增加了注释，说明：
+断点续训：在命令里加 --resume_from_checkpoint "<output_dir>/checkpoint-<步数>"
+选最佳步数：在任务详情里看“保存的 Checkpoint”和“最佳 eval 步数”，选用对应 checkpoint-XXX 作为最终模型或续训起点。
+真实训练时，用 HuggingFace 等框架按上述参数跑，就会在 output_dir 下得到同样的 checkpoint-* 结构；本项目的模拟器只是模拟这套行为并写出相同结构的目录和 meta 文件。
+2. 已实现的功能清单
+项目	说明
+Task 模型与 DB	新增 checkpoint_steps、best_checkpoint_step、early_stopped_at_step 及迁移。
+模拟器	按 save_steps/save_total_limit 在 models/task_{id}/ 下创建 checkpoint-{step} 目录（含 checkpoint_meta.json、README）；记录最佳 eval 步、早停步数并回写到任务。短跑（≤60 步）时自动缩小保存间隔，便于在界面上看到多个 checkpoint。
+get_task	返回 checkpoint_steps（数组）、best_checkpoint_step、early_stopped_at_step。
+重试任务	重试时清空上述三个字段。
+训练脚本注释	生成命令末尾增加断点续训与选最佳步数的说明。
+Loss 曲线	在 ECharts 上增加两条竖线：最佳 eval（绿色虚线）、早停（橙色虚线）；图下说明对应步数。
+“保存的 Checkpoint”区块	任务详情中展示本次任务保存的步数列表，并标出“最佳 eval”步数；说明这些对应输出目录下的 checkpoint-<步数>，可用于断点续训或选最佳模型。
+运行一次训练任务后，可在 backend/models/task_<id>/ 下看到 checkpoint-20、checkpoint-40 等目录（步数随配置和模拟间隔变化），以及任务详情里的 checkpoint 列表与 Loss 曲线上的标记。
+
+
+
+
+
+
+下面分两部分说明：这些参数在实际微调里做什么，以及和现有/可做图表的关系。
+一、参数在实际微调中的作用
+1. 评估策略（eval_strategy + eval_steps）
+作用：控制什么时候在验证集上算一次指标（如 eval loss）。
+no：不跑验证，只训练，省时间但看不到过拟合。
+steps：每训练 eval_steps 步做一次验证（例如每 100 步）。
+epoch：每个 epoch 结束做一次验证。
+实际意义：
+验证集上的 loss/准确率等用来判断“有没有过拟合”“要不要早停”“哪个 checkpoint 最好”。步数多时用 steps 更细；数据少、epoch 短时用 epoch 也可以。
+2. 保存策略（save_steps + save_total_limit）
+作用：
+save_steps：每训练多少步写一次 checkpoint（模型权重 + 优化器状态等）。
+save_total_limit：只保留最近 N 个 checkpoint，更早的删掉。
+实际意义：
+定期保存可以断点续训、事后选“最佳步数”的模型；save_total_limit 控制磁盘占用，避免存太多 checkpoint 把盘占满。
+3. 梯度检查点（gradient_checkpointing）
+作用：反向传播时少存中间激活、多算一次前向，用算力换显存。
+实际意义：
+显存紧张（大模型、长序列、大 batch）时开它能显著降显存（常见 20%–40%），但每步会慢一些（约 10%–30%），属于典型的“以时间换显存”。
+4. 早停（early_stopping_patience + early_stopping_metric）
+作用：
+early_stopping_metric：看哪个指标决定“有没有变好”，例如 eval_loss（越小越好）、train_loss、loss。
+early_stopping_patience：该指标连续 N 次评估都没变好就停止训练。
+通常配合 load_best_model_at_end：结束时加载“该指标最优”的那一步的 checkpoint，而不是最后一步。
+实际意义：
+防止多训很多步却只在过拟合，既省时间又往往得到更好的泛化；patience 太小容易提前停，太大则接近不早停。
+
+
+
+
+
+
+已按主流微调流程（HuggingFace / Transformers 风格）实现评估策略、保存策略、梯度检查点和早停，修改总结如下。
+1. 评估策略（eval_steps / eval_strategy）
+后端
+training_params.py：默认 eval_strategy="steps"、eval_steps=100；支持 no / steps / epoch。
+tasks.py：在 TRAINING_PARAMS_SPEC 中增加「评估策略」「评估间隔步数」表单项；eval_strategy=no 时校验里将 eval_steps 置 0。
+training_script.py：生成 --evaluation_strategy、--eval_steps（当 strategy=steps 时）。
+前端：新增「评估与保存」分组；当策略为「不评估」时，评估间隔步数显示「（不评估时无效）」。
+模拟器：按 eval_strategy（no/steps/epoch）和 eval_steps 或每 epoch 步数决定评估间隔，仅在间隔步做 eval 并写入 eval_loss。
+2. 保存策略（save_steps / save_total_limit）
+后端
+默认 save_steps=500、save_total_limit=3（0 表示不删 checkpoint）。
+表单与脚本生成：--save_steps、--save_total_limit（>0 时输出）。
+前端：在「评估与保存」中展示「保存间隔步数」「最多保留 checkpoint 数」。
+3. 梯度检查点（gradient checkpointing）
+后端
+默认 gradient_checkpointing=False。
+脚本生成：为 True 时追加 --gradient_checkpointing True。
+显存/时间预估：_estimate_vram_and_time 与 GET /tasks/estimate 增加参数 gradient_checkpointing；为 True 时显存约 ×0.72、每步时间约 ×1.2。
+前端：在「评估与保存」中增加开关；预估请求中传入 gradient_checkpointing。
+预设：QLoRA 4bit 预设中默认开启梯度检查点。
+4. 早停（early stopping）
+后端
+默认 early_stopping_patience=0（关闭）、early_stopping_metric="eval_loss"。
+当 early_stopping_patience > 0 时，脚本生成：--load_best_model_at_end True、--metric_for_best_model、--greater_is_better False、--early_stopping_patience。
+模拟器：在每次评估时检查 eval_loss，连续 N 次无提升则提前结束并写入早停日志。
+前端：「评估与保存」中增加「早停 patience」「早停监控指标」（eval_loss / train_loss / loss）。
+5. 其他
+预设：QLoRA 4bit/8bit 预设中加入了评估与保存相关默认值（eval_steps、save_steps、save_total_limit；QLoRA 4bit 含 gradient_checkpointing）。
+README：已补充「评估与保存」分组说明，以及显存预估中梯度检查点的说明。
+生成的训练命令与 HuggingFace Trainer 常用参数一致（evaluation_strategy、eval_steps、save_steps、save_total_limit、gradient_checkpointing、load_best_model_at_end、metric_for_best_model、greater_is_better、early_stopping_patience），便于对接真实训练脚本。
 
 
 

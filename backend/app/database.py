@@ -35,6 +35,9 @@ async def init_db():
             ("tasks", "training_duration_seconds", "ALTER TABLE tasks ADD COLUMN training_duration_seconds REAL"),
             ("tasks", "val_dataset_id", "ALTER TABLE tasks ADD COLUMN val_dataset_id INTEGER"),
             ("tasks", "experiment_id", "ALTER TABLE tasks ADD COLUMN experiment_id INTEGER"),
+            ("tasks", "checkpoint_steps", "ALTER TABLE tasks ADD COLUMN checkpoint_steps TEXT DEFAULT '[]'"),
+            ("tasks", "best_checkpoint_step", "ALTER TABLE tasks ADD COLUMN best_checkpoint_step INTEGER"),
+            ("tasks", "early_stopped_at_step", "ALTER TABLE tasks ADD COLUMN early_stopped_at_step INTEGER"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))

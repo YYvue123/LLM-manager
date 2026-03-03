@@ -188,6 +188,9 @@
                   <template v-else-if="spec.key === 'train_split_ratio' && createForm.val_dataset_id">
                     <span class="disabled-hint">（已按文件指定验证集时无效）</span>
                   </template>
+                  <template v-else-if="spec.key === 'eval_steps' && createForm.training_config.eval_strategy === 'no'">
+                    <span class="disabled-hint">（不评估时无效）</span>
+                  </template>
                   <template v-else>
                     <el-select
                       v-if="spec.control === 'select'"
@@ -316,6 +319,36 @@
         <div class="detail-section">
           <h4>Loss 曲线</h4>
           <div ref="lossChartRef" class="chart" style="height: 220px"></div>
+          <p v-if="detail.checkpoint_steps?.length || detail.best_checkpoint_step || detail.early_stopped_at_step" class="chart-legend-hint">
+            <span v-if="detail.best_checkpoint_step" class="hint-item">竖线「最佳 eval」：验证集指标最优步数 {{ detail.best_checkpoint_step }}</span>
+            <span v-if="detail.early_stopped_at_step" class="hint-item">竖线「早停」：训练于步数 {{ detail.early_stopped_at_step }} 提前结束</span>
+          </p>
+        </div>
+        <div v-if="(detail.checkpoint_steps?.length || detail.best_checkpoint_step) && detail.status !== 'running' && detail.status !== 'pending'" class="detail-section">
+          <h4>保存的 Checkpoint</h4>
+          <p class="checkpoint-desc">按配置的 save_steps 定期保存的 checkpoint，可用于断点续训或选用最佳步数模型。输出目录下会有 <code>checkpoint-&lt;步数&gt;</code> 子目录。</p>
+          <div v-if="detail.checkpoint_steps?.length" class="checkpoint-tags">
+            <el-tag
+              v-for="s in detail.checkpoint_steps"
+              :key="s"
+              :type="s === detail.best_checkpoint_step ? 'success' : 'info'"
+              size="small"
+              class="checkpoint-tag"
+            >
+              Step {{ s }}{{ s === detail.best_checkpoint_step ? '（最佳 eval）' : '' }}
+              <el-button
+                v-if="userStore.hasPermission('task:view')"
+                link
+                type="primary"
+                size="small"
+                class="checkpoint-download-btn"
+                @click="downloadCheckpoint(detail.id, s)"
+              >
+                下载
+              </el-button>
+            </el-tag>
+          </div>
+          <p v-else class="checkpoint-empty">本任务未保存 checkpoint（或 save_steps 大于实际训练步数）。</p>
         </div>
         <div class="detail-section">
           <h4>训练日志</h4>
@@ -488,7 +521,7 @@ async function loadOptions() {
     experimentOptions.value = Array.isArray(expOpt) ? expOpt : []
     trainingParamsSpec.value = specRes?.items || []
     trainingPresets.value = specRes?.presets || []
-    trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA', advanced: '高级参数' }
+    trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA / QLoRA', eval_save: '评估与保存', advanced: '高级参数' }
     initTrainingConfigDefaults()
     if (trainingPresets.value.length) selectedPreset.value = 'lora_default'
     applyPreset(selectedPreset.value)
@@ -510,7 +543,7 @@ const paramsByGroup = computed(() => {
 })
 
 const orderedGroups = computed(() => {
-  const order = ['basic', 'lr', 'lora', 'advanced']
+  const order = ['basic', 'lr', 'lora', 'eval_save', 'advanced']
   const labels = trainingGroupLabels.value
   return order.filter((k) => labels[k]).map((k) => ({ key: k, label: labels[k] }))
 })
@@ -539,7 +572,8 @@ async function fetchEstimate() {
       max_seq_length: cfg.max_seq_length ?? 512,
       use_lora: cfg.use_lora ?? true,
       quantization_bits: cfg.quantization_bits ?? 0,
-      gpu_count: createForm.gpu_count ?? 1
+      gpu_count: createForm.gpu_count ?? 1,
+      gradient_checkpointing: cfg.gradient_checkpointing ?? false
     })
     estimateResult.value = res
   } catch {
@@ -596,7 +630,14 @@ const TRAINING_PARAM_LABELS = {
   lora_dropout: 'LoRA Dropout',
   seed: '随机种子',
   bf16: 'BF16',
-  fp16: 'FP16'
+  fp16: 'FP16',
+  eval_strategy: '评估策略',
+  eval_steps: '评估间隔步数',
+  save_steps: '保存间隔步数',
+  save_total_limit: '最多保留 checkpoint 数',
+  gradient_checkpointing: '梯度检查点',
+  early_stopping_patience: '早停 patience',
+  early_stopping_metric: '早停监控指标'
 }
 
 function formatTrainingParamLabel(key) {
@@ -687,6 +728,21 @@ function copyCommand() {
   })
 }
 
+async function downloadCheckpoint(taskId, step) {
+  try {
+    const blob = await tasksApi.downloadCheckpoint(taskId, step)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `checkpoint-${step}.zip`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success(`checkpoint-${step}.zip 已开始下载`)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '下载失败')
+  }
+}
+
 function drawLossChart() {
   if (!lossChartRef.value) return
   const d = detail.value
@@ -701,12 +757,23 @@ function drawLossChart() {
     const evalData = steps.map((s) => evalMap[s] ?? null)
     series.push({ name: 'Eval Loss', type: 'line', data: evalData, smooth: true })
   }
-  chart.setOption({
+  const markLineData = []
+  if (d?.best_checkpoint_step != null && steps.includes(d.best_checkpoint_step)) {
+    markLineData.push({ name: '最佳 eval', xAxis: d.best_checkpoint_step, lineStyle: { color: '#67c23a', type: 'dashed' } })
+  }
+  if (d?.early_stopped_at_step != null && steps.includes(d.early_stopped_at_step)) {
+    markLineData.push({ name: '早停', xAxis: d.early_stopped_at_step, lineStyle: { color: '#e6a23c', type: 'dashed' } })
+  }
+  const option = {
     legend: { data: series.map((s) => s.name) },
     xAxis: { type: 'category', data: steps, name: 'Step' },
     yAxis: { type: 'value', name: 'Loss' },
-    series
-  }, true)
+    series: series.map((s, i) => ({
+      ...s,
+      markLine: i === 0 && markLineData.length ? { data: markLineData, label: { show: true } } : undefined
+    }))
+  }
+  chart.setOption(option, true)
 }
 
 async function startPollDetail() {
@@ -875,6 +942,14 @@ onUnmounted(() => {
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
+.chart-legend-hint { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+.chart-legend-hint .hint-item { display: inline-block; margin-right: 16px; }
+.checkpoint-desc { margin: 0 0 12px; font-size: 13px; color: var(--el-text-color-regular); }
+.checkpoint-desc code { font-size: 12px; background: var(--el-fill-color-light); padding: 2px 6px; border-radius: 4px; }
+.checkpoint-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.checkpoint-tag { flex-shrink: 0; }
+.checkpoint-download-btn { margin-left: 6px; vertical-align: middle; }
+.checkpoint-empty { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
 .log-box {
   max-height: 240px;
   overflow-y: auto;

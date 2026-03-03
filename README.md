@@ -247,6 +247,7 @@ python init_db.py
 | 基础参数 | Batch Size、梯度累积步数、训练轮数、最大序列长度 |
 | 学习率 | 学习率、预热比例、学习率调度 |
 | LoRA / QLoRA | 启用 LoRA、**量化位数**（4bit/8bit QLoRA）、LoRA Rank、LoRA Alpha、LoRA Dropout |
+| 评估与保存 | **评估策略**（不评估/按步数/按 epoch）、**评估间隔步数**、**保存间隔步数**、**最多保留 checkpoint 数**、**梯度检查点**、**早停 patience**、**早停监控指标**（eval_loss/train_loss/loss） |
 | 高级参数（折叠） | 权重衰减、随机种子、BF16/FP16 混合精度 |
 
 **预设配置：**
@@ -258,7 +259,7 @@ python init_db.py
 - **QLoRA 8bit**：8bit 量化 + LoRA
 - **自定义**：手动调整各参数
 
-**显存/时间预估**：创建任务时根据模型大小、样本数、batch 等参数实时预估单卡显存、预计步数、预计耗时。API：`GET /tasks/estimate`。
+**显存/时间预估**：创建任务时根据模型大小、样本数、batch、**梯度检查点**等参数实时预估单卡显存、预计步数、预计耗时。API：`GET /tasks/estimate`。
 
 **训练时长**：任务列表与详情展示从训练开始到结束的总用时（如「2分30秒」「1时15分」）。
 
@@ -285,16 +286,74 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 | 2. 执行训练 | 模拟训练过程，生成真实风格的 loss、learning_rate 等 |
 | 3. 记录过程 | 模拟 MLflow 格式的 metrics（train_loss、eval_loss、learning_rate）入库 |
 | 4. 训练完成 | 在 `MODELS_DIR/task_{id}/` 下生成占位文件：`adapter_config.json`、`adapter_model.safetensors`、`README.md` |
-| 5. 部署 | 微调模型记录 `path`，结构便于切换为真实 LMFlow/MLflow 数据源 |
+| 5. 定期保存 | 模拟按 `save_steps` 在 `task_{id}/checkpoint-{步数}/` 下创建目录，内含 `checkpoint_meta.json`、`README.md`（断点续训说明） |
+| 6. 最佳步数 | 任务表记录 `checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`；输出目录下生成 `best_checkpoint_step.txt` |
+| 7. 部署 | 微调模型记录 `path`，结构便于切换为真实 LMFlow/MLflow 数据源 |
 
 - **查看命令**：任务列表/详情中「查看命令」可查看并复制生成的训练脚本
 - **模型输出**：训练完成后，`backend/models/task_{任务ID}/` 下可见模拟的 adapter 权重占位文件
+- **Checkpoint 与最佳步数（如何验证）**：
+  1. 若刚加过新字段，请先执行一次 `cd backend && python init_db.py` 做表结构迁移（已有库会自动补列）
+  2. **新建并跑完一个训练任务**（不要用旧任务；旧任务没有 checkpoint 数据）
+  3. 模拟步数默认 600（`training_simulator.py` 中 `MAX_SIM_STEPS`），与用户配置的 `save_steps`/`eval_steps` 一致使用，无缩短逻辑
+  4. 在 **任务详情** 中应看到：「Loss 曲线」下的最佳 eval/早停说明、竖线标记；「保存的 Checkpoint」区块中的步数列表与「最佳 eval」标签
+  5. 在 **backend/models/task_{任务ID}/** 下应看到：按 `save_steps` 生成的 `checkpoint-{步数}` 目录（如 save_steps=500 时有 checkpoint-500），每个目录内有 `checkpoint_meta.json`、`README.md`；根目录下有 `best_checkpoint_step.txt`
 - **模型文件下载**：微调模型操作区「下载」下拉可下载 adapter_config.json、adapter_model.safetensors、README.md
 - **训练完成通知**：任务完成或失败时，自动向创建者推送通知（出现在通知中心）
 
 ---
 
-## 通知
+## 对接真实训练：需修改的模块与要点
+
+当需要对接**真实训练服务器**和**真实模型微调**、把真实训练过程与数据持久化到本平台时，只需改以下模块，其余（前端、任务/模型 API、权限、数据库表结构）可保持不变。
+
+### 1. 训练脚本生成：`backend/app/training_script.py`
+
+- **作用**：根据任务参数生成真实可执行的启动命令（当前已是 HuggingFace/LMFlow 风格）。
+- **要改的**：
+  - 若使用 **LMFlow / 自研脚本**：把参数名和命令行格式改成你实际用的（如 `--data_path` → `--dataset`，或增加 `--master_port` 等）。
+  - **路径**：`model_path`、`dataset_path`、`output_dir`、`val_dataset_path` 必须是真实训练节点能访问的路径（如 NFS、对象存储挂载路径），可从「基础模型」「数据集」表里的路径字段读取或拼成绝对路径。
+- **不必改**：前端、任务创建 API 已把 `training_config` 传进来，脚本生成只消费这份配置即可。
+
+### 2. 任务执行入口：`backend/app/services/training_simulator.py` → 换成真实执行器
+
+- **当前**：`TrainingSimulator.run_task` 在进程内异步“模拟”步进，并调用 `db_update_callback` 更新任务状态、进度、loss、日志、checkpoint 列表等。
+- **对接真实训练时**：这里不再跑模拟循环，而是：
+  - **方式 A（子进程）**：在本机用 `subprocess` / `asyncio.create_subprocess_exec` 执行 `training_script.py` 生成的命令，输出目录设为 `MODELS_DIR/task_{id}`；再起一个异步任务轮询该目录下的 `trainer_state.json`、`training_log.txt` 或你框架的日志/回调，解析进度与 loss，调用现有的 `db_update_callback(task_id, {"progress": ..., "mlflow_metrics": ..., "logs": ..., "checkpoint_steps": ..., "best_checkpoint_step": ...})` 写回数据库。
+  - **方式 B（远程作业）**：把生成好的命令提交到 **K8s Job / Slurm / 内部任务队列**，任务提交时把 `task_id`、`output_dir`、回调 URL 等传给训练镜像；训练镜像内脚本在关键步（如每 N 步、或结束时）请求平台提供的 **回调 API**（见下），上报 progress、loss、checkpoint 列表、best_checkpoint_step、早停步数、日志片段等，由回调 API 更新任务表并写库。
+- **数据落库**：仍用现有 Task 表字段：`status`、`progress`、`loss_history`、`mlflow_metrics`、`logs`、`checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`、`error_message`、`training_duration_seconds` 等；真实训练进程或回调里把“真实数据”填进同名字段即可，前端无需改。
+
+### 3. 回调 API（若用方式 B）：新增 `backend/app/api/tasks.py` 或单独 router
+
+- **作用**：供训练容器/脚本在运行中或结束时上报状态，避免平台轮询。
+- **要做的**：例如新增 `POST /api/tasks/{task_id}/report`，接收 JSON：`progress`、`mlflow_metrics`、`logs`、`checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`、`status`（running/completed/failed）、`error_message` 等；接口内校验 `task_id` 与权限后，调用与当前 `_update_task_callback` 相同的更新逻辑写入 Task 表（可抽成共用的 `update_task_from_training` 函数）。认证可用固定 token 或任务级 secret，放在请求头或 query。
+
+### 4. 路径与存储：`backend/app/config.py`、数据集/基础模型表
+
+- **MODELS_DIR / UPLOAD_DIR**：真实训练时通常改为**共享存储**路径（如 NFS、PVC 挂载），保证 API 进程和训练进程都能读写同一目录；训练脚本里的 `output_dir` 与数据集路径也指向同一存储。
+- **数据集**：`Dataset.file_path` 需是训练节点可读的路径（或对象存储 URL，由训练脚本内下载）；创建任务时已把 `dataset_id`、`val_dataset_id` 传给脚本生成器，脚本里只需把 `file_path` 换成真实路径。
+- **基础模型**：`BaseModel.source_path` 同理，改为真实权重目录或 HuggingFace 模型 ID；训练脚本中的 `--model_name_or_path` 已从该字段来。
+
+### 5. 训练完成后“真实模型”的落库
+
+- **当前**：模拟器在任务完成时在 `task_{id}/` 下写占位 adapter 文件，并创建一条 `FinetunedModel`，`path` 指向 `MODELS_DIR/task_{id}`。
+- **真实训练**：真实训练框架（如 HuggingFace Trainer）会在 `output_dir` 下写出真实 checkpoint 与最终 adapter；你只需保证：
+  - 任务结束时仍创建/更新一条 `FinetunedModel`，`path` 指向同一 `MODELS_DIR/task_{id}`（或最终选定的 `checkpoint-{best_step}` 路径，若你希望“最佳步数”作为正式模型路径）；
+  - 若用 `load_best_model_at_end`，最终权重通常在 `output_dir` 根目录，与当前设计一致；若希望“最佳”指向 `checkpoint-{best_checkpoint_step}`，可在回调或完成逻辑里把 `FinetunedModel.path` 设为该子目录。
+
+### 6. 小结表
+
+| 模块 | 文件/位置 | 修改内容 |
+|------|------------|----------|
+| 脚本生成 | `training_script.py` | 按真实框架改参数名与路径；路径用表里/配置里的真实可访问路径 |
+| 任务执行 | `training_simulator.py` | 改为真实执行：子进程执行脚本并轮询结果，或提交远程 Job + 回调 |
+| 回调上报 | `api/tasks.py` 或新 router | 新增 report 接口，接收训练进程上报，写 Task 表（与现有 callback 逻辑一致） |
+| 存储与路径 | `config.py`、Dataset/BaseModel | MODELS_DIR/UPLOAD_DIR 改为共享存储；数据集/模型 path 为训练节点可访问 |
+| 完成时写库 | 同 `_update_task_callback` 完成分支 | 真实训练完成后用真实 metrics/checkpoint 列表/best_step 调同一更新逻辑，并写 FinetunedModel |
+
+前端、任务/模型 CRUD、权限、Loss 曲线与 checkpoint 展示、显存预估等**无需改**；只要后端把真实数据写入现有 Task/FinetunedModel 字段，真实训练就会完整体现在平台上并持久化保存。
+
+---
 
 - **训练完成/失败推送**：训练任务结束（成功或失败）时，自动向任务创建者发送系统通知
 - **已读/未读**：通知中心支持单条标记已读、全部已读；已读状态存储在 `notification_reads` 表，跨设备、跨浏览器同步
@@ -411,3 +470,33 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **数据集样本数**
 - 上传时改为解析文件**真实统计**行数/样本数，替代原先按 `size//200` 的估算
 - 支持格式：`.jsonl` 非空行数、`.json` 数组长度、`.csv` 数据行数、`.txt` 非空行数；解析失败时回退为估算
+
+**生产部署与前后端调通**
+- README 新增「保证前后端调通需要改的配置」：同源部署（仅改后端 .env + Nginx 反代 /api）与前后端分离（前端 .env.production 配置 `VITE_API_BASE_URL`）
+- 前端 `request.js` 支持 `VITE_API_BASE_URL`，未设置时使用相对路径 `/api`
+
+**训练参数：评估策略、保存策略、梯度检查点、早停**
+- **评估策略**：`eval_strategy`（no/steps/epoch）、`eval_steps`；训练脚本生成 `--evaluation_strategy`、`--eval_steps`；模拟器按配置做评估点
+- **保存策略**：`save_steps`、`save_total_limit`；脚本生成 `--save_steps`、`--save_total_limit`；模拟器每 `save_steps` 步写入 checkpoint 目录
+- **梯度检查点**：`gradient_checkpointing`；脚本生成 `--gradient_checkpointing True`；显存/时间预估考虑该参数（显存约 ×0.72、每步时间 ×1.2）
+- **早停**：`early_stopping_patience`、`early_stopping_metric`；脚本生成 `--load_best_model_at_end`、`--metric_for_best_model`、`--greater_is_better`、`--early_stopping_patience`；模拟器在连续 N 次评估无提升时提前结束
+- 前端：新增「评估与保存」参数分组；预设 QLoRA 4bit/8bit 含上述默认值；任务详情参数表与创建表单支持新参数
+
+**Checkpoint 与最佳步数（断点续训 / 选最佳步）**
+- **任务表**：新增 `checkpoint_steps`（JSON 数组）、`best_checkpoint_step`、`early_stopped_at_step`；DB 迁移在 `init_db` 中自动执行
+- **模拟器**：每 `save_steps` 在 `models/task_{id}/checkpoint-{step}/` 下创建目录（`checkpoint_meta.json`、`README.md`）；任务结束时写入 `best_checkpoint_step.txt` 并回填上述三字段
+- **任务详情**：Loss 曲线增加竖线「最佳 eval」「早停」及图例说明；新增「保存的 Checkpoint」区块（步数标签 + 最佳 eval 高亮）
+- **训练脚本注释**：生成命令末尾说明断点续训（`--resume_from_checkpoint`）与选最佳步数的用法
+
+**模拟步数与逻辑**
+- 模拟最大步数改为 600（`MAX_SIM_STEPS`），每步休眠 0.08s；不再对「短模拟」做 save/eval 间隔缩短，完全按用户配置的 `save_steps`/`eval_steps` 运行
+
+**对接真实训练说明**
+- README 新增「对接真实训练：需修改的模块与要点」：列出 `training_script.py`、`training_simulator.py`、回调 API、存储路径、完成时写库等需改点，前端与表结构无需改
+
+**微调模型详情**
+- 模型详情从关联任务带出 `checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`；展示「来源任务」链接、Loss 曲线最佳/早停竖线、「保存的 Checkpoint」区块（与任务详情一致）
+
+**Checkpoint 下载**
+- 后端：`GET /api/tasks/{task_id}/checkpoint/{step}/download` 将对应 checkpoint 目录打包为 zip 返回（需 `task:view`）
+- 前端：任务详情与微调模型详情的「保存的 Checkpoint」中，每个步数旁增加「下载」按钮（任务页需 `task:view`，模型页需 `model:download`），点击下载 `checkpoint-{step}.zip`

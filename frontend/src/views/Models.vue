@@ -127,6 +127,9 @@
         <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.task_id" label="来源任务">
+          <router-link :to="{ path: '/tasks', query: { detail: detail.task_id } }" class="task-link">查看训练任务 #{{ detail.task_id }}</router-link>
+        </el-descriptions-item>
         </el-descriptions>
         <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
           <h4>训练参数</h4>
@@ -139,6 +142,36 @@
         <div v-if="(detail.loss_history && detail.loss_history.length) || (detail.mlflow_metrics && detail.mlflow_metrics.train_loss?.length)" class="detail-section">
           <h4>训练 Metrics（Loss 曲线）</h4>
           <div ref="metricsChartRef" class="chart" style="height: 220px"></div>
+          <p v-if="detail.best_checkpoint_step || detail.early_stopped_at_step" class="chart-legend-hint">
+            <span v-if="detail.best_checkpoint_step" class="hint-item">竖线「最佳 eval」：验证集指标最优步数 {{ detail.best_checkpoint_step }}</span>
+            <span v-if="detail.early_stopped_at_step" class="hint-item">竖线「早停」：训练于步数 {{ detail.early_stopped_at_step }} 提前结束</span>
+          </p>
+        </div>
+        <div v-if="(detail.checkpoint_steps?.length || detail.best_checkpoint_step) && detail.task_id" class="detail-section">
+          <h4>保存的 Checkpoint</h4>
+          <p class="checkpoint-desc">该模型对应训练任务中按 save_steps 保存的 checkpoint，可用于断点续训或选用其他步数。完整列表与日志见「来源任务」。</p>
+          <div v-if="detail.checkpoint_steps?.length" class="checkpoint-tags">
+            <el-tag
+              v-for="s in detail.checkpoint_steps"
+              :key="s"
+              :type="s === detail.best_checkpoint_step ? 'success' : 'info'"
+              size="small"
+              class="checkpoint-tag"
+            >
+              Step {{ s }}{{ s === detail.best_checkpoint_step ? '（最佳 eval）' : '' }}
+              <el-button
+                v-if="userStore.hasPermission('model:download')"
+                link
+                type="primary"
+                size="small"
+                class="checkpoint-download-btn"
+                @click="downloadCheckpoint(detail.task_id, s)"
+              >
+                下载
+              </el-button>
+            </el-tag>
+          </div>
+          <p v-else class="checkpoint-empty">该任务未保存 checkpoint 或数据暂无。</p>
         </div>
         <div v-if="detail.mlflow_metrics && Object.keys(detail.mlflow_metrics).length" class="detail-section">
           <h4>MLflow Metrics 摘要</h4>
@@ -187,7 +220,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { modelsApi, usersApi } from '@/api'
+import { modelsApi, usersApi, tasksApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 
 const userStore = useUserStore()
@@ -250,6 +283,22 @@ async function handleDownloadFile(row, filename) {
     ElMessage.success('下载已开始')
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '下载失败')
+  }
+}
+
+async function downloadCheckpoint(taskId, step) {
+  if (!taskId) return
+  try {
+    const blob = await tasksApi.downloadCheckpoint(taskId, step)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `checkpoint-${step}.zip`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success(`checkpoint-${step}.zip 已开始下载`)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '下载失败')
   }
 }
 
@@ -357,12 +406,23 @@ function drawMetricsChart() {
       const evalData = steps.map((s) => evalMap[s] ?? null)
       series.push({ name: 'Eval Loss', type: 'line', data: evalData, smooth: true })
     }
-    chart.setOption({
+    const markLineData = []
+    if (d?.best_checkpoint_step != null && steps.includes(d.best_checkpoint_step)) {
+      markLineData.push({ name: '最佳 eval', xAxis: d.best_checkpoint_step, lineStyle: { color: '#67c23a', type: 'dashed' } })
+    }
+    if (d?.early_stopped_at_step != null && steps.includes(d.early_stopped_at_step)) {
+      markLineData.push({ name: '早停', xAxis: d.early_stopped_at_step, lineStyle: { color: '#e6a23c', type: 'dashed' } })
+    }
+    const option = {
       legend: { data: series.map((s) => s.name) },
       xAxis: { type: 'category', data: steps, name: 'Step' },
       yAxis: { type: 'value', name: 'Loss' },
-      series
-    }, true)
+      series: series.map((s, i) => ({
+        ...s,
+        markLine: i === 0 && markLineData.length ? { data: markLineData, label: { show: true } } : undefined
+      }))
+    }
+    chart.setOption(option, true)
   })
 }
 
@@ -442,6 +502,15 @@ onMounted(async () => {
 .detail-section { margin-top: 20px; }
 .detail-section h4 { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .chart { min-height: 200px; }
+.chart-legend-hint { margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+.chart-legend-hint .hint-item { display: inline-block; margin-right: 16px; }
+.task-link { color: var(--el-color-primary); text-decoration: none; }
+.task-link:hover { text-decoration: underline; }
+.checkpoint-desc { margin: 0 0 12px; font-size: 13px; color: var(--el-text-color-regular); }
+.checkpoint-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.checkpoint-tag { flex-shrink: 0; }
+.checkpoint-download-btn { margin-left: 6px; vertical-align: middle; }
+.checkpoint-empty { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
 .op-btns {
   display: flex;
   flex-wrap: wrap;

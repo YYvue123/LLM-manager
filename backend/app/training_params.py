@@ -1,7 +1,7 @@
 """训练参数规格 - 默认值、范围、校验、分组、预设"""
 
-# 参数分组: basic=基础, lr=学习率, optimizer=优化, lora=LoRA, advanced=高级(折叠)
-# 默认训练配置
+# 参数分组: basic=基础, lr=学习率, optimizer=优化, lora=LoRA, eval_save=评估与保存, advanced=高级(折叠)
+# 默认训练配置（对齐 HuggingFace Transformers / PEFT 常用参数）
 DEFAULT_TRAINING_CONFIG = {
     "learning_rate": 2e-5,
     "warmup_ratio": 0.03,
@@ -20,6 +20,17 @@ DEFAULT_TRAINING_CONFIG = {
     "seed": 42,
     "bf16": True,
     "fp16": False,
+    # 评估策略（HuggingFace evaluation_strategy）
+    "eval_strategy": "steps",  # no | steps | epoch
+    "eval_steps": 100,        # 当 eval_strategy=steps 时，每 N 步评估一次
+    # 保存策略
+    "save_steps": 500,        # 每 N 步保存一次 checkpoint
+    "save_total_limit": 3,   # 最多保留的 checkpoint 数量，0 表示不删
+    # 梯度检查点（以时间换显存）
+    "gradient_checkpointing": False,
+    # 早停（0 表示关闭）
+    "early_stopping_patience": 0,   # 连续 N 次评估无提升则停止
+    "early_stopping_metric": "eval_loss",  # 监控指标，eval_loss 越小越好
 }
 
 # 参数校验范围（用于后端校验）
@@ -41,6 +52,13 @@ TRAINING_PARAMS_BOUNDS = {
     "seed": (0, 2**31 - 1),
     "bf16": (True, False),
     "fp16": (True, False),
+    "eval_strategy": ("no", "steps", "epoch"),
+    "eval_steps": (1, 10000),
+    "save_steps": (1, 10000),
+    "save_total_limit": (0, 100),
+    "gradient_checkpointing": (True, False),
+    "early_stopping_patience": (0, 20),
+    "early_stopping_metric": ("eval_loss", "train_loss", "loss"),
 }
 
 
@@ -65,6 +83,10 @@ def validate_training_config(config: dict) -> dict:
     # QLoRA 需配合 LoRA 使用
     if not merged.get("use_lora", True):
         merged["quantization_bits"] = 0
+    # 评估策略为 no 时不需要 eval_steps
+    if merged.get("eval_strategy") == "no":
+        merged["eval_steps"] = 0
+    # 早停关闭时不必 load_best_model_at_end（由脚本生成时根据 patience 决定）
     return merged
 
 
@@ -121,6 +143,11 @@ TRAINING_PRESETS = {
             "max_seq_length": 512,
             "lora_r": 64,
             "lora_alpha": 16,
+            "eval_strategy": "steps",
+            "eval_steps": 100,
+            "save_steps": 500,
+            "save_total_limit": 3,
+            "gradient_checkpointing": True,
         },
     },
     "qlora_8bit": {
@@ -135,6 +162,10 @@ TRAINING_PRESETS = {
             "max_seq_length": 512,
             "lora_r": 32,
             "lora_alpha": 16,
+            "eval_strategy": "steps",
+            "eval_steps": 100,
+            "save_steps": 500,
+            "save_total_limit": 3,
         },
     },
     "custom": {

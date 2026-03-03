@@ -37,6 +37,15 @@ def generate_training_script(
     fp16 = training_config.get("fp16", False)
     train_split = training_config.get("train_split_ratio", 1.0)
 
+    # 评估与保存（HuggingFace 风格）
+    eval_strategy = training_config.get("eval_strategy", "steps")
+    eval_steps = int(training_config.get("eval_steps", 100))
+    save_steps = int(training_config.get("save_steps", 500))
+    save_total_limit = int(training_config.get("save_total_limit", 3))
+    gradient_checkpointing = training_config.get("gradient_checkpointing", False)
+    early_stopping_patience = int(training_config.get("early_stopping_patience", 0))
+    early_stopping_metric = training_config.get("early_stopping_metric", "eval_loss")
+
     # 数据集划分：按文件指定验证集 或 自动划分比例
     if val_dataset_path:
         data_line = f'  --data_path "{dataset_path}" \\\n  --eval_data_path "{val_dataset_path}" \\'
@@ -60,6 +69,22 @@ def generate_training_script(
         if quantization_bits in (4, 8):
             lora_args += f" --quantization_bits {quantization_bits}"
 
+    # 评估与保存参数（HuggingFace Trainer 常用命名）
+    eval_save_args = f" --evaluation_strategy {eval_strategy}"
+    if eval_strategy == "steps" and eval_steps > 0:
+        eval_save_args += f" --eval_steps {eval_steps}"
+    eval_save_args += f" --save_steps {save_steps}"
+    if save_total_limit > 0:
+        eval_save_args += f" --save_total_limit {save_total_limit}"
+    if gradient_checkpointing:
+        eval_save_args += " --gradient_checkpointing True"
+    # 早停：patience > 0 时启用 load_best_model_at_end 与 early_stopping
+    if early_stopping_patience > 0:
+        eval_save_args += " --load_best_model_at_end True"
+        eval_save_args += f" --metric_for_best_model {early_stopping_metric}"
+        eval_save_args += " --greater_is_better False"  # loss 类指标越小越好
+        eval_save_args += f" --early_stopping_patience {early_stopping_patience}"
+
     cmd = f"""# 训练命令 - 任务 ID: {task_id}
 # 模型: {model_name}
 # 输出目录: {output_dir}
@@ -78,6 +103,10 @@ python scripts/train.py \\
   --weight_decay {weight_decay} \\
   --seed {seed} \\
   {precision.strip()}{lora_args} \\
+  {eval_save_args.strip()} \\
   --num_gpus {gpu_count}
+
+# 断点续训：在命令中增加 --resume_from_checkpoint "<output_dir>/checkpoint-<步数>"
+# 选最佳步数：任务详情中会显示已保存的 checkpoint 步数及「最佳 eval 步数」，可据此选用对应 checkpoint 作为最终模型或续训起点
 """
     return cmd.strip()
