@@ -177,39 +177,9 @@ def _get_sensors():
 
 
 async def _get_gpu_info():
-    """NVIDIA GPU - nvidia-smi 在 Windows 和 Linux 均可用"""
-    try:
-        # nvidia-smi --query-gpu=... 输出 CSV，跨平台
-        proc = await asyncio.create_subprocess_exec(
-            "nvidia-smi",
-            "--query-gpu=index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,power.draw",
-            "--format=csv,noheader,nounits",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await proc.communicate()
-        if proc.returncode != 0 or not stdout:
-            return {"gpus": [], "available": False}
-        lines = stdout.decode("utf-8", errors="ignore").strip().split("\n")
-        gpus = []
-        for line in lines:
-            parts = [p.strip() for p in line.split(",")]
-            if len(parts) >= 8:
-                gpus.append({
-                    "index": int(parts[0]) if parts[0].isdigit() else 0,
-                    "name": parts[1],
-                    "memory_total_mb": float(parts[2]) if parts[2].replace(".", "").isdigit() else 0,
-                    "memory_used_mb": float(parts[3]) if parts[3].replace(".", "").isdigit() else 0,
-                    "memory_free_mb": float(parts[4]) if parts[4].replace(".", "").isdigit() else 0,
-                    "utilization_percent": float(parts[5]) if parts[5].replace(".", "").isdigit() else 0,
-                    "temperature_c": float(parts[6]) if parts[6].replace(".", "").isdigit() else None,
-                    "power_w": float(parts[7]) if parts[7].replace(".", "").isdigit() else None,
-                })
-        return {"gpus": gpus, "available": True}
-    except FileNotFoundError:
-        return {"gpus": [], "available": False}
-    except Exception as e:
-        return {"gpus": [], "available": False, "error": str(e)}
+    """NVIDIA GPU：有 nvidia-smi 用真实数据，否则返回 Mock（便于无卡环境）"""
+    from app.services.device_info import get_nvidia_gpu_info
+    return await get_nvidia_gpu_info(allow_mock=True)
 
 
 def _get_system_info():

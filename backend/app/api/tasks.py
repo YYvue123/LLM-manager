@@ -11,11 +11,12 @@ from sqlalchemy import select, func, update, or_, asc, desc
 from pydantic import BaseModel, field_validator
 
 from app.database import get_db, async_session
-from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification, Experiment
+from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification, Experiment, ComputeNode
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
+from app.services.compute_scheduler import find_node_for_task, assign_task_to_node
 from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
 from app.training_script import generate_training_script
 from app.config import settings
@@ -175,6 +176,7 @@ class TaskCreate(BaseModel):
     gpu_count: int = 1
     training_config: dict | None = None  # 训练超参数，可选
     experiment_id: int | None = None  # 所属实验分组
+    assigned_node_id: int | None = None  # 可选，指定算力节点；不填则调度器自动分配
 
     @field_validator("source_id", "dataset_id", "gpu_count", mode="before")
     @classmethod
@@ -336,6 +338,11 @@ async def list_tasks(
     if exp_ids:
         ex_r = await db.execute(select(Experiment.id, Experiment.name).where(Experiment.id.in_(exp_ids)))
         experiment_map = {r[0]: r[1] for r in ex_r.all()}
+    node_ids = {getattr(t, "assigned_node_id", None) for t in items if getattr(t, "assigned_node_id", None)}
+    node_map = {}
+    if node_ids:
+        nr = await db.execute(select(ComputeNode.id, ComputeNode.name).where(ComputeNode.id.in_(node_ids)))
+        node_map = {r[0]: r[1] for r in nr.all()}
     def _fmt_duration(sec):
         if sec is None or sec < 0:
             return None
@@ -361,6 +368,8 @@ async def list_tasks(
                 "created_at": t.created_at.isoformat(),
                 "created_by": getattr(t, "created_by", None),
                 "created_by_username": creator_map.get(getattr(t, "created_by", None), "-"),
+                "assigned_node_id": getattr(t, "assigned_node_id", None),
+                "assigned_node_name": node_map.get(getattr(t, "assigned_node_id", None), "") or "",
             }
             for t in items
         ],
@@ -427,6 +436,12 @@ async def get_task(
         en = er.scalar_one_or_none()
         experiment_name = en or ""
 
+    assigned_node_name = ""
+    if getattr(t, "assigned_node_id", None):
+        nr = await db.execute(select(ComputeNode.name).where(ComputeNode.id == t.assigned_node_id))
+        nn = nr.scalar_one_or_none()
+        assigned_node_name = nn or ""
+
     checkpoint_steps = []
     try:
         checkpoint_steps = json.loads(getattr(t, "checkpoint_steps", None) or "[]")
@@ -453,6 +468,8 @@ async def get_task(
         "created_at": t.created_at.isoformat(),
         "created_by": getattr(t, "created_by", None),
         "created_by_username": creator_name,
+        "assigned_node_id": getattr(t, "assigned_node_id", None),
+        "assigned_node_name": assigned_node_name,
     }
 
 
@@ -585,6 +602,18 @@ async def create_task(
         created_by=current.id,
     )
     db.add(task)
+    await db.flush()
+    # 算力调度：指定节点或自动分配
+    node = None
+    if getattr(data, "assigned_node_id", None):
+        rn = await db.execute(select(ComputeNode).where(ComputeNode.id == data.assigned_node_id, ComputeNode.status == "online"))
+        node = rn.scalar_one_or_none()
+        if node and (node.device_count or 0) < data.gpu_count:
+            node = None
+    if node is None:
+        node = await find_node_for_task(db, gpu_count=data.gpu_count)
+    await assign_task_to_node(db, task, node)
+    await db.commit()
     await db.commit()
     await db.refresh(task)
     task_id = task.id
@@ -595,7 +624,12 @@ async def create_task(
     await log_audit(db, "task", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=task.name, ip=get_client_ip(request))
     await db.commit()
     TrainingSimulator.start_task(task_id, _update_task_callback)
-    return {"id": task_id, "name": task.name, "status": "pending"}
+    node_name = None
+    if task.assigned_node_id:
+        rn = await db.execute(select(ComputeNode.name).where(ComputeNode.id == task.assigned_node_id))
+        nn = rn.scalar_one_or_none()
+        node_name = nn if nn else None
+    return {"id": task_id, "name": task.name, "status": "pending", "assigned_node_id": task.assigned_node_id, "assigned_node_name": node_name}
 
 
 @router.post("/{task_id}/stop")

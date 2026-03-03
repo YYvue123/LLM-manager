@@ -33,5 +33,6 @@ class Task(Base):
     checkpoint_steps: Mapped[str] = mapped_column(Text, default="[]")  # JSON 数组，已保存的 checkpoint 步数
     best_checkpoint_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 验证集指标最优的步数
     early_stopped_at_step: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 早停发生的步数（若有）
+    assigned_node_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 调度分配的算力节点
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -24,6 +24,7 @@ const routes = [
       { path: 'capabilities', name: 'CapabilityManage', component: () => import('@/views/CapabilityManage.vue'), meta: { permission: 'capability:list', title: '能力分类' } },
       { path: 'scenarios', name: 'ScenarioManage', component: () => import('@/views/ScenarioManage.vue'), meta: { permission: 'scenario:list', title: '业务场景' } },
       { path: 'schedule', name: 'ModelSchedule', component: () => import('@/views/ModelSchedule.vue'), meta: { permission: 'schedule:view', title: '模型调度' } },
+      { path: 'compute-nodes', name: 'ComputeNodes', component: () => import('@/views/ComputeNodes.vue'), meta: { permission: 'compute_node:list', title: '算力节点' } },
       { path: 'evaluations/:id', name: 'EvaluationDetail', component: () => import('@/views/EvaluationDetail.vue'), meta: { permission: 'model:evaluate', title: '评估报告' } },
       { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true, title: '通知管理' } },
       { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },

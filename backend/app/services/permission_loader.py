@@ -36,6 +36,7 @@ RESOURCE_NAMES = {
     "capability": "能力分类",
     "scenario": "业务场景",
     "schedule": "模型调度",
+    "compute_node": "算力节点",
 }
 
 

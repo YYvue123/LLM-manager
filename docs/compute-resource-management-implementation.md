@@ -1,0 +1,132 @@
+# 算力资源统一管理与调度 — 实施方案
+
+本文档对应《功能差距分析》2.1 节，给出**可落地的分阶段实施方案**，便于按优先级迭代。
+
+---
+
+## 一、目标与现状简述
+
+| 需求 | 现状 | 缺失 |
+|------|------|------|
+| 算力按需分配、多模型训练/推理稳定运行 | 任务仅 `gpu_count`，无节点概念；监控有真实 GPU 但未与调度绑定；仪表盘 GPU 为 Mock | 算力池/节点管理、资源调度器、仪表盘与 nvidia-smi 打通、异构算力（昇腾） |
+
+---
+
+## 二、分阶段实施
+
+### Phase 1：仪表盘 GPU 与真实 nvidia-smi 打通（快速见效）
+
+**目标**：仪表盘 GPU 使用率展示真实数据，无 GPU 时友好提示。
+
+**后端**：
+
+- 复用系统监控已有的 `_get_gpu_info()`（nvidia-smi 查询）。
+- 将 `/api/dashboard/gpu-usage` 改为返回统一结构：
+  - `{ "available": bool, "gpus": [ { "index", "name", "utilization_percent", "memory_used_mb", "memory_total_mb" }, ... ] }`
+  - 无 GPU 或失败时：`available: false`, `gpus: []`。
+
+**前端**：
+
+- 调用 `getGpuUsage()` 后根据 `available` 与 `gpus.length` 渲染：
+  - 有数据：按 `gpus` 列表展示每张卡的名称与使用率（可加显存条）。
+  - 无数据：展示「暂无 GPU 数据（需 nvidia-smi）」，不再使用 Mock 随机数。
+
+**验收**：在有 NVIDIA 驱动的机器上仪表盘显示真实使用率；无 GPU 时显示“暂无 GPU 数据”。
+
+---
+
+### Phase 2：算力池/节点管理
+
+**目标**：支持注册 GPU/昇腾节点、标签、可用性、容量，为后续调度提供数据基础。
+
+**数据模型**（新建表 `compute_nodes`）：
+
+- `id`, `name`, `host`, `port`（可选，用于 agent 上报）
+- `vendor`: `nvidia` | `ascend`（后续可扩展）
+- `gpu_count` 或 `device_count`：卡数
+- `labels`: JSON 数组，如 `["A100", "train"]`，用于调度筛选
+- `status`: `online` | `offline` | `maintenance`
+- `capacity`: JSON，如 `{"vram_per_device_gb": 40, "total_devices": 4}`
+- `last_heartbeat_at`：最近一次上报时间，用于判定在线
+- `created_at`, `updated_at`
+
+**API**（新建 `/api/compute-nodes`）：
+
+- `GET /`：列表（支持按 status、vendor、labels 筛选）
+- `POST /`：注册节点（需权限如 `compute_node:create`）
+- `GET /{id}`：详情
+- `PATCH /{id}`：更新（标签、status、capacity）
+- `DELETE /{id}`：删除（需权限）
+
+**前端**：
+
+- 新增「算力节点」菜单与列表页：表格展示节点名、host、vendor、卡数、状态、标签、最近心跳。
+- 支持新增/编辑/删除节点（表单：name、host、vendor、卡数、标签、status）。
+
+**权限**：按 `.cursor/rules/permission-workflow.mdc` 在 `permissions.json`、`permission_loader.py`、`rbac.py` 中增加 `compute_node:create`、`compute_node:update`、`compute_node:delete`、`compute_node:view`，路由与按钮按权限控制。
+
+---
+
+### Phase 3：任务与调度绑定
+
+**目标**：任务/推理请求与具体节点（或节点组）绑定，具备简单排队与分配策略。
+
+**任务模型扩展**（表 `tasks`）：
+
+- `assigned_node_ids`: JSON 数组，如 `[1, 2]`，表示任务被分配到哪些节点（可选，Phase 3 可先只做“期望节点”或单节点）。
+- 或先简化为 `assigned_node_id: int | null`，单节点绑定。
+
+**调度器逻辑**（可放在 `app/services/compute_scheduler.py`）：
+
+- **分配**：创建任务时根据 `gpu_count`、`labels`（与节点标签匹配）、节点 `status=online` 与当前负载，选择满足条件的节点并写入 `assigned_node_id`（或 `assigned_node_ids`）。
+- **策略**：优先选负载低的节点；若无可用节点则任务保持 `pending`，并可选写入“排队原因”（如“无满足 4×A100 的在线节点”）。
+- **心跳与状态**：节点离线时，其上的 `running` 任务可标记为 `failed` 或 `interrupted`，并释放占用。
+
+**推理侧**（若已有部署/endpoint）：
+
+- 部署时选择“运行在哪些节点上”，与节点绑定；调度器在分配推理实例时同样按节点容量与标签匹配。
+
+**前端**：
+
+- 任务创建表单可增加「期望节点」下拉（多选或单选，从算力节点列表来）；若不做选择则由调度器自动分配。
+- 任务详情/列表中展示「分配节点」名称。
+
+---
+
+### Phase 4：异构算力接入（华为昇腾）
+
+**目标**：支持非 NVIDIA 资源接入与调度。
+
+**抽象**：
+
+- 定义「算力采集接口」：按节点返回设备列表及每设备的 utilization、memory_used/total 等（与现有 nvidia-smi 结构对齐）。
+- NVIDIA：继续用 nvidia-smi（本机或通过 agent 上报）。
+- 昇腾：在 `app/services/ascend_info.py` 中实现采集（如调用 npu-smi 或厂商 API），返回与 NVIDIA 同构的 `gpus` 列表（字段可统一为 `device_index`, `name`, `utilization_percent`, `memory_used_mb`, `memory_total_mb`）。
+
+**节点类型**：
+
+- `compute_nodes.vendor = ascend` 的节点，心跳或上报时带上昇腾采集结果；调度器按 `vendor` 选择对应采集逻辑，或由节点上报统一格式的 JSON。
+
+**调度与展示**：
+
+- 仪表盘/系统监控可按节点或按 vendor 聚合展示“NVIDIA 总使用率”“昇腾总使用率”。
+- 任务/推理在指定 `hardware_type=ascend` 时，仅从 `vendor=ascend` 的节点中分配。
+
+---
+
+## 三、建议实施顺序
+
+1. **Phase 1**：仪表盘 GPU 与 nvidia-smi 打通（本文档配套代码已实现）。
+2. **Phase 2**：算力池/节点管理（表 + API + 前端 CRUD + 权限）。
+3. **Phase 3**：任务与调度绑定（`assigned_node_id` + 调度器 + 前端展示）。
+4. **Phase 4**：异构算力（昇腾采集 + vendor 分支 + 调度与展示）。
+
+---
+
+## 四、与差距分析其他章节的关系
+
+- **2.2 环境适配**：算力节点可记录 OS/驱动版本，便于做适配矩阵。
+- **4.1 真实训练与多硬件**：任务绑定到节点后，训练执行器可根据节点 vendor 选择 NVIDIA 或昇腾 执行路径。
+- **5.1/5.3 推理与网关**：部署与实例与节点绑定后，网关可将请求路由到具体节点上的推理实例，并做负载均衡与自愈。
+
+按上述顺序实施，可逐步补齐「算力资源统一管理与调度」的缺口，并与现有任务、监控、部署能力对齐。

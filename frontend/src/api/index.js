@@ -162,6 +162,17 @@ export const scheduleApi = {
   getGpuLoad: () => request.get('/schedule/gpu-load')
 }
 
+// 算力节点
+export const computeNodesApi = {
+  list: (params) => request.get('/compute-nodes', { params }),
+  listOptions: () => request.get('/compute-nodes/options'),
+  get: (id) => request.get(`/compute-nodes/${id}`),
+  getStats: (id) => request.get(`/compute-nodes/${id}/stats`),
+  create: (data) => request.post('/compute-nodes', data),
+  update: (id, data) => request.patch(`/compute-nodes/${id}`, data),
+  delete: (id) => request.delete(`/compute-nodes/${id}`)
+}
+
 // 语义路由
 export const semanticRouteApi = {
   route: (params) => request.post('/semantic-route/route', null, { params }),

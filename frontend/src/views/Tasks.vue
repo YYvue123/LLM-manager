@@ -68,6 +68,9 @@
           <template #default="{ row }">{{ row.experiment_name || '-' }}</template>
         </el-table-column>
         <el-table-column prop="gpu_count" label="GPU 数量" width="100" sortable="custom" />
+        <el-table-column prop="assigned_node_name" label="分配节点" width="120">
+          <template #default="{ row }">{{ row.assigned_node_name || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
@@ -165,6 +168,11 @@
         </el-form-item>
         <el-form-item label="GPU 数量" prop="gpu_count">
           <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" />
+        </el-form-item>
+        <el-form-item label="算力节点">
+          <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%">
+            <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡)`" :value="n.id" />
+          </el-select>
         </el-form-item>
 
         <el-divider content-position="left">训练超参数</el-divider>
@@ -305,6 +313,7 @@
           <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="实验分组">{{ detail.experiment_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
+          <el-descriptions-item label="分配节点">{{ detail.assigned_node_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
@@ -417,7 +426,7 @@ import { ElMessage } from 'element-plus'
 import { DocumentCopy, QuestionFilled } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi, evaluationsApi } from '@/api'
+import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi, evaluationsApi, computeNodesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 
@@ -455,6 +464,7 @@ const createForm = reactive({
   val_dataset_id: null,
   experiment_id: null,
   gpu_count: 1,
+  assigned_node_id: null,
   training_config: {}
 })
 const createRules = {
@@ -466,6 +476,7 @@ const createRules = {
 const baseModels = ref([])
 const finetunedModels = ref([])
 const datasets = ref([])
+const computeNodeOptions = ref([])
 const creating = ref(false)
 const retryingId = ref(null)
 const estimateResult = ref(null)
@@ -539,19 +550,21 @@ async function loadData() {
 
 async function loadOptions() {
   try {
-    const [dm, bm, fm, specRes, usersOpt, expOpt] = await Promise.all([
+    const [dm, bm, fm, specRes, usersOpt, expOpt, nodeOpt] = await Promise.all([
       datasetsApi.list({ page: 1, page_size: 100 }),
       baseModelsApi.listAll().catch(() => []),
       modelsApi.listAll().catch(() => []),
       tasksApi.getTrainingParamsSpec().catch(() => ({ items: [] })),
       usersApi.listOptions().catch(() => []),
-      experimentsApi.listOptions().catch(() => [])
+      experimentsApi.listOptions().catch(() => []),
+      computeNodesApi.listOptions().catch(() => [])
     ])
     datasets.value = dm.items || []
     baseModels.value = Array.isArray(bm) ? bm : []
     finetunedModels.value = Array.isArray(fm) ? fm : []
     creatorOptions.value = Array.isArray(usersOpt) ? usersOpt : []
     experimentOptions.value = Array.isArray(expOpt) ? expOpt : []
+    computeNodeOptions.value = Array.isArray(nodeOpt) ? nodeOpt : []
     trainingParamsSpec.value = specRes?.items || []
     trainingPresets.value = specRes?.presets || []
     trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA / QLoRA', eval_save: '评估与保存', advanced: '高级参数' }
@@ -640,6 +653,7 @@ function resetCreate() {
   createForm.val_dataset_id = null
   createForm.experiment_id = null
   createForm.gpu_count = 1
+  createForm.assigned_node_id = null
   selectedPreset.value = 'lora_default'
   estimateResult.value = null
   initTrainingConfigDefaults()
@@ -728,6 +742,7 @@ async function submitCreate() {
       val_dataset_id: createForm.val_dataset_id ? Number(createForm.val_dataset_id) : null,
       experiment_id: createForm.experiment_id ? Number(createForm.experiment_id) : null,
       gpu_count: Number(createForm.gpu_count) || 1,
+      assigned_node_id: createForm.assigned_node_id ? Number(createForm.assigned_node_id) : null,
       training_config: { ...createForm.training_config }
     })
     ElMessage.success('任务已创建')

@@ -123,18 +123,23 @@
       <el-col :xs="24" :lg="8">
         <el-card shadow="hover">
           <template #header>
-            <span>GPU 使用率 (Mock)</span>
+            <span>GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
           </template>
-          <div class="gpu-gauges">
-            <div v-for="(val, key) in gpuUsage" :key="key" class="gpu-item">
-              <span class="gpu-label">{{ key.replace('gpu_', 'GPU ') }}</span>
+          <div v-if="gpuUsage.available && gpuUsage.gpus?.length" class="gpu-gauges">
+            <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
+              <span class="gpu-label">GPU {{ g.index }}</span>
+              <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
               <el-progress
-                :percentage="val"
-                :color="val > 80 ? '#f56c6c' : val > 60 ? '#e6a23c' : '#67c23a'"
+                :percentage="Math.round(g.utilization_percent || 0)"
+                :color="(g.utilization_percent || 0) > 80 ? '#f56c6c' : (g.utilization_percent || 0) > 60 ? '#e6a23c' : '#67c23a'"
                 :stroke-width="14"
               />
+              <div v-if="g.memory_total_mb != null" class="gpu-mem">
+                显存 {{ g.memory_used_mb != null ? Math.round(g.memory_used_mb) : 0 }} / {{ Math.round(g.memory_total_mb) }} MB
+              </div>
             </div>
           </div>
+          <div v-else class="gpu-empty">暂无 GPU 数据（需本机安装 nvidia-smi）</div>
         </el-card>
       </el-col>
     </el-row>
@@ -159,7 +164,7 @@ const stats = ref({
 })
 
 const taskTrend = ref({ dates: [], counts: [] })
-const gpuUsage = ref({ gpu_0: 0, gpu_1: 0, gpu_2: 0, gpu_3: 0, gpu_4: 0, gpu_5: 0 })
+const gpuUsage = ref({ available: false, gpus: [] })
 const trendChartRef = ref()
 
 async function loadData() {
@@ -235,5 +240,26 @@ onMounted(async () => {
 .gpu-label {
   font-size: 13px;
   color: var(--text-secondary);
+}
+.gpu-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gpu-mem {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.gpu-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+  padding: 16px 0;
+}
+.mock-badge {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--el-color-warning);
 }
 </style>

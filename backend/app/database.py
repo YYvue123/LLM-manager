@@ -10,7 +10,7 @@ class Base(DeclarativeBase):
 
 async def init_db():
     from sqlalchemy import text
-    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate, Capability, Scenario, RouteRule  # noqa: F401
+    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate, Capability, Scenario, RouteRule, ComputeNode  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table, col, sql in [
@@ -48,6 +48,7 @@ async def init_db():
             ("finetuned_models", "hardware_type", "ALTER TABLE finetuned_models ADD COLUMN hardware_type VARCHAR(32) DEFAULT 'nvidia'"),
             ("finetuned_models", "capability_tags", "ALTER TABLE finetuned_models ADD COLUMN capability_tags VARCHAR(500) DEFAULT '[]'"),
             ("finetuned_models", "scenario_tags", "ALTER TABLE finetuned_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
+            ("tasks", "assigned_node_id", "ALTER TABLE tasks ADD COLUMN assigned_node_id INTEGER"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))
@@ -225,6 +226,22 @@ async def seed_db():
                 capability_code="instruction_following",
                 model_chain="[]",
                 sort_order=20,
+            ))
+            await db.commit()
+
+        from app.models import ComputeNode
+        r = await db.execute(select(ComputeNode).limit(1))
+        if not r.scalar_one_or_none():
+            import socket
+            db.add(ComputeNode(
+                name="本地节点",
+                host=socket.gethostname(),
+                port=0,
+                vendor="nvidia",
+                device_count=4,
+                labels="[]",
+                status="online",
+                capacity="{}",
             ))
             await db.commit()
 

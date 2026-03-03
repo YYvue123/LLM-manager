@@ -12,5 +12,6 @@ from app.models.task_template import TaskTemplate
 from app.models.capability import Capability
 from app.models.scenario import Scenario
 from app.models.route_rule import RouteRule
+from app.models.compute_node import ComputeNode
 
-__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "ModelEvaluation", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate", "Capability", "Scenario", "RouteRule"]
+__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "ModelEvaluation", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate", "Capability", "Scenario", "RouteRule", "ComputeNode"]

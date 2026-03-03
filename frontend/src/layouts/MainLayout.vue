@@ -52,6 +52,10 @@
           <el-icon><Aim /></el-icon>
           <span>模型调度</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('compute_node:list')" index="/compute-nodes">
+          <el-icon><Cpu /></el-icon>
+          <span>算力节点</span>
+        </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('system_monitor:view')" index="/system-monitor">
           <el-icon><Monitor /></el-icon>
           <span>系统监控</span>
@@ -136,7 +140,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, CollectionTag, Opportunity, Aim } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, CollectionTag, Opportunity, Aim, Cpu } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

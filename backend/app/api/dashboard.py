@@ -59,12 +59,18 @@ async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(r
 
 @router.get("/gpu-usage")
 async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view"))):
-    import random
-    return {
-        "gpu_0": random.randint(30, 95),
-        "gpu_1": random.randint(20, 80),
-        "gpu_2": random.randint(10, 70),
-        "gpu_3": random.randint(0, 50),
-        "gpu_4": random.randint(0, 40),
-        "gpu_5": random.randint(0, 30),
-    }
+    """仪表盘 GPU 使用率：与系统监控一致，来自真实 nvidia-smi；无 GPU 时返回 available=False"""
+    from app.api.system_monitor import _get_gpu_info
+    gpu = await _get_gpu_info()
+    if not gpu.get("available") or not gpu.get("gpus"):
+        return {"available": False, "gpus": []}
+    gpus = []
+    for g in gpu["gpus"]:
+        gpus.append({
+            "index": g.get("index", 0),
+            "name": g.get("name", ""),
+            "utilization_percent": g.get("utilization_percent") or 0,
+            "memory_used_mb": g.get("memory_used_mb"),
+            "memory_total_mb": g.get("memory_total_mb"),
+        })
+    return {"available": True, "gpus": gpus, "mock": gpu.get("mock", False)}

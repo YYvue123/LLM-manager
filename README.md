@@ -12,7 +12,8 @@
 | 权限 | RBAC（角色-权限-数据范围） |
 | 存储 | 本地文件系统（上传目录、模型目录） |
 | 数据库 | SQLite |
-| 系统监控 | psutil（跨平台）、nvidia-smi（GPU） |
+| 系统监控 | psutil（跨平台）、nvidia-smi（GPU）；**无显卡时自动 Mock** |
+| **算力节点** | **注册 GPU/昇腾节点、标签、状态；任务创建时自动或指定分配节点；设备状态真实/Mock 自动切换** |
 | 训练 | Mock 模拟器（异步后台任务） |
 | **评估** | **Mock 评估执行器**（假数据/假推理/模拟 BLEU·ROUGE 等，结构可换真实模型与指标） |
 | 追踪 | Mock MLflow（模拟） |
@@ -24,14 +25,15 @@
 | 页面 | 功能 |
 |------|------|
 | 登录 | 表单验证、JWT 持久化、401 自动跳转 |
-| 仪表盘 | 统计卡片、任务趋势图、GPU 使用率 |
+| 仪表盘 | 统计卡片、任务趋势图、**GPU 使用率**（有 nvidia-smi 为真实数据，无则自动 Mock，并标注 Mock 角标） |
 | 数据集 | 上传、分页、**条件搜索**（名称、版本、样本数、创建人、创建时间范围）、**点击查询**、样本预览、排序、下载、删除；显示创建人、创建时间 |
 | 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
-| 任务管理 | 选择基础模型或微调模型创建任务、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
+| 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点**（不选则调度器自动分配）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点**展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
 | 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、一键部署/停止、复制 endpoint、删除；**发起评估**；显示创建人 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
-| **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；自动刷新 |
+| **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
+| **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建时可选指定节点，不指定则调度器按卡数/在线状态自动分配**；任务列表与详情展示「分配节点」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |
 | 用户管理 | 手机号、邮箱、角色、**密码**（新增/修改时**密码强度展示**，须**字母+数字组合、大于6位**）；**排序与筛选**（角色、创建人、创建时间范围）、**点击查询**；管理员可见全部，普通用户仅可见自己 |
 | 通知管理 | **排序与筛选**（类型、目标、标题、创建时间范围）、**点击查询**；发送/删除；**训练完成/失败自动推送**；**已读/未读**（数据库持久化、跨设备/浏览器同步） |
@@ -68,10 +70,14 @@ LLM-manager/
 │   │   │   ├── roles.py      # 角色权限
 │   │   │   ├── dashboard.py
 │   │   │   ├── notifications.py
-│   │   │   └── system_monitor.py   # 系统硬件监控
+│   │   │   ├── system_monitor.py   # 系统硬件监控
+│   │   │   └── compute_nodes.py    # 算力节点 CRUD、节点设备状态
 │   │   ├── models/           # SQLAlchemy 模型
+│   │   │   ├── compute_node.py    # 算力节点表
 │   │   │   └── model_evaluation.py   # 评估任务表
-│   │   ├── services/         # RBAC、权限加载、训练模拟、评估执行
+│   │   ├── services/         # RBAC、权限加载、训练模拟、评估执行、算力采集与调度
+│   │   │   ├── device_info.py      # GPU/昇腾设备信息（真实或 Mock 自动切换）
+│   │   │   ├── compute_scheduler.py # 任务与节点分配
 │   │   │   ├── training_simulator.py
 │   │   │   └── evaluation_runner.py  # 评估执行（可换真实推理与指标）
 │   │   ├── middleware/       # 中间件
@@ -418,8 +424,22 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 - 支持 **Windows** 与 **Ubuntu**
 - 支持自动刷新（默认 5 秒）与手动刷新
+- **GPU 数据**：有 nvidia-smi 时使用真实数据，无则自动返回 Mock（便于无卡开发/演示）；仪表盘与算力节点「设备状态」同源
 
 ---
+
+## 算力资源管理与调度
+
+平台支持算力池/节点管理、任务与节点绑定，并在无真实显卡时自动使用 Mock 数据。
+
+| 功能 | 说明 |
+|------|------|
+| **算力节点** | 注册节点：名称、主机（空或本机 hostname 表示本机）、厂商（NVIDIA/昇腾）、卡数、标签、状态（在线/离线/维护）。首次启动会种子一条「本地节点」。 |
+| **设备状态** | 节点「设备状态」：本机节点实时调用 nvidia-smi 或昇腾采集（无硬件时自动 Mock）；远程节点当前按厂商返回 Mock，后续可接 agent 上报。 |
+| **任务分配** | 创建任务时可选择「算力节点」（不选则自动分配）：调度器在在线节点中按卡数、标签、厂商选择节点并写入 `assigned_node_id`；任务列表与详情展示分配节点名称。 |
+| **Mock 与真实** | `backend/app/services/device_info.py`：`get_nvidia_gpu_info(allow_mock=True)` / `get_ascend_info(allow_mock=True)` 无硬件时返回 Mock；有 nvidia-smi 或 npu-smi 时自动切真实。仪表盘 GPU、系统监控、节点设备状态统一走该逻辑。 |
+
+详见 `docs/compute-resource-management-implementation.md`。
 
 ## API 文档
 
@@ -536,3 +556,9 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **密码强度（个人中心与用户管理）**
 - 个人中心修改密码、用户管理新增/编辑用户设置密码时：**实时显示密码强度**（进度条 + 弱/中/强/很强）
 - 密码规则：**必须字母与数字组合，且大于6位**；前端 `utils/password.js` 提供强度计算与校验，后端 `auth.validate_password_strength` 在修改/创建/更新用户密码时统一校验
+
+**算力资源统一管理与调度（Phase 2–4）**
+- **算力节点**：新增「算力节点」菜单与 CRUD 页（列表、筛选、新增/编辑/删除、查看详情、设备状态）；节点表 `compute_nodes`（name、host、port、vendor、device_count、labels、status、capacity、last_heartbeat_at）；API `/api/compute-nodes`（list/options/get/stats/create/update/delete）；权限 `compute_node:list|view|create|edit|delete`（研究员全权限，访客可 list/view）；首次启动种子「本地节点」
+- **设备信息与 Mock**：`services/device_info.py` 提供 `get_nvidia_gpu_info(allow_mock=True)`、`get_ascend_info(allow_mock=True)`、`get_device_info(vendor)`；无 nvidia-smi 时返回 Mock GPU 数据，有则自动真实；系统监控与仪表盘 GPU 统一走该逻辑；仪表盘 GPU 卡片无卡时显示 Mock 角标
+- **任务与调度**：Task 表新增 `assigned_node_id`；创建任务时可选指定节点或由 `compute_scheduler.find_node_for_task` 自动分配（按卡数、在线、标签、厂商）；任务列表与详情返回并展示「分配节点」；创建表单增加「算力节点」下拉（不指定则自动分配）
+- **异构算力**：节点支持厂商 `nvidia` / `ascend`；节点设备状态按 `vendor` 调用对应采集（昇腾当前为 Mock，可接 npu-smi）；实施方案见 `docs/compute-resource-management-implementation.md`

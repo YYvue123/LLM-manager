@@ -294,6 +294,87 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+
+
+
+
+
+
+Phase 2～4 已按「无卡 Mock、有卡自动真实」的方式实现，修改总结如下。
+实现总结
+1. Mock / 真实自动切换（Phase 1 增强 + Phase 4）
+backend/app/services/device_info.py（新）
+get_nvidia_gpu_info(allow_mock=True)：有 nvidia-smi 则用真实数据，否则返回 Mock（4 张卡、随机使用率/显存）。
+get_ascend_info(allow_mock=True)：昇腾 NPU，当前为 Mock（2 张卡）；后续可接 npu-smi。
+get_device_info(vendor, allow_mock=True)：按 nvidia / ascend 统一入口。
+backend/app/api/system_monitor.py：_get_gpu_info() 改为调用 device_info.get_nvidia_gpu_info(allow_mock=True)，系统监控在有卡/无卡下都能用。
+仪表盘：/api/dashboard/gpu-usage 返回里增加 mock: true/false；前端在标题旁显示「Mock」角标（无真实 GPU 时）。
+2. 算力池/节点管理（Phase 2）
+模型：ComputeNode（backend/app/models/compute_node.py）
+字段：name, host, port, vendor(nvidia|ascend), device_count, labels(JSON), status(online|offline|maintenance), capacity(JSON), last_heartbeat_at 等。
+数据库：init_db 中建表 compute_nodes，并在 seed_db 里种子一条「本地节点」（本机 hostname、4 卡、nvidia、online），便于无卡时也有可调度节点。
+API：/api/compute-nodes
+GET / 列表（分页、按 status/vendor/search 筛选）、GET /options 在线节点下拉、GET /{id} 详情、GET /{id}/stats 当前设备状态（本机用 device_info 实时采集体征，无卡则 Mock；远程目前也走 Mock）。
+POST / 创建、PATCH /{id} 更新、DELETE /{id} 删除。
+权限：compute_node:list|view|create|edit|delete 已加入 permissions.json、permission_loader、rbac（研究员全权限，访客可 list/view）。
+前端：
+路由与菜单「算力节点」（需 compute_node:list）。
+ComputeNodes.vue：列表（状态/厂商筛选）、新增/编辑/删除、查看详情、设备状态弹窗（展示每张卡使用率与显存，并标注是否为 Mock）。
+3. 任务与调度绑定（Phase 3）
+任务模型：Task 增加 assigned_node_id（可空）；数据库在 init_db 里做列迁移。
+调度：backend/app/services/compute_scheduler.py
+find_node_for_task(db, gpu_count, labels_required, vendor)：在在线节点中选 device_count >= gpu_count 的节点（可选按标签、厂商过滤）。
+创建任务时：若请求体带 assigned_node_id 则校验该节点在线且卡数足够并绑定；否则自动调用 find_node_for_task 分配。
+无可用节点时 assigned_node_id 为空，任务仍可创建（pending）。
+任务 API：创建接口接受可选 assigned_node_id；列表与详情返回 assigned_node_id、assigned_node_name。
+前端：
+任务列表增加「分配节点」列。
+创建任务表单增加「算力节点」下拉（来自 /compute-nodes/options），不选则自动分配。
+任务详情中展示「分配节点」。
+4. 异构算力（Phase 4）
+节点 vendor 支持 nvidia / ascend。
+节点「设备状态」GET /compute-nodes/{id}/stats 根据节点的 vendor 调用 get_device_info(vendor)：NVIDIA 用 nvidia-smi 或 Mock，昇腾用当前 Mock（结构统一为 index、name、utilization_percent、memory_* 等）。
+添加「昇腾」节点后，设备状态会显示 2 张 Mock NPU 卡；有真实 npu-smi 时只需在 device_info.get_ascend_info() 中接入即可自动切真实。
+使用说明
+无显卡环境：
+首次启动会种子「本地节点」，仪表盘与算力节点「设备状态」为 Mock 数据。
+创建任务时会自动分配到该本地节点（或你新建的在线节点），任务列表/详情会显示分配节点。
+有 NVIDIA 显卡：
+本机节点会通过 nvidia-smi 显示真实使用率与显存；仪表盘不再显示 Mock 角标。
+有昇腾：
+在 device_info.get_ascend_info() 中接入 npu-smi 后，vendor=ascend 的节点会自动显示真实 NPU 数据。
+如需再扩展「排队/抢占」或「远程节点心跳上报」，可以在现有 ComputeNode 与 compute_scheduler 上继续加逻辑即可。
+
+
+
+
+
+已经按「算力资源统一管理与调度」的差距分析写好实施方案，并完成了第一阶段改造，总结如下。
+1. 实施方案文档
+在 docs/compute-resource-management-implementation.md 里写好了分阶段落地步骤，对应差距分析 2.1 的几块：
+阶段	内容
+Phase 1	仪表盘 GPU 使用率与真实 nvidia-smi 打通（已实现）
+Phase 2	算力池/节点管理：compute_nodes 表、CRUD API、前端「算力节点」页、权限
+Phase 3	任务与调度绑定：任务表增加 assigned_node_id、调度器按节点分配与排队
+Phase 4	异构算力：华为昇腾采集抽象、vendor 分支、调度与展示
+文档里包含：每阶段的目标、数据模型/API/前端要点、验收方式，以及与 2.2 环境适配、4.1 真实训练、5.1/5.3 推理网关的衔接说明。
+2. 已完成的 Phase 1 改动
+后端 backend/app/api/dashboard.py
+/api/dashboard/gpu-usage 改为调用系统监控的 _get_gpu_info()，返回
+{ "available": true|false, "gpus": [ { "index", "name", "utilization_percent", "memory_used_mb", "memory_total_mb" }, ... ] }
+无 GPU 或 nvidia-smi 不可用时返回 available: false, gpus: []。
+前端 frontend/src/views/Dashboard.vue
+按新接口渲染：有数据时按 gpus 列表展示每张卡的名称、使用率、显存；无数据时展示「暂无 GPU 数据（需本机安装 nvidia-smi）」，不再使用 Mock 随机数。
+效果：在有 NVIDIA 驱动的环境里，仪表盘显示真实 GPU 使用率；没有 GPU 或 nvidia-smi 不可用时提示明确、不再假数据。
+3. 接下来怎么做
+先做 Phase 2：在文档里按「数据模型 → API → 权限 → 前端」顺序实现算力节点 CRUD，为 Phase 3 调度绑定打基础。
+再做 Phase 3：给任务加「分配节点」、写简单调度器（按 gpu_count、标签、在线状态选节点）。
+最后做 Phase 4：抽象 GPU/昇腾采集接口，按 vendor 接入昇腾并参与调度与展示。
+如果你希望从某一段开始具体写代码（例如先写 compute_nodes 表结构和 API），可以说一下当前仓库分支和希望用的技术栈（例如 ORM、是否已有「节点」相关表），我可以按你项目现状写出对应补丁级别的改动方案（含接口定义和示例代码）。
+
+
+
+
 四项修改都已完成，变更总结如下：
 1. 语义路由：模型链为空时的展示
 位置：frontend/src/views/ModelSchedule.vue
