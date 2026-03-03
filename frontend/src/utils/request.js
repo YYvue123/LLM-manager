@@ -6,8 +6,13 @@ import { ElMessage } from 'element-plus'
 import router from '@/router'
 import { useUserStore } from '@/stores/user'
 
+// 生产环境：同源部署可不设；前后端分离时在 .env.production 或构建时设置 VITE_API_BASE_URL（如 https://api.example.com）
+const baseURL = typeof import.meta.env.VITE_API_BASE_URL !== 'undefined' && import.meta.env.VITE_API_BASE_URL !== ''
+  ? import.meta.env.VITE_API_BASE_URL
+  : '/api'
+
 const request = axios.create({
-  baseURL: '/api',
+  baseURL,
   timeout: 30000
 })
 

@@ -111,6 +111,15 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 
 ## 部署指南（生产环境）
 
+### 保证前后端调通需要改的配置
+
+| 部署方式 | 要改的配置 | 说明 |
+|----------|------------|------|
+| **同源部署**（前端静态 + Nginx 反代 `/api` 到后端） | 仅后端 | 在 `backend` 下复制 `.env.example` 为 `.env`，**至少修改 `SECRET_KEY`**；前端不改，请求走相对路径 `/api`，由 Nginx 转发到后端。 |
+| **前后端分离**（前端、后端不同域名） | 后端 + 前端 | 后端同上；前端在 `frontend` 下新建 `.env.production`，设置 `VITE_API_BASE_URL=https://你的后端域名`（不要末尾斜杠），再执行 `npm run build`。后端当前 CORS 允许任意来源，可直接调通。 |
+
+**同源部署时 Nginx 必须有的配置**：`location /api { proxy_pass http://127.0.0.1:8000; ... }`，且后端进程监听 `0.0.0.0:8000`（或与 `proxy_pass` 的端口一致）。详见下方 Nginx 示例。
+
 ### 环境变量（后端）
 
 在 `backend` 目录下可配置以下环境变量，或创建 `.env` 文件（pydantic-settings 会自动加载）：
@@ -125,6 +134,12 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | `LOG_LEVEL` | 日志级别 | `DEBUG` |
 | `LOG_MAX_BYTES` | 单日志文件最大字节（轮转） | `10485760` (10MB) |
 | `LOG_BACKUP_COUNT` | 轮转保留备份数 | `5` |
+
+**前端（仅前后端分离时需要）**：在 `frontend` 目录下创建 `.env.production`，配置：
+
+| 变量 | 说明 |
+|------|------|
+| `VITE_API_BASE_URL` | 后端 API 根地址，如 `https://api.example.com`（不要末尾斜杠）。同源部署时不设即可，前端会使用相对路径 `/api`。 |
 
 ### 部署步骤
 
