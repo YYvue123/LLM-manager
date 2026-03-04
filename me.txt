@@ -296,6 +296,46 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+“记住我”已按“持久登录 vs 关浏览器即登出”实现，改动如下。
+1. 登录页 Login.vue
+勾选「记住我」：登录后 token/用户名/角色写入 localStorage，关闭浏览器再打开仍保持登录。
+不勾选：写入 sessionStorage，关闭浏览器或标签页后需重新登录。
+复选框默认状态：若上次登录时勾选过“记住我”，则本次进入登录页时默认勾选；否则默认不勾选。
+若上次是“记住我”登录，再次打开登录页时会自动回填用户名。
+2. 用户状态 stores/user.js
+新增 REMEMBER_ME_KEY（llm_remember_me），用于标记是否使用“记住我”。
+初始化：根据 llm_remember_me 从 localStorage 或 sessionStorage 读取 token/用户名/角色。
+setAuth(..., rememberMe)：
+rememberMe === true：写入 localStorage，并设置 llm_remember_me。
+rememberMe === false：只写入 sessionStorage，并清除 localStorage 中的 token/用户名/角色和 llm_remember_me。
+logout：同时清除 localStorage 和 sessionStorage 中的登录相关键。
+效果简述：
+勾选“记住我”并登录 → 长期保持登录，且下次打开登录页会默认勾选并回填用户名。
+不勾选并登录 → 仅当前会话有效，关浏览器后需重新登录。
+
+
+
+已按下面几点对登录页做了优化，并改好了代码。
+1. 交互与体验
+自动聚焦：进入页面后自动聚焦到「用户名」输入框，少一步点击。
+统一回车提交：用户名、密码框都支持回车提交（原来只有密码框有）。
+登录后跳回原页面：未登录访问某页（如 /tasks）会被带到 /login?redirect=/tasks，登录成功后跳回该页，不再固定跳到 /dashboard。
+安全跳转：只接受以 / 开头的 redirect，避免开放重定向。
+2. 无障碍与兼容
+autocomplete：用户名用 autocomplete="username"，密码用 autocomplete="current-password"，方便浏览器/密码管理器填充。
+formRef 安全：使用 formRef.value?.validate()，避免未挂载时报错。
+3. 样式与动效
+响应式：登录框改为 max-width: 400px + width: 100%，小屏不会挤；页面加 padding: 16px。
+小屏：在 max-width: 480px 时缩小内边距（如 32px/24px），手机更易用。
+入场动画：登录框使用约 0.35s 的淡入 + 轻微上移，过渡更自然。
+4. 路由
+未登录跳转带 redirect：在 router/index.js 里，未登录时改为
+next({ path: '/login', query: { redirect: to.fullPath } })，
+这样登录页才能根据 route.query.redirect 在成功后跳回原页面。
+错误提示：登录失败（如 401）时，request.js 的响应拦截器已经会用 ElMessage.error 展示后端返回的文案（如「用户名或密码错误」），所以没有在登录页再重复处理。
+当前修改已通过 lint。若你希望再加「记住我」、验证码或更明显的错误区展示，可以说明需求，我可以按现有结构继续改。
+
+
 
 
 
