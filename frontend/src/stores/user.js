@@ -5,11 +5,17 @@ import { usersApi } from '@/api'
 const TOKEN_KEY = 'llm_token'
 const USERNAME_KEY = 'llm_username'
 const ROLE_KEY = 'llm_role'
+const REMEMBER_ME_KEY = 'llm_remember_me'
+
+function getStorage() {
+  return localStorage.getItem(REMEMBER_ME_KEY) === '1' ? localStorage : sessionStorage
+}
 
 export const useUserStore = defineStore('user', () => {
-  const token = ref(localStorage.getItem(TOKEN_KEY) || '')
-  const username = ref(localStorage.getItem(USERNAME_KEY) || '')
-  const role = ref(localStorage.getItem(ROLE_KEY) || 'viewer')
+  const storage = getStorage()
+  const token = ref(storage.getItem(TOKEN_KEY) || '')
+  const username = ref(storage.getItem(USERNAME_KEY) || '')
+  const role = ref(storage.getItem(ROLE_KEY) || 'viewer')
   const permissions = ref([])
   const dataScope = ref('all')
   const roleCode = ref(role.value)
@@ -21,14 +27,23 @@ export const useUserStore = defineStore('user', () => {
   /** 头像展示 URL（blob 或空，用于 header/个人中心） */
   const avatarDisplayUrl = ref('')
 
-  function setAuth(accessToken, name, userRole = 'viewer') {
+  function setAuth(accessToken, name, userRole = 'viewer', rememberMe = true) {
     token.value = accessToken
     username.value = name
     role.value = userRole
     roleCode.value = userRole
-    localStorage.setItem(TOKEN_KEY, accessToken)
-    localStorage.setItem(USERNAME_KEY, name)
-    localStorage.setItem(ROLE_KEY, userRole)
+    const store = rememberMe ? localStorage : sessionStorage
+    store.setItem(TOKEN_KEY, accessToken)
+    store.setItem(USERNAME_KEY, name)
+    store.setItem(ROLE_KEY, userRole)
+    if (rememberMe) {
+      localStorage.setItem(REMEMBER_ME_KEY, '1')
+    } else {
+      localStorage.removeItem(REMEMBER_ME_KEY)
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(USERNAME_KEY)
+      localStorage.removeItem(ROLE_KEY)
+    }
   }
 
   function setUserInfo(info) {
@@ -68,6 +83,10 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USERNAME_KEY)
     localStorage.removeItem(ROLE_KEY)
+    localStorage.removeItem(REMEMBER_ME_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(USERNAME_KEY)
+    sessionStorage.removeItem(ROLE_KEY)
   }
 
   async function fetchUserInfo() {

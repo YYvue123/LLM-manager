@@ -52,7 +52,7 @@ const router = createRouter({
 router.beforeEach((to, _from, next) => {
   const userStore = useUserStore()
   if (!to.meta.public && !userStore.isLoggedIn()) {
-    next('/login')
+    next({ path: '/login', query: { redirect: to.fullPath } })
   } else if (to.path === '/login' && userStore.isLoggedIn()) {
     next('/dashboard')
   } else if (to.meta.adminOnly && !userStore.hasPermission('notification:list')) {
