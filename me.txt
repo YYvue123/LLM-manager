@@ -296,6 +296,42 @@ Token 刷新：实现 refresh token 机制，缩短 access token 有效期
 
 
 
+
+已写好对外 API 文档和 CI/CD 集成示例，并放在同一份文档里，路径如下。
+文件位置：docs/api-and-cicd.md
+文档结构概览：
+一、概述
+Base URL、Content-Type、认证方式（Bearer JWT）
+认证接口：/api/auth/login、/api/auth/register 及请求/响应示例
+二、各模块接口清单（按模块列出所有关键接口）
+认证/用户、角色与权限
+数据集（列表/上传/下载/删除及常用查询参数）
+基础模型
+训练任务（含创建任务请求体说明及列表常用参数）
+微调模型（列表/详情/部署/推理/评估等）
+实验分组与任务模板
+模型评估（含发起评估请求体说明）
+仪表盘与系统监控
+能力分类、业务场景、模型调度、算力节点
+语义路由
+通知与审计
+三、CI/CD 集成示例
+环境变量约定（API_BASE、API_USER、API_PASS）
+Shell：登录获取 Token
+Shell：创建训练任务并轮询至完成（含创建 + 轮询 loop）
+Shell：任务列表筛选、微调模型列表与部署
+Shell：发起模型评估并轮询状态
+Python：登录 + 创建任务 + 轮询（requests，可直接运行）
+Python：仪表盘统计与系统监控
+四、错误处理与权限
+401/403/404/422 的含义与处理建议
+五、OpenAPI 文档
+/docs、/redoc、/openapi.json 的访问方式说明
+文档里覆盖了当前后端暴露的所有关键接口（与 main.py 中挂载的 router 一致），并给出了可直接复用的 Shell 与 Python CI/CD 示例；你只需改环境变量或脚本里的 source_id/dataset_id 等即可接入自己的流水线
+
+
+
+
 “记住我”已按“持久登录 vs 关浏览器即登出”实现，改动如下。
 1. 登录页 Login.vue
 勾选「记住我」：登录后 token/用户名/角色写入 localStorage，关闭浏览器再打开仍保持登录。
