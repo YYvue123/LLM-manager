@@ -108,6 +108,10 @@ LLM-manager/
 │   ├── scripts/
 │   │   └── collect-permissions.js  # 权限自动收集
 │   └── package.json
+├── docs/
+│   ├── api-and-cicd.md       # 对外 API 文档与 CI/CD 集成示例
+│   ├── gap-analysis-requirements-vs-current.md
+│   └── ...
 └── README.md
 ```
 
@@ -449,7 +453,8 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 ## API 文档
 
-启动后端后访问：`http://localhost:8000/docs`（Swagger UI）
+- **交互式文档**：启动后端后访问 `http://localhost:8000/docs`（Swagger UI）或 `http://localhost:8000/redoc`（ReDoc）
+- **对外 API 与 CI/CD**：完整接口清单、认证说明、请求/响应示例及 Shell/Python 集成示例见 [docs/api-and-cicd.md](docs/api-and-cicd.md)
 
 ---
 
