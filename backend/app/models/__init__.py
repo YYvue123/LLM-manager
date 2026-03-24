@@ -13,5 +13,41 @@ from app.models.capability import Capability
 from app.models.scenario import Scenario
 from app.models.route_rule import RouteRule
 from app.models.compute_node import ComputeNode
+from app.models.remote_llm_config import RemoteLlmConfig
+from app.models.comparative_eval import (
+    EvalTask,
+    EvalSample,
+    EvalOutput,
+    EvalMetric,
+    EvalJudgement,
+    EvalHumanReview,
+    EvalSummary,
+)
 
-__all__ = ["User", "Dataset", "Task", "BaseModel", "FinetunedModel", "ModelEvaluation", "Notification", "NotificationRead", "Role", "Permission", "AuditLog", "Experiment", "TaskTemplate", "Capability", "Scenario", "RouteRule", "ComputeNode"]
+__all__ = [
+    "User",
+    "Dataset",
+    "Task",
+    "BaseModel",
+    "FinetunedModel",
+    "ModelEvaluation",
+    "Notification",
+    "NotificationRead",
+    "Role",
+    "Permission",
+    "AuditLog",
+    "Experiment",
+    "TaskTemplate",
+    "Capability",
+    "Scenario",
+    "RouteRule",
+    "ComputeNode",
+    "RemoteLlmConfig",
+    "EvalTask",
+    "EvalSample",
+    "EvalOutput",
+    "EvalMetric",
+    "EvalJudgement",
+    "EvalHumanReview",
+    "EvalSummary",
+]

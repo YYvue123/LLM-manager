@@ -22,6 +22,11 @@ export const datasetsApi = {
   get: (id) => request.get(`/datasets/${id}`),
   preview: (id, limit = 5) => request.get(`/datasets/${id}/preview`, { params: { limit } }),
   download: (id) => request.get(`/datasets/${id}/download`, { responseType: 'blob' }),
+  /** 媒体文件（相对 UPLOAD_DIR 的 rel 路径，如 seed_datasets/mm50_eval/assets/in_0.png） */
+  mediaUrl: (datasetId, relPath) => {
+    const rel = String(relPath || '').replace(/^\/+/, '')
+    return `/api/datasets/${datasetId}/media/${encodeURI(rel).replace(/#/g, '%23')}`
+  },
   upload: (file, name, description, onUploadProgress) => {
     const form = new FormData()
     form.append('file', file)
@@ -123,6 +128,31 @@ export const evaluationsApi = {
   get: (id) => request.get(`/evaluations/${id}`),
   create: (data) => request.post('/evaluations', data),
   stop: (id) => request.post(`/evaluations/${id}/stop`)
+}
+
+// 多模型对比评估（baseline vs finetuned、裁判、人工评审、报告）
+export const comparativeEvalApi = {
+  meta: () => request.get('/comparative-eval/meta'),
+  listTasks: (params) => request.get('/comparative-eval/tasks', { params }),
+  createTask: (data) => request.post('/comparative-eval/tasks', data),
+  deleteTask: (taskId) => request.delete(`/comparative-eval/tasks/${taskId}`),
+  ingestFromDataset: (taskId, data) =>
+    request.post(`/comparative-eval/tasks/${taskId}/ingest-from-dataset`, data),
+  getTask: (taskId) => request.get(`/comparative-eval/tasks/${taskId}`),
+  listSamples: (taskId, params) => request.get(`/comparative-eval/tasks/${taskId}/samples`, { params }),
+  getSample: (taskId, sampleId) => request.get(`/comparative-eval/tasks/${taskId}/samples/${sampleId}`),
+  humanReview: (taskId, sampleId, data) =>
+    request.post(`/comparative-eval/tasks/${taskId}/samples/${sampleId}/human-review`, data),
+  mockJudge: (taskId, data) => request.post(`/comparative-eval/tasks/${taskId}/mock-llm-judge`, data || {}),
+  refreshSummary: (taskId) => request.post(`/comparative-eval/tasks/${taskId}/refresh-summary`),
+  getReport: (taskId) => request.get(`/comparative-eval/tasks/${taskId}/report`),
+  downloadReport: (taskId) =>
+    request.get(`/comparative-eval/tasks/${taskId}/report`, { params: { download: true } }),
+  listRemoteLlmConfigs: () => request.get('/comparative-eval/remote-llm-configs'),
+  createRemoteLlmConfig: (data) => request.post('/comparative-eval/remote-llm-configs', data),
+  updateRemoteLlmConfig: (id, data) => request.put(`/comparative-eval/remote-llm-configs/${id}`, data),
+  deleteRemoteLlmConfig: (id) => request.delete(`/comparative-eval/remote-llm-configs/${id}`),
+  testRemoteLlmConfig: (id) => request.post(`/comparative-eval/remote-llm-configs/${id}/test`)
 }
 
 // 系统监控

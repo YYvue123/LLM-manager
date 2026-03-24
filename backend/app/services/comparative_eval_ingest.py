@@ -1,0 +1,390 @@
+"""从平台「数据集」灌入对比评估样本，并对 baseline/finetuned 生成 Mock 双路输出（多模态 + 三路裁判轴）。"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import uuid
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.comparative_eval import EvalSample, EvalOutput, EvalMetric, EvalJudgement, EvalHumanReview
+from app.services.comparative_eval_service import (
+    BASELINE,
+    FINETUNED,
+    REFERENCE,
+    AXIS_BASELINE_FINETUNED,
+    AXIS_FINETUNED_REFERENCE,
+    AXIS_BASELINE_REFERENCE,
+    recompute_summary,
+)
+from app.services.evaluation_runner import _get_prompt_and_target, compute_metrics
+
+
+def read_dataset_samples(file_path: str, max_samples: int) -> list[dict]:
+    max_samples = max(1, min(int(max_samples or 100), 500))
+    rows: list[dict] = []
+    if not file_path or not os.path.isfile(file_path):
+        return rows
+    ext = Path(file_path).suffix.lower()
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            if ext == ".jsonl":
+                for line in f:
+                    if len(rows) >= max_samples:
+                        break
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rows.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+            elif ext == ".json":
+                data = json.load(f)
+                arr = data if isinstance(data, list) else [data]
+                rows = arr[:max_samples]
+            elif ext == ".csv":
+                import csv
+
+                reader = csv.DictReader(f)
+                for i, row in enumerate(reader):
+                    if i >= max_samples:
+                        break
+                    rows.append(dict(row))
+            else:
+                for line in f:
+                    if len(rows) >= max_samples:
+                        break
+                    line = line.strip()
+                    if line:
+                        rows.append({"instruction": line[:2000], "output": ""})
+    except Exception:
+        return []
+    return rows
+
+
+def _media_url(dataset_id: int, rel: str) -> str:
+    rel = (rel or "").replace("\\", "/").lstrip("/")
+    if not rel:
+        return ""
+    return f"/api/datasets/{dataset_id}/media/{rel}"
+
+
+def _parse_output_field(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            return dict(json.loads(raw))
+        except json.JSONDecodeError:
+            pass
+    return {"text": str(raw or "")}
+
+
+def rows_as_eval_config_samples(rows: list[dict], ingest: dict) -> list[dict]:
+    pf = ingest.get("prompt_field") or "instruction"
+    tf = ingest.get("target_field") or "output"
+    out = []
+    for row in rows:
+        if isinstance(pf, list):
+            prompt = "\n".join(str(row.get(p, "") or "") for p in pf)
+        else:
+            prompt = str(row.get(pf, row.get("input", row.get("question", row.get("text", ""))) or ""))
+        tgt = row.get(tf, row.get("answer", row.get("label", "")))
+        if isinstance(tgt, dict):
+            text = str(tgt.get("text", ""))
+        else:
+            text = str(tgt or "")
+        item = {**row, "instruction": prompt, "output": text}
+        out.append(item)
+    return out
+
+
+def row_to_input_and_gt(row: dict, ingest: dict, dataset_id: int | None) -> tuple[dict, dict]:
+    pf = ingest.get("prompt_field") or "instruction"
+    tf = ingest.get("target_field") or "output"
+    img_f = ingest.get("image_field") or ""
+    if isinstance(pf, list):
+        text = "\n".join(str(row.get(p, "") or "") for p in pf).strip()
+    else:
+        text = str(row.get(pf, row.get("input", row.get("question", row.get("text", ""))) or "")).strip()
+
+    raw_out = row.get(tf, row.get("output", row.get("answer", "")))
+    gt = _parse_output_field(raw_out)
+
+    def _media_or_url(val: str) -> str:
+        s = str(val).strip()
+        if s.startswith("http://") or s.startswith("https://") or s.startswith("/api/"):
+            return s
+        if dataset_id:
+            return _media_url(dataset_id, s)
+        return s
+
+    inp: dict[str, Any] = {"text": text}
+    for key, out_key in [
+        ("input_image", "image"),
+        ("input_audio", "audio"),
+        ("input_video", "video"),
+    ]:
+        v = row.get(key)
+        if v:
+            inp[out_key] = _media_or_url(str(v))
+    if img_f and row.get(img_f):
+        inp["image"] = _media_or_url(str(row[img_f]))
+
+    for k in ("image", "audio", "video"):
+        if k in gt and gt[k] and not str(gt[k]).startswith("http") and not str(gt[k]).startswith("/api"):
+            if dataset_id:
+                gt[k] = _media_url(dataset_id, str(gt[k]))
+            else:
+                gt[k] = str(gt[k])
+
+    meta: dict[str, Any] = {"source": "dataset"}
+    for k in ("category", "scene", "modality"):
+        if row.get(k):
+            meta[k] = row[k]
+    dc = ingest.get("default_category")
+    if dc and "category" not in meta:
+        meta["category"] = dc
+    inp["_eval_meta"] = meta
+    return inp, gt
+
+
+def _gt_text(gt: dict) -> str:
+    return str(gt.get("text") or "")
+
+
+def _mock_baseline_preds(samples: list[dict], config: dict) -> list[str]:
+    rng = random.Random(int(config.get("seed", 42)))
+    preds = []
+    for s in samples:
+        _, target = _get_prompt_and_target(s, config)
+        if rng.random() < 0.55 and target:
+            preds.append(
+                target[: max(1, len(target) - rng.randint(0, 6))]
+                + ("。" if target and not str(target).endswith("。") else "")
+            )
+        else:
+            preds.append(f"[基线模拟] 长度约 {len(target)}。")
+    return preds
+
+
+def _mock_finetuned_preds(samples: list[dict], config: dict) -> list[str]:
+    rng = random.Random(int(config.get("finetuned_seed", 43)))
+    preds = []
+    for s in samples:
+        _, target = _get_prompt_and_target(s, config)
+        if rng.random() < 0.78 and target:
+            cut = max(1, len(target) - rng.randint(0, 2))
+            preds.append(str(target)[:cut] + ("" if str(target).endswith("。") else "。"))
+        else:
+            preds.append(f"[微调模拟] {target[:80]}…" if target else "[微调模拟] 无参考。")
+    return preds
+
+
+def _output_json_multimodal(gt: dict, pred_text: str, role: str) -> dict[str, Any]:
+    out = {
+        "text": pred_text,
+        "image": gt.get("image"),
+        "audio": gt.get("audio"),
+        "video": gt.get("video"),
+    }
+    _rng = random.Random(abs(hash(pred_text)) % (2**31))
+    if role == "baseline" and _rng.random() < 0.3:
+        out["image"] = None
+    return out
+
+
+def _per_sample_metrics(ref: str, pred: str, metrics_enabled: list[str]) -> list[tuple[str, float]]:
+    r = compute_metrics([ref], [pred], {"metrics": metrics_enabled, "strip_target": True, "lowercase": False})
+    out = []
+    for k, v in r.items():
+        if isinstance(v, (int, float)):
+            out.append((k, float(v)))
+    return out
+
+
+def build_mock_three_judgements(
+    sid: str,
+    gt: dict,
+    pb: str,
+    pf: str,
+    mb: dict[str, float],
+    mf: dict[str, float],
+) -> list[EvalJudgement]:
+    ref_t = _gt_text(gt)
+    bleu_b = float(mb.get("bleu") or 0)
+    bleu_f = float(mf.get("bleu") or 0)
+    mm_b = float(mb.get("rougeL") or mb.get("rouge") or bleu_b)
+    mm_f = float(mf.get("rougeL") or mf.get("rouge") or bleu_f)
+
+    def pair_bf():
+        if mm_f - mm_b > 0.05:
+            return "B", 6.5, 8.0, "[Mock] 微调相对基线更接近参考文本。"
+        if mm_b - mm_f > 0.05:
+            return "A", 8.0, 6.5, "[Mock] 基线在该条上略优。"
+        return "tie", 7.0, 7.1, "[Mock] 基线 vs 微调接近。"
+
+    def vs_ref(pred: str, label_a: str):
+        sim = len(set(pred) & set(ref_t)) / max(len(set(ref_t)), 1) if ref_t else 0.5
+        if sim > 0.35:
+            return "A", 8.0, 7.0, "[Mock] 输出与参考答案文本重合度较高。"
+        if sim < 0.15:
+            return "B", 5.0, 8.5, "[Mock] 与参考答案差异较大，参考更可信。"
+        return "tie", 7.0, 7.2, "[Mock] 与参考答案部分接近。"
+
+    w, sa, sb, rs = pair_bf()
+    j1 = EvalJudgement(
+        id=str(uuid.uuid4()),
+        sample_id=sid,
+        model_a=BASELINE,
+        model_b=FINETUNED,
+        winner=w,
+        score_a=sa,
+        score_b=sb,
+        reason=rs,
+        axis=AXIS_BASELINE_FINETUNED,
+    )
+    w2, s2a, s2b, r2 = vs_ref(pf, FINETUNED)
+    j2 = EvalJudgement(
+        id=str(uuid.uuid4()),
+        sample_id=sid,
+        model_a=FINETUNED,
+        model_b=REFERENCE,
+        winner=w2,
+        score_a=s2a,
+        score_b=s2b,
+        reason=r2,
+        axis=AXIS_FINETUNED_REFERENCE,
+    )
+    w3, s3a, s3b, r3 = vs_ref(pb, BASELINE)
+    j3 = EvalJudgement(
+        id=str(uuid.uuid4()),
+        sample_id=sid,
+        model_a=BASELINE,
+        model_b=REFERENCE,
+        winner=w3,
+        score_a=s3a,
+        score_b=s3b,
+        reason=r3,
+        axis=AXIS_BASELINE_REFERENCE,
+    )
+    return [j1, j2, j3]
+
+
+async def ingest_dataset_into_task(
+    db: AsyncSession,
+    *,
+    task_id: str,
+    file_path: str,
+    ingest: dict,
+    run_mock_inference: bool,
+    dataset_id: int | None = None,
+) -> dict[str, Any]:
+    rows_raw = read_dataset_samples(file_path, int(ingest.get("max_samples") or 100))
+    if not rows_raw:
+        return {"ok": False, "error": "数据集文件无有效样本或不可读", "sample_count": 0}
+
+    max_n = int(ingest.get("max_samples") or 100)
+    rows_raw = rows_raw[: max(1, min(max_n, 500))]
+    eval_rows = rows_as_eval_config_samples(rows_raw, ingest)
+    metrics_enabled = ingest.get("metrics") or ["bleu", "rouge", "accuracy", "exact_match"]
+
+    eval_cfg = {
+        "prompt_field": "instruction",
+        "target_field": "output",
+        "strip_target": True,
+        "seed": int(ingest.get("seed", 42)),
+        "finetuned_seed": int(ingest.get("finetuned_seed", 43)),
+    }
+
+    sample_subq = select(EvalSample.id).where(EvalSample.task_id == task_id)
+    output_subq = select(EvalOutput.id).where(EvalOutput.sample_id.in_(sample_subq))
+    await db.execute(delete(EvalHumanReview).where(EvalHumanReview.sample_id.in_(sample_subq)))
+    await db.execute(delete(EvalJudgement).where(EvalJudgement.sample_id.in_(sample_subq)))
+    await db.execute(delete(EvalMetric).where(EvalMetric.output_id.in_(output_subq)))
+    await db.execute(delete(EvalOutput).where(EvalOutput.sample_id.in_(sample_subq)))
+    await db.execute(delete(EvalSample).where(EvalSample.task_id == task_id))
+    await db.flush()
+
+    baseline_preds: list[str] = []
+    finetuned_preds: list[str] = []
+    if run_mock_inference:
+        baseline_preds = _mock_baseline_preds(eval_rows, eval_cfg)
+        finetuned_preds = _mock_finetuned_preds(eval_rows, eval_cfg)
+
+    created = 0
+    for i, raw in enumerate(rows_raw):
+        sid = f"{task_id}-ds-{i+1:05d}"
+        inp, gt = row_to_input_and_gt(raw, ingest, dataset_id)
+        s = EvalSample(
+            id=sid,
+            task_id=task_id,
+            input_json=json.dumps(inp, ensure_ascii=False),
+            ground_truth_json=json.dumps(gt, ensure_ascii=False),
+        )
+        db.add(s)
+        if run_mock_inference and i < len(baseline_preds) and i < len(finetuned_preds):
+            ref = _gt_text(gt)
+            pb, pf = baseline_preds[i], finetuned_preds[i]
+            oid_b = str(uuid.uuid4())
+            oid_f = str(uuid.uuid4())
+            ob_json = _output_json_multimodal(gt, pb, "baseline")
+            of_json = _output_json_multimodal(gt, pf, "finetuned")
+            db.add(
+                EvalOutput(
+                    id=oid_b,
+                    sample_id=sid,
+                    model_name=BASELINE,
+                    output_json=json.dumps(ob_json, ensure_ascii=False),
+                    latency=0.3 + i * 0.001,
+                    tokens=80 + i,
+                )
+            )
+            db.add(
+                EvalOutput(
+                    id=oid_f,
+                    sample_id=sid,
+                    model_name=FINETUNED,
+                    output_json=json.dumps(of_json, ensure_ascii=False),
+                    latency=0.35 + i * 0.001,
+                    tokens=90 + i,
+                )
+            )
+            for name, val in _per_sample_metrics(ref, pb, metrics_enabled):
+                db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_b, metric_name=name, value=val))
+            for name, val in _per_sample_metrics(ref, pf, metrics_enabled):
+                db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_f, metric_name=name, value=val))
+        created += 1
+
+    await db.flush()
+
+    if run_mock_inference:
+        sids = [f"{task_id}-ds-{i+1:05d}" for i in range(created)]
+        for sid in sids:
+            srow = await db.execute(select(EvalSample).where(EvalSample.id == sid))
+            sample = srow.scalar_one_or_none()
+            if not sample:
+                continue
+            gt = json.loads(sample.ground_truth_json) if sample.ground_truth_json else {}
+            out_r = await db.execute(select(EvalOutput).where(EvalOutput.sample_id == sid))
+            outs = {o.model_name: o for o in out_r.scalars().all()}
+            if BASELINE not in outs or FINETUNED not in outs:
+                continue
+            mrows_b = await db.execute(select(EvalMetric).where(EvalMetric.output_id == outs[BASELINE].id))
+            mrows_f = await db.execute(select(EvalMetric).where(EvalMetric.output_id == outs[FINETUNED].id))
+            mb = {m.metric_name: m.value for m in mrows_b.scalars().all()}
+            mf = {m.metric_name: m.value for m in mrows_f.scalars().all()}
+            oj_b = json.loads(outs[BASELINE].output_json or "{}")
+            oj_f = json.loads(outs[FINETUNED].output_json or "{}")
+            pb, pf = str(oj_b.get("text", "")), str(oj_f.get("text", ""))
+            for j in build_mock_three_judgements(sid, gt, pb, pf, mb, mf):
+                db.add(j)
+        await db.flush()
+
+    await recompute_summary(db, task_id)
+    return {"ok": True, "sample_count": created, "mock_inference": run_mock_inference}

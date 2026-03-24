@@ -40,6 +40,10 @@
           <el-icon><DataLine /></el-icon>
           <span>模型评估</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('model:comparative_eval')" index="/comparative-eval">
+          <el-icon><Histogram /></el-icon>
+          <span>对比评估</span>
+        </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('capability:list')" index="/capabilities">
           <el-icon><CollectionTag /></el-icon>
           <span>能力分类</span>
@@ -140,7 +144,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, Histogram, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

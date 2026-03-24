@@ -16,6 +16,8 @@ ACTION_NAMES = {
     "download": "下载",
     "stop": "停止",
     "evaluate": "模型评估",
+    "comparative_eval": "对比评估",
+    "eval_review": "评估人工评审",
     "edit": "编辑",
 }
 

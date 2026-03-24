@@ -2,6 +2,7 @@ import os
 import uuid
 import json
 import csv
+import mimetypes
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, Query, Form, Request
 from fastapi.responses import FileResponse
@@ -181,6 +182,39 @@ async def get_dataset_preview(
         raise HTTPException(404, "文件不存在")
     samples = _read_preview_samples(d.file_path, limit)
     return {"samples": samples}
+
+
+@router.get("/{dataset_id}/media/{rel_path:path}")
+async def get_dataset_media_file(
+    dataset_id: int,
+    rel_path: str,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("dataset:view")),
+):
+    """按相对 UPLOAD_DIR 的路径返回数据集关联资源（防路径穿越）。"""
+    result = await db.execute(select(Dataset).where(Dataset.id == dataset_id))
+    d = result.scalar_one_or_none()
+    if not d:
+        raise HTTPException(404, "数据集不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(d, "created_by", None) != current.id:
+        raise HTTPException(404, "数据集不存在")
+
+    rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
+    if not rel or ".." in rel.split("/"):
+        raise HTTPException(400, "非法路径")
+
+    base = Path(settings.UPLOAD_DIR).resolve()
+    full = (base / rel).resolve()
+    try:
+        full.relative_to(base)
+    except ValueError:
+        raise HTTPException(403, "路径越界")
+    if not full.is_file():
+        raise HTTPException(404, "文件不存在")
+
+    mime, _ = mimetypes.guess_type(str(full))
+    return FileResponse(full, media_type=mime or "application/octet-stream")
 
 
 @router.get("/{dataset_id}")

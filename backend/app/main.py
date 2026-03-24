@@ -4,7 +4,7 @@ LLM 微调平台 - FastAPI 主入口
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor, audit, experiments, task_templates, evaluations, capabilities, scenarios, schedule, semantic_router, compute_nodes
+from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor, audit, experiments, task_templates, evaluations, comparative_eval, capabilities, scenarios, schedule, semantic_router, compute_nodes
 from app.database import init_db, seed_db
 from app.config import settings
 from app.exceptions import register_exception_handlers
@@ -63,6 +63,7 @@ app.include_router(audit.router, prefix="/api/audit", tags=["操作审计"])
 app.include_router(experiments.router, prefix="/api/experiments", tags=["实验分组"])
 app.include_router(task_templates.router, prefix="/api/task-templates", tags=["任务模板"])
 app.include_router(evaluations.router, prefix="/api/evaluations", tags=["模型评估"])
+app.include_router(comparative_eval.router, prefix="/api/comparative-eval", tags=["对比评估"])
 app.include_router(capabilities.router, prefix="/api/capabilities", tags=["能力分类"])
 app.include_router(scenarios.router, prefix="/api/scenarios", tags=["业务场景"])
 app.include_router(schedule.router, prefix="/api/schedule", tags=["模型调度"])

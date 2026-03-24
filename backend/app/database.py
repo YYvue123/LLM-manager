@@ -1,8 +1,15 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 from app.config import settings
 
-engine = create_async_engine(settings.DATABASE_URL, echo=False)
+_engine_kw: dict = {"echo": False}
+if "sqlite" in (settings.DATABASE_URL or "").lower():
+    # 避免多会话与后台任务并发写时连接池长时间占锁；busy 时等待更久
+    _engine_kw["poolclass"] = NullPool
+    _engine_kw["connect_args"] = {"timeout": 60.0}
+
+engine = create_async_engine(settings.DATABASE_URL, **_engine_kw)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 class Base(DeclarativeBase):
@@ -10,7 +17,33 @@ class Base(DeclarativeBase):
 
 async def init_db():
     from sqlalchemy import text
-    from app.models import User, Dataset, Task, BaseModel, FinetunedModel, ModelEvaluation, Notification, NotificationRead, Role, Permission, AuditLog, Experiment, TaskTemplate, Capability, Scenario, RouteRule, ComputeNode  # noqa: F401
+    from app.models import (  # noqa: F401
+        User,
+        Dataset,
+        Task,
+        BaseModel,
+        FinetunedModel,
+        ModelEvaluation,
+        Notification,
+        NotificationRead,
+        Role,
+        Permission,
+        AuditLog,
+        Experiment,
+        TaskTemplate,
+        Capability,
+        Scenario,
+        RouteRule,
+        ComputeNode,
+        RemoteLlmConfig,
+        EvalTask,
+        EvalSample,
+        EvalOutput,
+        EvalMetric,
+        EvalJudgement,
+        EvalHumanReview,
+        EvalSummary,
+    )
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table, col, sql in [
@@ -50,6 +83,21 @@ async def init_db():
             ("finetuned_models", "scenario_tags", "ALTER TABLE finetuned_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
             ("finetuned_models", "deployed_node_id", "ALTER TABLE finetuned_models ADD COLUMN deployed_node_id INTEGER"),
             ("tasks", "assigned_node_id", "ALTER TABLE tasks ADD COLUMN assigned_node_id INTEGER"),
+            ("eval_tasks", "dataset_id", "ALTER TABLE eval_tasks ADD COLUMN dataset_id INTEGER"),
+            ("eval_tasks", "baseline_model_id", "ALTER TABLE eval_tasks ADD COLUMN baseline_model_id INTEGER"),
+            ("eval_tasks", "finetuned_model_id", "ALTER TABLE eval_tasks ADD COLUMN finetuned_model_id INTEGER"),
+            ("eval_tasks", "created_by", "ALTER TABLE eval_tasks ADD COLUMN created_by INTEGER"),
+            ("eval_tasks", "ingest_config_json", "ALTER TABLE eval_tasks ADD COLUMN ingest_config_json TEXT DEFAULT '{}'"),
+            ("eval_tasks", "remote_reference_label", "ALTER TABLE eval_tasks ADD COLUMN remote_reference_label VARCHAR(255) DEFAULT '远程大模型 (Mock)'"),
+            ("eval_tasks", "remote_reference_config_json", "ALTER TABLE eval_tasks ADD COLUMN remote_reference_config_json TEXT DEFAULT '{}'"),
+            ("eval_tasks", "remote_llm_config_id", "ALTER TABLE eval_tasks ADD COLUMN remote_llm_config_id INTEGER"),
+            ("eval_tasks", "status", "ALTER TABLE eval_tasks ADD COLUMN status VARCHAR(32) DEFAULT 'ready'"),
+            (
+                "eval_tasks",
+                "status_message",
+                "ALTER TABLE eval_tasks ADD COLUMN status_message TEXT",
+            ),
+            ("eval_judgements", "axis", "ALTER TABLE eval_judgements ADD COLUMN axis VARCHAR(64) DEFAULT 'baseline_vs_finetuned'"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))
@@ -245,6 +293,14 @@ async def seed_db():
                 capacity="{}",
             ))
             await db.commit()
+
+        from app.services.comparative_eval_service import seed_demo_comparative_eval_if_empty
+        if await seed_demo_comparative_eval_if_empty(db):
+            await db.commit()
+
+        from app.services.seed_multimodal_dataset import ensure_multimodal_eval_dataset
+        await ensure_multimodal_eval_dataset(db)
+        await db.commit()
 
 async def get_db():
     async with async_session() as session:

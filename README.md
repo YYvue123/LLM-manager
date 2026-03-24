@@ -15,7 +15,7 @@
 | 系统监控 | psutil（跨平台）、nvidia-smi（GPU）；**无显卡时自动 Mock** |
 | **算力节点** | **注册 GPU/昇腾节点、标签、状态；任务创建时自动或指定分配节点；设备状态真实/Mock 自动切换** |
 | 训练 | Mock 模拟器（异步后台任务） |
-| **评估** | **Mock 评估执行器**（假数据/假推理/模拟 BLEU·ROUGE 等，结构可换真实模型与指标） |
+| **评估** | **单模型离线评估**：Mock 执行器（BLEU·ROUGE 等）；**多模型对比评估**：同输入双路输出（baseline/微调）、数据集灌入、Mock 推理与三路 LLM 裁判轴、人工评审、报告与任务状态 |
 | 追踪 | Mock MLflow（模拟） |
 | 异常 | 统一异常处理（HTTPException / 422 校验 / 500 兜底） |
 | 日志 | 请求日志中间件、控制台详细输出 |
@@ -32,6 +32,7 @@
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
 | 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点**、一键部署/停止、复制 endpoint、**推理测试**（网关按节点路由，响应带路由节点）、删除；**发起评估**；显示创建人 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
+| **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本（图/音/视频，`/api/datasets/.../media` 鉴权加载）；**Mock 双路输出**与**三路裁判轴**（基线↔微调、微调↔GT、基线↔GT）；人工评审与报告（样本等权聚合）；基线展示名优先**已选远程配置**（配置名与 API model 去重）。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
 | **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建时可选指定节点，不指定则调度器按卡数/在线状态自动分配**；任务列表与详情展示「分配节点」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |
@@ -66,6 +67,7 @@ LLM-manager/
 │   │   │   ├── base_models.py
 │   │   │   ├── models.py     # 微调模型
 │   │   │   ├── evaluations.py   # 模型评估（创建/列表/详情/停止）
+│   │   │   ├── comparative_eval.py   # 多模型对比评估（任务/样本/灌入/裁判/报告/远程配置）
 │   │   │   ├── users.py
 │   │   │   ├── roles.py      # 角色权限
 │   │   │   ├── dashboard.py
@@ -98,6 +100,7 @@ LLM-manager/
 │   │   ├── views/
 │   │   │   ├── Evaluations.vue    # 模型评估列表
 │   │   │   ├── EvaluationDetail.vue   # 评估报告
+│   │   │   ├── ComparativeEvalList.vue / ComparativeEvalWorkspace.vue   # 对比评估
 │   │   │   └── ...
 │   │   ├── components/
 │   │   │   ├── EvaluationForm.vue   # 评估表单（可复用）
@@ -109,6 +112,7 @@ LLM-manager/
 │   │   └── collect-permissions.js  # 权限自动收集
 │   └── package.json
 ├── docs/
+│   ├── comparative-evaluation-overview.md   # 对比评估：能力、API、数据与权限
 │   ├── api-and-cicd.md       # 对外 API 文档与 CI/CD 集成示例
 │   ├── gap-analysis-requirements-vs-current.md
 │   └── ...
@@ -459,6 +463,14 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 ---
 
 ## 更新记录
+
+### 2026-03-24
+
+**多模型对比评估（Comparative Eval）**
+- 侧栏「对比评估」：任务列表与工作台；数据集灌入、Mock 双路推理与三路裁判轴、人工评审、报告导出；远程 LLM 配置（OpenAI 兼容）；多模态媒体走数据集媒体 API。
+- 任务 **状态**（就绪 / 灌入中 / 失败）、列表筛选与删除；新建带数据集时 **后台灌入**（先提交任务再排队，避免 SQLite 会话未提交导致卡住）。
+- 演示数据：`demo-comparative-001`；种子数据集「多模态对比评估演示集(50条)」（含视频样本，见 `backend/app/services/seed_multimodal_dataset.py`）。
+- 设计文档：`docs/comparative-evaluation-overview.md`。
 
 ### 2026-03-04
 
