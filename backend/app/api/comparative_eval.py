@@ -40,7 +40,7 @@ from app.services.comparative_eval_service import (
 )
 from app.services.comparative_eval_service import seed_demo_comparative_eval_if_empty
 from app.services.comparative_eval_ingest import ingest_dataset_into_task, build_mock_three_judgements
-from app.services.rbac import get_user_data_scope
+from app.services.rbac import get_user_data_scope, dataset_visible_under_data_scope
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +170,7 @@ async def _assert_dataset_readable(db: AsyncSession, dataset_id: int, user: User
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, user)
-    if scope == "own" and getattr(d, "created_by", None) != user.id:
+    if not dataset_visible_under_data_scope(getattr(d, "created_by", None), user.id, scope):
         raise HTTPException(404, "数据集不存在")
     if not os.path.exists(d.file_path):
         raise HTTPException(400, "数据集文件不存在或已被删除")

@@ -120,6 +120,24 @@ def get_role_code(user: User) -> str:
     return getattr(user, "role", "viewer") or "viewer"
 
 
+def dataset_visible_under_data_scope(created_by: int | None, user_id: int, scope: str) -> bool:
+    """在 data_scope=own 时，数据集是否可见：本人创建，或平台内置种子（created_by 为空）。"""
+    if scope != "own":
+        return True
+    if created_by is None:
+        return True
+    return created_by == user_id
+
+
+def dataset_deletable_under_data_scope(created_by: int | None, user_id: int, scope: str) -> bool:
+    """在 data_scope=own 时，是否允许删除：仅本人创建；平台种子不可由 own 用户删除。"""
+    if scope != "own":
+        return True
+    if created_by is None:
+        return False
+    return created_by == user_id
+
+
 async def get_user_data_scope(db: AsyncSession, user: User) -> str:
     """获取用户数据范围：all | own"""
     if getattr(user, "role", None) == "admin":

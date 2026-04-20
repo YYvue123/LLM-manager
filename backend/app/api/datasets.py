@@ -13,7 +13,11 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models import Dataset, User
 from app.api.deps import require_permission
-from app.services.rbac import get_user_data_scope
+from app.services.rbac import (
+    get_user_data_scope,
+    dataset_visible_under_data_scope,
+    dataset_deletable_under_data_scope,
+)
 from app.services.audit import log_audit, get_client_ip
 from app.config import settings
 
@@ -60,7 +64,7 @@ async def list_datasets(
     q = select(Dataset)
     scope = await get_user_data_scope(db, current)
     if scope == "own":
-        q = q.where(Dataset.created_by == current.id)
+        q = q.where(or_(Dataset.created_by == current.id, Dataset.created_by.is_(None)))
     if search:
         q = q.where(or_(Dataset.name.contains(search), Dataset.description.contains(search)))
     if version:
@@ -176,7 +180,7 @@ async def get_dataset_preview(
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(d, "created_by", None) != current.id:
+    if not dataset_visible_under_data_scope(getattr(d, "created_by", None), current.id, scope):
         raise HTTPException(404, "数据集不存在")
     if not os.path.exists(d.file_path):
         raise HTTPException(404, "文件不存在")
@@ -197,7 +201,7 @@ async def get_dataset_media_file(
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(d, "created_by", None) != current.id:
+    if not dataset_visible_under_data_scope(getattr(d, "created_by", None), current.id, scope):
         raise HTTPException(404, "数据集不存在")
 
     rel = (rel_path or "").replace("\\", "/").strip().lstrip("/")
@@ -228,7 +232,7 @@ async def get_dataset(
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(d, "created_by", None) != current.id:
+    if not dataset_visible_under_data_scope(getattr(d, "created_by", None), current.id, scope):
         raise HTTPException(404, "数据集不存在")
     creator_name = "-"
     if getattr(d, "created_by", None):
@@ -295,7 +299,7 @@ async def download_dataset(
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(d, "created_by", None) != current.id:
+    if not dataset_visible_under_data_scope(getattr(d, "created_by", None), current.id, scope):
         raise HTTPException(404, "数据集不存在")
     if not os.path.exists(d.file_path):
         raise HTTPException(404, "文件不存在")
@@ -325,7 +329,7 @@ async def batch_delete_datasets(
     items = result.scalars().all()
     deleted = 0
     for d in items:
-        if scope == "own" and getattr(d, "created_by", None) != current.id:
+        if not dataset_deletable_under_data_scope(getattr(d, "created_by", None), current.id, scope):
             continue
         if os.path.exists(d.file_path):
             try:
@@ -351,7 +355,7 @@ async def delete_dataset(
     if not d:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(d, "created_by", None) != current.id:
+    if not dataset_deletable_under_data_scope(getattr(d, "created_by", None), current.id, scope):
         raise HTTPException(403, "无权限删除")
     if os.path.exists(d.file_path):
         os.remove(d.file_path)

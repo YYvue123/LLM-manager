@@ -149,7 +149,10 @@ async def ensure_multimodal_eval_dataset(db: AsyncSession) -> int | None:
     r = await db.execute(select(Dataset).where(Dataset.name == DATASET_NAME))
     existing = r.scalar_one_or_none()
     if existing and getattr(existing, "version", "") == DATASET_VERSION:
-        return existing.id
+        fp = getattr(existing, "file_path", "") or ""
+        if fp and os.path.isfile(fp):
+            return existing.id
+        # 版本已标记升级但文件丢失或路径失效（迁移目录等）：继续向下重写
 
     root = Path(settings.UPLOAD_DIR).resolve() / SEED_FOLDER
     assets = root / ASSETS_SUB

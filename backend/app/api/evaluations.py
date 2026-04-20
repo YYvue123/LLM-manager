@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.database import get_db, async_session
 from app.models import ModelEvaluation, FinetunedModel, Task, Dataset, User, Notification
 from app.api.deps import require_permission
-from app.services.rbac import get_user_data_scope
+from app.services.rbac import get_user_data_scope, dataset_visible_under_data_scope
 from app.services.audit import log_audit, get_client_ip
 from app.config import settings
 from app.services.evaluation_runner import run_evaluation, EvaluationRunner
@@ -145,7 +145,7 @@ async def create_evaluation(
     if not ds:
         raise HTTPException(404, "数据集不存在")
     scope = await get_user_data_scope(db, current)
-    if scope == "own" and getattr(ds, "created_by", None) != current.id:
+    if not dataset_visible_under_data_scope(getattr(ds, "created_by", None), current.id, scope):
         raise HTTPException(404, "数据集不存在")
 
     dataset_path = ds.file_path if (ds and os.path.isfile(getattr(ds, "file_path", ""))) else None
