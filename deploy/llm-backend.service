@@ -1,0 +1,31 @@
+# LLM 管理平台后端 systemd 服务单元
+# 安装：sudo cp deploy/llm-backend.service /etc/systemd/system/
+#       sudo systemctl daemon-reload && sudo systemctl enable --now llm-backend
+# 若部署路径或运行用户不同，请同步修改下方 User/Group/WorkingDirectory/路径。
+
+[Unit]
+Description=LLM Manager Backend (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=llm
+Group=llm
+WorkingDirectory=/opt/llm-manager/backend
+Environment="PATH=/opt/llm-manager/backend/.venv/bin"
+# 生产使用 gunicorn + uvicorn worker；切勿使用带 reload 的 run.py
+ExecStart=/opt/llm-manager/backend/.venv/bin/gunicorn app.main:app \
+    --workers 2 \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --bind 127.0.0.1:8000 \
+    --timeout 120
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+# 注意：本服务后续可能拉起依赖 GPU 的模型子进程，
+# 因此不要启用 PrivateDevices=yes / 严格的 MemoryMax 等隔离，以免限制 GPU 访问。
+
+[Install]
+WantedBy=multi-user.target
