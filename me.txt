@@ -1,4 +1,149 @@
 
+全部完成。我在 `deploy/` 目录下创建了三个现成文件，并把它们接入了部署文档。
+
+## 新增文件
+
+### 1. `deploy/llm-backend.service` — 后端 systemd 服务模板
+- 用 gunicorn + uvicorn worker 启动（生产级，不用带 reload 的 `run.py`）
+- 顶部有安装命令注释
+- 特别标注：**不要启用 `PrivateDevices=yes`/严格 `MemoryMax`**，以免限制后续模型子进程访问 GPU
+
+### 2. `deploy/nginx-llm-manager.conf` — Nginx 站点模板
+- 托管 `frontend/dist` 静态文件 + history 路由回退
+- `/api/` 反向代理到后端，已为 SSE/训练日志流关闭缓冲、放宽超时
+- `client_max_body_size 1024m` 支持大数据集上传
+
+### 3. `deploy/deploy.sh` — 一键部署脚本
+支持几种模式：
+
+```bash
+sudo bash deploy/deploy.sh                 # 完整部署
+sudo bash deploy/deploy.sh --skip-apt      # 跳过系统依赖安装
+sudo bash deploy/deploy.sh --skip-frontend # 已在本地构建好 dist
+sudo bash deploy/deploy.sh --update        # 更新模式：重装依赖、重建、重启
+```
+
+脚本自动完成：装依赖 → 建 `llm` 用户 → 同步代码到 `APP_DIR` → 建 venv 装依赖 → **生成带随机 `SECRET_KEY` 的 `.env`** → 初始化数据库 → 构建前端 → 安装并启动 systemd → 配置 Nginx。还支持用环境变量覆盖：
+
+```bash
+APP_DIR=/opt/llm-manager RUN_USER=llm DOMAIN=example.com sudo -E bash deploy/deploy.sh
+```
+
+> 关键设计：脚本用 `sed` 基于上面两个模板文件按变量（路径/用户/端口/worker 数/域名）生成实际配置，**模板和脚本不会出现两份不一致的配置**。`.env` 和数据库都做了"已存在则跳过"的幂等处理，重复执行不会覆盖你的数据。
+
+## 文档更新
+`docs/deployment-ubuntu.md` 新增了：
+- 开头的 `deploy/` 文件清单表
+- 「〇、一键部署」章节（放在最前，推荐先用）
+- systemd 和 Nginx 两节改为先引用仓库模板，再附手动方式
+
+一个提醒：`deploy.sh` 是 shell 脚本，提交到 git 后在 Linux 上需要 `chmod +x deploy/deploy.sh`（或像文档里那样用 `bash deploy/deploy.sh` 执行，无需可执行权限）。需要我把 SQLite 迁移到 PostgreSQL 的那部分也补上吗？
+
+
+
+
+
+
+
+
+
+我先大致看了下你的项目（FastAPI 后端 + Vue 前端 + SQLite，已经通过 `nvidia-smi`/`npu-smi` 这类宿主命令采集 GPU/NPU 信息），结合"后续要在同一台机器启停真实模型、收集模型数据"这个核心诉求，给你一个比较实在的建议。
+
+## 一、先看你的实际诉求
+
+你后续需要做这些事，正好是决定部署方式的关键：
+
+1. **启停模型进程**（vLLM / Ollama / Transformers / Llama.cpp 等子进程）
+2. **直接访问 GPU/NPU 设备**（驱动、`nvidia-smi`、`npu-smi`、CUDA）
+3. **采集模型运行数据**（进程级 CPU/内存、显存、GPU 利用率、日志文件）
+4. **可能还要读写宿主机磁盘**（模型权重通常几十 GB 到几百 GB）
+
+这些事的本质都是 **"管理平台需要和宿主机/硬件深度交互"**，这点会直接影响选型。
+
+## 二、三种方案对比
+
+| 维度 | 方案 A：直接部署到宿主机 | 方案 B：全部塞进单个 Docker | 方案 C（推荐）：管理平台容器化 + 模型在宿主机/独立容器 |
+|---|---|---|---|
+| **访问 GPU** | 装好驱动即用 | 需 NVIDIA Container Toolkit；昇腾要装昇腾 docker | 同 B，但只需给管理容器装一次 |
+| **调用 `nvidia-smi`** | 直接调 | 需挂载二进制或装 cuda-toolkit | 同 B |
+| **启停模型进程** | 直接 `subprocess`/`systemd` 即可 | 容器内开子进程占容器资源，**杀进程不等于释放显存** | 通过 SSH / Docker SDK / systemd over DBus 控制 |
+| **环境隔离** | 差，容易和系统其他服务冲突 | 好 | 好 |
+| **依赖升级** | 需要小心，可能影响系统 | 重建镜像即可 | 重建管理镜像即可，不影响模型 |
+| **模型权重存储** | 任意路径 | 必须挂卷，否则镜像爆炸 | 用 volume 挂载 `/data/models` |
+| **多模型并存/版本切换** | 自己处理虚拟环境 | 一个容器跑多模型很乱 | **每个模型一个容器，天然隔离 CUDA 版本** |
+| **故障恢复 / 升级管理平台** | 重启服务有风险影响模型 | 重启整个容器，模型也跟着挂 | **重启管理平台不影响在跑的模型** |
+| **首次部署复杂度** | ★☆☆☆☆ | ★★★☆☆ | ★★★☆☆ |
+| **长期运维成本** | ★★★★☆（高） | ★★★☆☆ | ★★☆☆☆（低） |
+
+## 三、我的建议：方案 C（混合部署）
+
+具体落地方式：
+
+### 1) 管理平台（你现在这套代码）→ 跑在 Docker
+
+- 后端 FastAPI + 前端 Nginx 各一个容器，用 `docker-compose` 编排
+- 把 `backend/uploads`、`backend/logs`、`backend/llm_platform.db`、`backend/models`（模型权重）**全部挂成 volume**，否则镜像更新就丢数据
+- 后续 SQLite 建议换成 **PostgreSQL**（也用一个容器），SQLite 在并发写多了之后会锁死
+
+### 2) 真实模型 → 三种管理方式任选一种
+
+| 方式 | 适用场景 | 代码改动 |
+|---|---|---|
+| **a. 模型也跑容器**（如 vLLM 官方镜像、Ollama 容器） | 推荐，最干净 | 后端通过 `docker SDK` 启停容器 |
+| **b. 模型作为 systemd 服务** | 习惯传统运维 | 后端通过 `dbus` 或 `ssh root@localhost systemctl` 控制 |
+| **c. 模型作为裸进程** | 临时/调试 | 后端 `subprocess` 拉起，注意 PID 管理和孤儿进程 |
+
+如果你选 a，你的 `model_scheduler.py` 调度逻辑可以扩展成"调度 Docker 容器"，比直接管理进程要稳得多——**杀容器一定会释放显存，杀进程不一定**（PyTorch 子进程经常残留）。
+
+### 3) GPU 直通
+
+后端容器加上：
+
+```yaml
+deploy:
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+```
+
+宿主机装好 `nvidia-driver` + `nvidia-container-toolkit`，容器内就能直接 `nvidia-smi`。昇腾用 [Ascend Docker Runtime](https://www.hiascend.com/document)。
+
+## 四、为什么不推荐"全部塞一个 Docker"
+
+我看你代码里有 `model_scheduler.py`、`compute_scheduler.py`，将来要管多个模型实例。**如果管理平台和模型在同一个容器里**：
+
+- 管理平台升级要重启 → 所有模型跟着断
+- 一个模型 OOM 把容器干崩 → 管理平台也挂了
+- 不同模型可能需要不同 CUDA / Python 版本 → 单容器根本搞不定
+
+## 五、为什么也不推荐"全部直接装宿主机"
+
+- Python 依赖一升级，可能影响系统其他服务
+- 没有版本快照，回滚困难
+- 多人协作时环境很难对齐
+- 后期上 K8s / 多节点扩容时要全部重做
+
+---
+
+## 总结
+
+> **管理平台容器化，模型按容器/服务管理**——这是 LLM 平台类项目（如 LobeChat、Dify、OpenWebUI、Xinference）几乎都采用的模式。
+
+如果你希望，我可以下一步帮你做以下任意一件：
+
+1. 写 `docker-compose.yml` + `Dockerfile`（前后端 + 反向代理 + 可选 PostgreSQL）
+2. 把 `model_scheduler.py` 扩展成可以通过 Docker SDK 拉起 vLLM/Ollama 容器
+3. 列一份 Ubuntu 服务器从 0 到 1 的部署清单（驱动、docker、container-toolkit、防火墙、systemd 守护等）
+
+告诉我你倾向先做哪一步？
+
+
+
+
+
 可以这么理解，总结一下你系统当前的情况和真实场景的差异：
 当前实现（Mock 模拟器）
 从 training_simulator.py 来看，现在是模拟训练，而不是真实训练：
