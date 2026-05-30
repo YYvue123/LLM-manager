@@ -29,9 +29,8 @@ sudo bash deploy/deploy.sh
 # 常用变量可覆盖默认值（部署目录 / 运行用户 / 域名）
 APP_DIR=/opt/llm-manager RUN_USER=llm DOMAIN=example.com sudo -E bash deploy/deploy.sh
 
-# 若代码在解压目录（如 LLM-manager-main）下，请就地部署，勿用默认 APP_DIR=/opt/llm-manager：
-# cd /opt/llm-manager/LLM-manager-main && sudo bash deploy/deploy.sh --skip-apt
-# （脚本会自动检测子目录关系并改为就地部署；或显式指定 APP_DIR）
+# 在代码目录内执行即可（默认 APP_DIR=当前仓库，就地部署）：
+# cd /opt/llm-manager/LLM-manager-main && sudo bash deploy/deploy.sh
 
 # 已在本地构建好 frontend/dist，跳过前端构建
 sudo bash deploy/deploy.sh --skip-frontend

@@ -21,8 +21,13 @@
 #
 set -euo pipefail
 
+# 脚本所在仓库根目录（deploy/ 的上一级）
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 # ---------- 可配置项 ----------
-APP_DIR="${APP_DIR:-/opt/llm-manager}"
+# 默认就地部署（APP_DIR=当前仓库），避免子目录 rsync 到 /opt/llm-manager 误删源码
+APP_DIR="${APP_DIR:-$REPO_DIR}"
 RUN_USER="${RUN_USER:-llm}"
 RUN_GROUP="${RUN_GROUP:-$RUN_USER}"
 DOMAIN="${DOMAIN:-_}"                 # Nginx server_name，默认 _ 匹配任意
@@ -30,10 +35,6 @@ BACKEND_PORT="${BACKEND_PORT:-8000}"
 GUNICORN_WORKERS="${GUNICORN_WORKERS:-2}"
 SERVICE_NAME="llm-backend"
 NGINX_SITE="llm-manager"
-
-# 脚本所在仓库根目录（deploy/ 的上一级）
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # ---------- 选项 ----------
 SKIP_APT=0
@@ -115,12 +116,12 @@ ensure_user_and_dirs() {
 
     if [[ "$REPO_DIR" == "$APP_DIR" ]]; then
         log "部署目录与仓库一致，跳过代码同步"
-    elif [[ "$REPO_DIR" == "$APP_DIR/"* ]]; then
-        # 典型场景：代码在 /opt/llm-manager/LLM-manager-main，默认 APP_DIR=/opt/llm-manager
-        # 若用 rsync --delete 同步到父目录，会删掉源目录本身，导致 file has vanished
-        warn "仓库位于 APP_DIR 子目录内，不能使用「子目录 -> 父目录 + --delete」同步"
-        warn "已自动改为就地部署: APP_DIR=$REPO_DIR"
-        APP_DIR="$REPO_DIR"
+    elif [[ "$REPO_DIR" == "$APP_DIR/"* ]] || [[ "$APP_DIR" == "$REPO_DIR/"* ]]; then
+        # 子目录 <-> 父目录 之间禁止 rsync --delete，否则会删掉源目录（file has vanished）
+        err "仓库与 APP_DIR 存在父子目录关系，不能 rsync 同步。"
+        err "请就地部署: cd '$REPO_DIR' && sudo bash deploy/deploy.sh"
+        err "或显式指定与仓库无关的 APP_DIR。"
+        exit 1
     else
         log "同步代码 $REPO_DIR -> $APP_DIR ..."
         rsync -a --delete \
