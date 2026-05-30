@@ -64,9 +64,31 @@ require_root() {
 # 以运行用户身份执行命令
 as_user() { sudo -u "$RUN_USER" -H bash -lc "$*"; }
 
+# 等待 apt/dpkg 锁释放（常见于 unattended-upgrades 或其它 apt 任务）
+wait_for_apt_lock() {
+    local max_wait="${APT_LOCK_WAIT_SEC:-300}"
+    local waited=0
+    while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
+       || fuser /var/lib/apt/lists/lock >/dev/null 2>&1 \
+       || fuser /var/lib/dpkg/lock >/dev/null 2>&1; do
+        if [[ "$waited" -eq 0 ]]; then
+            warn "检测到 apt/dpkg 正被其它进程占用，等待释放（最多 ${max_wait}s）..."
+            warn "可另开终端查看：ps aux | grep -E 'apt|dpkg|unattended'"
+        fi
+        if [[ "$waited" -ge "$max_wait" ]]; then
+            err "等待 apt 锁超时。请先结束占用进程后重试，或确认依赖已装好后使用：sudo bash deploy/deploy.sh --skip-apt"
+            exit 1
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+    [[ "$waited" -gt 0 ]] && log "apt 锁已释放，继续安装..."
+}
+
 # ---------- 各步骤 ----------
 install_apt() {
     [[ "$SKIP_APT" -eq 1 ]] && { log "跳过 apt 安装"; return; }
+    wait_for_apt_lock
     log "安装系统依赖..."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
@@ -78,14 +100,28 @@ install_apt() {
     fi
 }
 
+resolve_path() {
+    (cd "$1" 2>/dev/null && pwd) || echo "$1"
+}
+
 ensure_user_and_dirs() {
     if ! id "$RUN_USER" >/dev/null 2>&1; then
         log "创建运行用户 $RUN_USER ..."
         useradd -r -m -s /bin/bash "$RUN_USER"
     fi
     mkdir -p "$APP_DIR"
-    # 若仓库不在 APP_DIR，则同步过去（排除大目录）
-    if [[ "$REPO_DIR" != "$APP_DIR" ]]; then
+    REPO_DIR="$(resolve_path "$REPO_DIR")"
+    APP_DIR="$(resolve_path "$APP_DIR")"
+
+    if [[ "$REPO_DIR" == "$APP_DIR" ]]; then
+        log "部署目录与仓库一致，跳过代码同步"
+    elif [[ "$REPO_DIR" == "$APP_DIR/"* ]]; then
+        # 典型场景：代码在 /opt/llm-manager/LLM-manager-main，默认 APP_DIR=/opt/llm-manager
+        # 若用 rsync --delete 同步到父目录，会删掉源目录本身，导致 file has vanished
+        warn "仓库位于 APP_DIR 子目录内，不能使用「子目录 -> 父目录 + --delete」同步"
+        warn "已自动改为就地部署: APP_DIR=$REPO_DIR"
+        APP_DIR="$REPO_DIR"
+    else
         log "同步代码 $REPO_DIR -> $APP_DIR ..."
         rsync -a --delete \
             --exclude '.git' \
