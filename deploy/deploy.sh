@@ -83,7 +83,9 @@ wait_for_apt_lock() {
         sleep 5
         waited=$((waited + 5))
     done
-    [[ "$waited" -gt 0 ]] && log "apt 锁已释放，继续安装..."
+    if [[ "$waited" -gt 0 ]]; then
+        log "apt 锁已释放，继续安装..."
+    fi
 }
 
 # ---------- 各步骤 ----------
