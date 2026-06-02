@@ -1,7 +1,6 @@
 <template>
   <div class="datasets-page">
-    <div class="page-header">
-      <h2 class="page-title">数据集管理</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <el-button v-if="userStore.hasPermission('dataset:create')" type="primary" @click="showUpload = true">
         <el-icon><Upload /></el-icon>
         上传数据集

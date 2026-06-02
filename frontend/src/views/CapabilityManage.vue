@@ -1,7 +1,6 @@
 <template>
   <div class="capability-page">
-    <div class="page-header">
-      <h2 class="page-title">能力分类</h2>
+    <div class="page-header" style="justify-content: space-between">
       <p class="page-desc">多层级模型能力映射（Taxonomy），用于调度时按能力检索模型</p>
       <el-button v-if="userStore.hasPermission('capability:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>

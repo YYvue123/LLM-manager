@@ -1,7 +1,6 @@
 <template>
   <div class="evaluations-page">
-    <div class="page-header">
-      <h2 class="page-title">模型评估</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <el-button v-if="userStore.hasPermission('model:evaluate')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         发起评估
@@ -235,7 +234,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.evaluations-page { padding: 0 16px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .page-title { margin: 0; font-size: 20px; }
 .toolbar { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; }

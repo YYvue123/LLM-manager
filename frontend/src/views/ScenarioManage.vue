@@ -1,7 +1,6 @@
 <template>
   <div class="scenario-page">
-    <div class="page-header">
-      <h2 class="page-title">业务场景</h2>
+    <div class="page-header" style="justify-content: space-between">
       <p class="page-desc">模型能力映射顶层，关联具体业务场景（如维修决策、调度指令）</p>
       <el-button v-if="userStore.hasPermission('scenario:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>

@@ -1,7 +1,6 @@
 <template>
   <div class="users-page">
-    <div class="page-header">
-      <h2 class="page-title">{{ userStore.hasPermission('user:list') ? '用户管理' : '个人中心' }}</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <el-button v-if="userStore.hasPermission('user:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         新增用户

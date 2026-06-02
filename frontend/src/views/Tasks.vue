@@ -1,7 +1,6 @@
 <template>
   <div class="tasks-page">
-    <div class="page-header">
-      <h2 class="page-title">任务管理</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="showCreate = true">
         <el-icon><Plus /></el-icon>
         创建任务

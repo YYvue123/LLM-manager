@@ -144,7 +144,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.evaluation-detail-page { padding: 0 16px; }
+.evaluation-detail-page { padding: 0; }
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .page-title { margin: 0; font-size: 20px; }
 .section-title { margin: 24px 0 12px; font-size: 16px; }

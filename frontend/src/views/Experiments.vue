@@ -1,7 +1,6 @@
 <template>
   <div class="experiments-page">
     <div class="page-header">
-      <h2 class="page-title">实验与可复现</h2>
       <p class="page-desc">实验分组、同一数据集下多 run 对比、任务模板一键创建</p>
     </div>
     <el-tabs v-model="activeTab" type="card">

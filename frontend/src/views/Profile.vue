@@ -1,7 +1,6 @@
 <template>
   <div class="profile-page">
     <div class="page-header">
-      <h2 class="page-title">个人中心</h2>
       <p class="page-desc">管理头像、昵称、联系方式与密码</p>
     </div>
     <el-row :gutter="24">

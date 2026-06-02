@@ -1,8 +1,5 @@
 <template>
   <div class="models-page">
-    <div class="page-header">
-      <h2 class="page-title">微调模型管理</h2>
-    </div>
     <el-card>
       <div class="toolbar">
         <el-input

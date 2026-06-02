@@ -5,6 +5,7 @@
         <el-icon><Cpu /></el-icon>
         <span>LLM 微调平台</span>
       </div>
+      <div class="menu-scroll">
       <el-menu
         :default-active="$route.path"
         router
@@ -26,23 +27,23 @@
         </el-menu-item>
         <el-menu-item index="/tasks">
           <el-icon><VideoPlay /></el-icon>
-          <span>任务管理</span>
+          <span>训练任务管理</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('task:list')" index="/experiments">
           <el-icon><Grid /></el-icon>
-          <span>实验与可复现</span>
+          <span>实验对比管理</span>
         </el-menu-item>
         <el-menu-item index="/models">
           <el-icon><Box /></el-icon>
-          <span>微调模型</span>
+          <span>微调完成的模型</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('model:evaluate')" index="/evaluations">
           <el-icon><DataLine /></el-icon>
-          <span>模型评估</span>
+          <span>自动化模型评估</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('model:comparative_eval')" index="/comparative-eval">
           <el-icon><Histogram /></el-icon>
-          <span>对比评估</span>
+          <span>人工模型评估</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('capability:list')" index="/capabilities">
           <el-icon><CollectionTag /></el-icon>
@@ -85,9 +86,18 @@
           <span>用户管理</span>
         </el-menu-item>
       </el-menu>
+      </div>
     </el-aside>
     <el-container>
       <el-header class="header">
+        <div class="header-left">
+          <el-breadcrumb v-if="breadcrumbs.length" class="breadcrumb" separator="/">
+            <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="item.path">
+              <router-link v-if="i < breadcrumbs.length - 1" :to="item.path">{{ item.title }}</router-link>
+              <span v-else>{{ item.title }}</span>
+            </el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
         <div class="header-right">
           <el-tooltip :content="themeStore.isDark ? '切换亮色' : '切换暗色'" placement="bottom">
             <el-button :icon="themeStore.isDark ? Sunny : Moon" circle size="small" @click="themeStore.toggle" />
@@ -120,12 +130,6 @@
         </div>
       </el-header>
       <el-main class="main">
-        <el-breadcrumb v-if="breadcrumbs.length" class="breadcrumb" separator="/">
-          <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="item.path">
-            <router-link v-if="i < breadcrumbs.length - 1" :to="item.path">{{ item.title }}</router-link>
-            <span v-else>{{ item.title }}</span>
-          </el-breadcrumb-item>
-        </el-breadcrumb>
         <router-view v-slot="{ Component }">
           <Suspense>
             <component :is="Component" />
@@ -190,12 +194,37 @@ function handleUserCommand(cmd) {
   transition: background var(--transition-normal);
   border-right: none !important;
   box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.menu-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.menu-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.menu-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+}
+.menu-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+.menu-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .aside :deep(.el-menu) {
   border-right: none !important;
 }
 .logo {
   height: 60px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -208,11 +237,17 @@ function handleUserCommand(cmd) {
   background: var(--bg-header);
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   padding: 0 24px;
   transition: background var(--transition-normal);
   border-bottom: 1px solid var(--border-color);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
 }
 .header-right {
   display: flex;
@@ -246,8 +281,8 @@ function handleUserCommand(cmd) {
   transition: background var(--transition-normal);
 }
 .breadcrumb {
-  margin-bottom: 16px;
   font-size: 14px;
+  line-height: 1;
 }
 .breadcrumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
   color: var(--text-secondary);

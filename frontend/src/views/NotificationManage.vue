@@ -1,7 +1,6 @@
 <template>
   <div class="notification-manage">
-    <div class="page-header">
-      <h2 class="page-title">通知管理</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <el-button type="primary" @click="showCreate = true">
         <el-icon><Plus /></el-icon>
         发送通知

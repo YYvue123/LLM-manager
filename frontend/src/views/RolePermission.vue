@@ -1,7 +1,6 @@
 <template>
   <div class="role-permission-page">
     <div class="page-header">
-      <h2 class="page-title">权限管理</h2>
       <p class="page-desc">配置角色权限、数据范围，控制页面/按钮显隐与数据可见性</p>
     </div>
 

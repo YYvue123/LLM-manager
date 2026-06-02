@@ -1,7 +1,6 @@
 <template>
   <div class="audit-log-page">
     <div class="page-header">
-      <h2 class="page-title">操作审计</h2>
       <p class="page-desc">记录登录、删除、权限变更等关键操作</p>
     </div>
     <el-card>

@@ -1,7 +1,6 @@
 <template>
   <div class="ce-page">
-    <div class="page-header">
-      <h2 class="page-title">对比评估</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <div class="header-actions">
         <el-button v-if="userStore.hasPermission('model:comparative_eval')" type="primary" plain @click="loadData">
           刷新
@@ -487,7 +486,7 @@ onUnmounted(clearListPoll)
 
 <style scoped>
 .ce-page {
-  padding: 0 4px;
+  padding: 0;
 }
 .page-header {
   display: flex;

@@ -1,7 +1,6 @@
 <template>
   <div class="compute-nodes-page">
     <div class="page-header">
-      <h2 class="page-title">算力节点</h2>
       <p class="page-desc">注册 GPU/昇腾节点，用于任务调度与资源分配；无真实显卡时展示 Mock 数据</p>
       <el-button v-if="userStore.hasPermission('compute_node:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>

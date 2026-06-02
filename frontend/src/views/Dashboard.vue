@@ -1,9 +1,5 @@
 <template>
   <div class="dashboard">
-    <div class="page-header">
-      <h2 class="page-title">仪表盘</h2>
-    </div>
-
     <!-- 概览卡片 -->
     <el-row :gutter="16" class="stats-row">
       <el-col :xs="24" :sm="12" :md="8" :lg="4">

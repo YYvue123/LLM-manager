@@ -1,7 +1,6 @@
 <template>
   <div class="schedule-page">
     <div class="page-header">
-      <h2 class="page-title">模型调度与语义路由</h2>
       <p class="page-desc">能力匹配 + 负载感知调度；根据输入文本进行语义路由与多模型协作链</p>
     </div>
 

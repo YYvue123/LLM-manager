@@ -1,6 +1,44 @@
 /**
  * 全局样式 - 页面标题、布局、卡片等统一规范
  */
+
+/* 基础重置 - 去除浏览器默认 body 边距，避免顶部空白与整页滚动条 */
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+/* 全局滚动条 - 细、无上下三角按钮 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(144, 147, 153, 0.35) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(144, 147, 153, 0.35);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(144, 147, 153, 0.55);
+}
+/* 隐藏滚动条两端的上下/左右三角按钮 */
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 /* 页面标题 - 全站统一 */
 .page-header {
   display: flex;

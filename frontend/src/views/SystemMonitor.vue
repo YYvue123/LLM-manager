@@ -1,7 +1,6 @@
 <template>
   <div class="system-monitor">
-    <div class="page-header">
-      <h2 class="page-title">系统监控</h2>
+    <div class="page-header" style="justify-content: flex-end">
       <div class="header-actions">
         <el-tag type="info" size="small">{{ stats?.system?.platform || '-' }} / {{ stats?.system?.hostname || '-' }}</el-tag>
         <el-button :loading="refreshing" size="small" @click="loadData">
