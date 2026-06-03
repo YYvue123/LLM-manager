@@ -2,6 +2,18 @@
 
 企业内部 LLM 微调管理系统，包含完整前后端、RBAC 权限控制、数据集管理、训练任务与微调模型管理。
 
+## Codex 开发助手配置
+
+项目内置 Codex skills 和 Playwright MCP 配置模板，位于 [`.codex/`](.codex/)。
+
+新开发者 clone 后在仓库根目录执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .codex\install.ps1
+```
+
+安装后重启 Codex 或新开线程，即可使用 `pw-plan`、`pw-generate`、`pw-heal`、`pw-coverage` 等 Playwright 测试工作流。
+
 ## 技术架构
 
 | 模块 | 技术栈 |

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "playwright-test": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "cd /d e:\\llm-manager\\frontend && npx playwright run-test-mcp-server"
+      ]
+    }
+  }
+}
