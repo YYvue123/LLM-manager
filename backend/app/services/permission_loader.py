@@ -39,6 +39,7 @@ RESOURCE_NAMES = {
     "scenario": "业务场景",
     "schedule": "模型调度",
     "compute_node": "算力节点",
+    "prompt_template": "提示词模板",
 }
 
 

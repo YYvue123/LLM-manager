@@ -32,6 +32,7 @@ async def init_db():
         Experiment,
         TaskTemplate,
         Capability,
+        PromptTemplate,
         Scenario,
         RouteRule,
         ComputeNode,
@@ -82,6 +83,7 @@ async def init_db():
             ("finetuned_models", "capability_tags", "ALTER TABLE finetuned_models ADD COLUMN capability_tags VARCHAR(500) DEFAULT '[]'"),
             ("finetuned_models", "scenario_tags", "ALTER TABLE finetuned_models ADD COLUMN scenario_tags VARCHAR(500) DEFAULT '[]'"),
             ("finetuned_models", "deployed_node_id", "ALTER TABLE finetuned_models ADD COLUMN deployed_node_id INTEGER"),
+            ("finetuned_models", "prompt_template_id", "ALTER TABLE finetuned_models ADD COLUMN prompt_template_id INTEGER"),
             ("tasks", "assigned_node_id", "ALTER TABLE tasks ADD COLUMN assigned_node_id INTEGER"),
             ("eval_tasks", "dataset_id", "ALTER TABLE eval_tasks ADD COLUMN dataset_id INTEGER"),
             ("eval_tasks", "baseline_model_id", "ALTER TABLE eval_tasks ADD COLUMN baseline_model_id INTEGER"),
@@ -234,7 +236,7 @@ async def seed_db():
                 db.add(BaseModel(**item))
             await db.commit()
 
-        from app.models import Capability, Scenario
+        from app.models import Capability, Scenario, PromptTemplate
         r = await db.execute(select(Capability).limit(1))
         if not r.scalar_one_or_none():
             for item in [
@@ -245,6 +247,39 @@ async def seed_db():
                 {"code": "reasoning", "name": "逻辑推理", "description": "多步推理与验证", "sort_order": 50},
             ]:
                 db.add(Capability(**item))
+            await db.commit()
+        r = await db.execute(select(PromptTemplate).limit(1))
+        if not r.scalar_one_or_none():
+            for item in [
+                {
+                    "code": "general_chat",
+                    "name": "通用对话",
+                    "category": "chat",
+                    "description": "适用于开放域多轮对话场景",
+                    "system_prompt": "你是一个有帮助、准确且安全的 AI 助手。",
+                    "model_family": "general",
+                    "is_active": 1,
+                },
+                {
+                    "code": "instruction_qa",
+                    "name": "指令问答",
+                    "category": "instruction",
+                    "description": "适用于指令遵循与结构化问答",
+                    "system_prompt": "请严格遵循用户指令，给出简洁、准确的回答。",
+                    "model_family": "general",
+                    "is_active": 1,
+                },
+                {
+                    "code": "rag_qa",
+                    "name": "RAG 知识库问答",
+                    "category": "rag",
+                    "description": "适用于知识库问答；检索上下文由调用方拼入用户消息",
+                    "system_prompt": "你是企业知识库助手。请根据用户提供的上下文回答问题；若信息不足，请明确说明无法回答。",
+                    "model_family": "general",
+                    "is_active": 1,
+                },
+            ]:
+                db.add(PromptTemplate(**item))
             await db.commit()
         r = await db.execute(select(Scenario).limit(1))
         if not r.scalar_one_or_none():

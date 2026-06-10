@@ -10,6 +10,7 @@ from app.models.audit_log import AuditLog
 from app.models.experiment import Experiment
 from app.models.task_template import TaskTemplate
 from app.models.capability import Capability
+from app.models.prompt_template import PromptTemplate
 from app.models.scenario import Scenario
 from app.models.route_rule import RouteRule
 from app.models.compute_node import ComputeNode
@@ -39,6 +40,7 @@ __all__ = [
     "Experiment",
     "TaskTemplate",
     "Capability",
+    "PromptTemplate",
     "Scenario",
     "RouteRule",
     "ComputeNode",

@@ -45,6 +45,10 @@
           <el-icon><Histogram /></el-icon>
           <span>人工模型评估</span>
         </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('prompt_template:list')" index="/prompt-templates">
+          <el-icon><Document /></el-icon>
+          <span>提示词模板管理</span>
+        </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('capability:list')" index="/capabilities">
           <el-icon><CollectionTag /></el-icon>
           <span>能力分类</span>
@@ -148,7 +152,7 @@
 
 <script setup>
 import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, Histogram, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
+import { Sunny, Moon, Monitor, Document, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, Histogram, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'

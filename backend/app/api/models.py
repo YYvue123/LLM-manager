@@ -11,7 +11,7 @@ import uuid
 
 from app.config import settings
 from app.database import get_db
-from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode
+from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
@@ -28,6 +28,31 @@ def _parse_json_list(s: str | None) -> list:
         return out if isinstance(out, list) else []
     except Exception:
         return []
+
+
+async def _prompt_template_fields(db: AsyncSession, template_id: int | None) -> dict:
+    if not template_id:
+        return {
+            "prompt_template_id": None,
+            "prompt_template_name": "",
+            "prompt_template_code": "",
+            "system_prompt": "",
+        }
+    r = await db.execute(select(PromptTemplate).where(PromptTemplate.id == template_id))
+    t = r.scalar_one_or_none()
+    if not t:
+        return {
+            "prompt_template_id": template_id,
+            "prompt_template_name": "",
+            "prompt_template_code": "",
+            "system_prompt": "",
+        }
+    return {
+        "prompt_template_id": t.id,
+        "prompt_template_name": t.name,
+        "prompt_template_code": t.code,
+        "system_prompt": t.system_prompt or "",
+    }
 
 
 def _parse_model_sort(sort_by: str, sort_order: str):
@@ -104,6 +129,11 @@ async def list_models(
     if node_ids:
         nr = await db.execute(select(ComputeNode.id, ComputeNode.name).where(ComputeNode.id.in_(node_ids)))
         node_map = {r[0]: r[1] for r in nr.all()}
+    pt_ids = {getattr(m, "prompt_template_id", None) for m in items if getattr(m, "prompt_template_id", None)}
+    pt_map = {}
+    if pt_ids:
+        ptr = await db.execute(select(PromptTemplate.id, PromptTemplate.name).where(PromptTemplate.id.in_(pt_ids)))
+        pt_map = {r[0]: r[1] for r in ptr.all()}
     return {
         "items": [
             {
@@ -117,6 +147,8 @@ async def list_models(
                 "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
                 "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
                 "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
+                "prompt_template_id": getattr(m, "prompt_template_id", None),
+                "prompt_template_name": pt_map.get(getattr(m, "prompt_template_id", None), "") or "",
                 "dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[0] if m.task_id else "-",
                 "val_dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[1] if m.task_id else "-",
                 "created_at": m.created_at.isoformat(),
@@ -216,6 +248,7 @@ async def get_model(
         nr = await db.execute(select(ComputeNode.name).where(ComputeNode.id == m.deployed_node_id))
         nn = nr.scalar_one_or_none()
         deployed_node_name = nn or ""
+    pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
@@ -228,6 +261,7 @@ async def get_model(
         "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
         "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
         "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
+        **pt_fields,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
         "task_id": m.task_id, "dataset_name": dataset_name, "val_dataset_name": val_dataset_name,
         "loss_history": loss_history,
@@ -310,17 +344,19 @@ class ChatRequest(BaseModel):
 
 
 class DeployRequest(BaseModel):
-    """部署时可选指定算力节点"""
+    """部署时可选指定算力节点与提示词模板"""
     node_id: int | None = None
+    prompt_template_id: int | None = None
 
 
 class ModelMetadataUpdate(BaseModel):
-    """仅更新能力/场景/显存等调度相关元数据"""
+    """更新调度元数据与提示词模板"""
     vram_gb: float | None = None
     quantization_type: str | None = None
     hardware_type: str | None = None
     capability_tags: list[str] | None = None
     scenario_tags: list[str] | None = None
+    prompt_template_id: int | None = None
 
 
 @router.patch("/{model_id}/metadata")
@@ -349,6 +385,12 @@ async def update_model_metadata(
         m.capability_tags = json.dumps(data.capability_tags)
     if data.scenario_tags is not None:
         m.scenario_tags = json.dumps(data.scenario_tags)
+    if "prompt_template_id" in data.model_fields_set:
+        if data.prompt_template_id:
+            tr = await db.execute(select(PromptTemplate).where(PromptTemplate.id == data.prompt_template_id, PromptTemplate.is_active == 1))
+            if not tr.scalar_one_or_none():
+                raise HTTPException(400, "提示词模板不存在或未启用")
+        m.prompt_template_id = data.prompt_template_id
     await db.commit()
     await log_audit(db, "model", "update_metadata", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
@@ -417,6 +459,12 @@ async def deploy_model(
     if m.deployed:
         raise HTTPException(400, "模型已部署")
     node_id = body.node_id if body else None
+    prompt_template_id = body.prompt_template_id if body else None
+    if prompt_template_id:
+        tr = await db.execute(select(PromptTemplate).where(PromptTemplate.id == prompt_template_id, PromptTemplate.is_active == 1))
+        if not tr.scalar_one_or_none():
+            raise HTTPException(400, "提示词模板不存在或未启用")
+        m.prompt_template_id = prompt_template_id
     deployed_node_id = None
     endpoint = f"http://localhost:8000/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
     if node_id:

@@ -33,4 +33,5 @@ class FinetunedModel(Base):
     hardware_type: Mapped[str] = mapped_column(String(32), default="nvidia")
     capability_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array
     scenario_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array
+    prompt_template_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 关联提示词模板
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

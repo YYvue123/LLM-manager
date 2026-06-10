@@ -23,6 +23,7 @@ const routes = [
       { path: 'evaluations', name: 'Evaluations', component: () => import('@/views/Evaluations.vue'), meta: { permission: 'model:evaluate', title: '自动化模型评估' } },
       { path: 'comparative-eval', name: 'ComparativeEvalList', component: () => import('@/views/ComparativeEvalList.vue'), meta: { permission: 'model:comparative_eval', title: '人工模型评估' } },
       { path: 'comparative-eval/:taskId', name: 'ComparativeEvalWorkspace', component: () => import('@/views/ComparativeEvalWorkspace.vue'), meta: { permission: 'model:comparative_eval', title: '人工模型评估工作台' } },
+      { path: 'prompt-templates', name: 'PromptTemplateManage', component: () => import('@/views/PromptTemplateManage.vue'), meta: { permission: 'prompt_template:list', title: '提示词模板管理' } },
       { path: 'capabilities', name: 'CapabilityManage', component: () => import('@/views/CapabilityManage.vue'), meta: { permission: 'capability:list', title: '能力分类' } },
       { path: 'scenarios', name: 'ScenarioManage', component: () => import('@/views/ScenarioManage.vue'), meta: { permission: 'scenario:list', title: '业务场景' } },
       { path: 'schedule', name: 'ModelSchedule', component: () => import('@/views/ModelSchedule.vue'), meta: { permission: 'schedule:view', title: '模型调度' } },

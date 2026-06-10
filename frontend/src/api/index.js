@@ -165,6 +165,18 @@ export const auditApi = {
   list: (params) => request.get('/audit', { params })
 }
 
+// 提示词模板
+export const promptTemplatesApi = {
+  meta: () => request.get('/prompt-templates/meta'),
+  list: (params) => request.get('/prompt-templates', { params }),
+  listOptions: (params) => request.get('/prompt-templates/options', { params }),
+  get: (id) => request.get(`/prompt-templates/${id}`),
+  create: (data) => request.post('/prompt-templates', data),
+  update: (id, data) => request.put(`/prompt-templates/${id}`, data),
+  delete: (id) => request.delete(`/prompt-templates/${id}`),
+  preview: (id, data) => request.post(`/prompt-templates/${id}/preview`, data)
+}
+
 // 能力分类
 export const capabilitiesApi = {
   list: () => request.get('/capabilities'),

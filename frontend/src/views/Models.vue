@@ -131,6 +131,10 @@
         <el-descriptions-item label="硬件类型">{{ detail.hardware_type === 'ascend' ? '昇腾' : (detail.hardware_type || 'NVIDIA') }}</el-descriptions-item>
         <el-descriptions-item label="能力标签">{{ (detail.capability_tags && detail.capability_tags.length) ? detail.capability_tags.join(', ') : '-' }}</el-descriptions-item>
         <el-descriptions-item label="场景标签">{{ (detail.scenario_tags && detail.scenario_tags.length) ? detail.scenario_tags.join(', ') : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="提示词模板">{{ detail.prompt_template_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.system_prompt" label="提示词" :span="2">
+          <pre class="prompt-preview">{{ detail.system_prompt }}</pre>
+        </el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.task_id" label="来源任务">
@@ -232,6 +236,11 @@
               <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡)`" :value="n.id" />
             </el-select>
           </el-form-item>
+          <el-form-item label="提示词模板">
+            <el-select v-model="deployPromptTemplateId" placeholder="选择部署时绑定的提示词模板" clearable filterable style="width: 100%">
+              <el-option v-for="t in promptTemplateOptions" :key="t.id" :label="`${t.name} (${t.category_label})`" :value="t.id" />
+            </el-select>
+          </el-form-item>
         </el-form>
       </template>
       <template #footer>
@@ -269,6 +278,11 @@
             <el-option v-for="s in scenarioOptions" :key="s.code" :label="s.name" :value="s.code" />
           </el-select>
         </el-form-item>
+        <el-form-item label="提示词模板">
+          <el-select v-model="metadataForm.prompt_template_id" placeholder="选择绑定的提示词模板" clearable filterable style="width: 100%">
+            <el-option v-for="t in promptTemplateOptions" :key="t.id" :label="`${t.name} (${t.category_label})`" :value="t.id" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showMetadataForm = false">取消</el-button>
@@ -300,7 +314,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
-import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi } from '@/api'
+import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi, promptTemplatesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 
@@ -339,7 +353,7 @@ const evalDatasetOptions = ref([])
 const evalSubmitting = ref(false)
 const showMetadataForm = ref(false)
 const metadataFormRef = ref()
-const metadataForm = ref({ vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [] })
+const metadataForm = ref({ vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [], prompt_template_id: null })
 const metadataSubmitting = ref(false)
 const metadataModelId = ref(null)
 const capabilityOptions = ref([])
@@ -347,7 +361,9 @@ const scenarioOptions = ref([])
 const showDeployDialog = ref(false)
 const deployTarget = ref(null)
 const deployNodeId = ref(null)
+const deployPromptTemplateId = ref(null)
 const computeNodeOptions = ref([])
+const promptTemplateOptions = ref([])
 
 function formatDate(s) {
   if (!s) return '-'
@@ -475,14 +491,15 @@ function openMetadataEdit(d) {
     quantization_type: d.quantization_type || '',
     hardware_type: d.hardware_type || 'nvidia',
     capability_tags: Array.isArray(d.capability_tags) ? [...d.capability_tags] : [],
-    scenario_tags: Array.isArray(d.scenario_tags) ? [...d.scenario_tags] : []
+    scenario_tags: Array.isArray(d.scenario_tags) ? [...d.scenario_tags] : [],
+    prompt_template_id: d.prompt_template_id || null,
   }
   showMetadataForm.value = true
 }
 
 function resetMetadataForm() {
   metadataModelId.value = null
-  metadataForm.value = { vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [] }
+  metadataForm.value = { vram_gb: null, quantization_type: '', hardware_type: 'nvidia', capability_tags: [], scenario_tags: [], prompt_template_id: null }
 }
 
 async function submitMetadata() {
@@ -594,6 +611,7 @@ function drawMetricsChart() {
 async function handleDeploy(row) {
   deployTarget.value = row
   deployNodeId.value = null
+  deployPromptTemplateId.value = row.prompt_template_id || null
   showDeployDialog.value = true
 }
 
@@ -601,11 +619,15 @@ async function confirmDeploy() {
   if (!deployTarget.value) return
   deployingId.value = deployTarget.value.id
   try {
-    const res = await modelsApi.deploy(deployTarget.value.id, deployNodeId.value ? { node_id: deployNodeId.value } : {})
+    const deployPayload = {}
+    if (deployNodeId.value) deployPayload.node_id = deployNodeId.value
+    if (deployPromptTemplateId.value) deployPayload.prompt_template_id = deployPromptTemplateId.value
+    const res = await modelsApi.deploy(deployTarget.value.id, deployPayload)
     ElMessage.success('部署成功')
     showDeployDialog.value = false
     deployTarget.value = null
     deployNodeId.value = null
+    deployPromptTemplateId.value = null
     loadData()
     if (res.endpoint) copyEndpoint(res.endpoint)
   } catch (e) {
@@ -660,6 +682,9 @@ onMounted(async () => {
   try {
     computeNodeOptions.value = await computeNodesApi.listOptions() || []
   } catch { computeNodeOptions.value = [] }
+  try {
+    promptTemplateOptions.value = await promptTemplatesApi.listOptions() || []
+  } catch { promptTemplateOptions.value = [] }
   loadData()
 })
 </script>
@@ -733,5 +758,17 @@ onMounted(async () => {
 .deploy-target-name {
   margin: 0 0 16px;
   font-weight: 500;
+}
+.prompt-preview {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 120px;
+  overflow-y: auto;
 }
 </style>

@@ -137,6 +137,7 @@ LLM-manager/
 
 ```bash
 cd backend
+ .venv\Scripts\activate
 pip install -r requirements.txt   # 含 psutil，用于系统监控
 python init_db.py    # 初始化数据库（表结构、RBAC、默认用户、示例基础模型）
 python run.py        # 启动后端，默认 http://localhost:8000
