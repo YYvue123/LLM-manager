@@ -42,7 +42,8 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
 | 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点**（不选则调度器自动分配）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点**展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点**、一键部署/停止、复制 endpoint、**推理测试**（网关按节点路由，响应带路由节点）、删除；**发起评估**；显示创建人 |
+| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点与提示词模板**、一键部署/停止、复制 endpoint、**推理测试**（网关按节点路由，响应带路由节点）、详情展示绑定提示词、**编辑元数据**可改模板；删除；**发起评估**；显示创建人 |
+| **提示词模板管理** | **System 提示词** CRUD（分类、模型族、启用/停用）；预置通用对话/指令问答/RAG 等模板；**一键部署**与**元数据编辑**时可绑定；用户侧消息由推理调用方传入，不在模板中配置；需 `prompt_template:list` 等权限 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
 | **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本（图/音/视频，`/api/datasets/.../media` 鉴权加载）；**Mock 双路输出**与**三路裁判轴**（基线↔微调、微调↔GT、基线↔GT）；人工评审与报告（样本等权聚合）；基线展示名优先**已选远程配置**（配置名与 API model 去重）。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
@@ -61,7 +62,8 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 |--------|------|
 | **能力分类** | 维护能力 Taxonomy（如语义解析、文本生成、问答、指令遵循、逻辑推理）。基础模型与微调模型可绑定多个能力标签（code），用于调度检索。 |
 | **业务场景** | 维护业务场景（如维修决策、调度指令、手册查询、电报解析）。模型可绑定场景标签，与能力一起构成「任务—场景—能力—模型」映射。 |
-| **基础/微调模型扩展** | 模型支持 **显存(GB)**、**量化类型**（无/AWQ/GPTQ）、**硬件类型**（NVIDIA/昇腾）、**能力标签**、**场景标签**。基础模型在新增/编辑时配置；微调模型在详情中通过「编辑元数据」配置。 |
+| **基础/微调模型扩展** | 模型支持 **显存(GB)**、**量化类型**（无/AWQ/GPTQ）、**硬件类型**（NVIDIA/昇腾）、**能力标签**、**场景标签**、**提示词模板**（微调模型部署或编辑元数据时绑定）。基础模型在新增/编辑时配置调度标签；微调模型在详情中通过「编辑元数据」配置。 |
+| **提示词模板** | 独立菜单维护 System 提示词；部署与推理时注入 system 角色，user 内容由业务/推理端自行组织。 |
 | **模型调度** | 「模型调度」页提供 **能力调度**：按能力、场景、来源（基础/微调/全部）、最大显存筛选候选模型，并按「已部署优先、显存更小优先」排序，同时展示当前 GPU 负载。 |
 | **语义路由** | 同一页提供 **语义路由**：输入业务文本后，根据关键词规则匹配建议的**场景**与**能力**；若规则配置了**模型链**，则返回有序的推荐模型列表（多模型协作链）。未配置模型链时，提示可前往「能力调度」按场景与能力获取推荐。 |
 | **语义路由规则** | 在「模型调度」页下方可对 **语义路由规则** 进行增删改：规则包含名称、关键词（逗号分隔）、建议场景、建议能力、**模型链**（按顺序选择基础模型/微调模型）、排序。命中规则后即可返回对应场景、能力与模型链。 |
@@ -78,8 +80,10 @@ LLM-manager/
 │   │   │   ├── tasks.py      # 训练任务
 │   │   │   ├── base_models.py
 │   │   │   ├── models.py     # 微调模型
+│   │   │   ├── prompt_templates.py   # 提示词模板
 │   │   │   ├── evaluations.py   # 模型评估（创建/列表/详情/停止）
 │   │   │   ├── comparative_eval.py   # 多模型对比评估（任务/样本/灌入/裁判/报告/远程配置）
+│   │   │   ├── capabilities.py / scenarios.py / schedule.py / semantic_router.py
 │   │   │   ├── users.py
 │   │   │   ├── roles.py      # 角色权限
 │   │   │   ├── dashboard.py
@@ -88,6 +92,7 @@ LLM-manager/
 │   │   │   └── compute_nodes.py    # 算力节点 CRUD、节点设备状态
 │   │   ├── models/           # SQLAlchemy 模型
 │   │   │   ├── compute_node.py    # 算力节点表
+│   │   │   ├── prompt_template.py   # 提示词模板表
 │   │   │   └── model_evaluation.py   # 评估任务表
 │   │   ├── services/         # RBAC、权限加载、训练模拟、评估执行、算力采集与调度
 │   │   │   ├── device_info.py      # GPU/昇腾设备信息（真实或 Mock 自动切换）
@@ -113,6 +118,7 @@ LLM-manager/
 │   │   │   ├── Evaluations.vue    # 模型评估列表
 │   │   │   ├── EvaluationDetail.vue   # 评估报告
 │   │   │   ├── ComparativeEvalList.vue / ComparativeEvalWorkspace.vue   # 对比评估
+│   │   │   ├── PromptTemplateManage.vue   # 提示词模板管理
 │   │   │   └── ...
 │   │   ├── components/
 │   │   │   ├── EvaluationForm.vue   # 评估表单（可复用）
@@ -137,7 +143,7 @@ LLM-manager/
 
 ```bash
 cd backend
- .venv\Scripts\activate
+.venv\Scripts\activate   # Windows；Linux/macOS 用 source .venv/bin/activate
 pip install -r requirements.txt   # 含 psutil，用于系统监控
 python init_db.py    # 初始化数据库（表结构、RBAC、默认用户、示例基础模型）
 python run.py        # 启动后端，默认 http://localhost:8000

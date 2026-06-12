@@ -52,4 +52,4 @@ cd frontend && npm run collect-permissions
 
 Permission code format:
 - Use `resource:action`, such as `model:inference` or `dataset:download`.
-- Keep `resource` aligned with existing modules: `dataset`, `task`, `model`, `base_model`, `user`, `role`, `notification`, `system_monitor`.
+- Keep `resource` aligned with existing modules: `dataset`, `task`, `model`, `base_model`, `prompt_template`, `capability`, `scenario`, `compute_node`, `user`, `role`, `notification`, `system_monitor`.

@@ -61,4 +61,4 @@ cd frontend && npm run collect-permissions
 ## 权限码格式
 
 - `resource:action`，如 `model:inference`、`dataset:download`
-- resource 与现有模块一致：dataset、task、model、base_model、user、role、notification、system_monitor
+- resource 与现有模块一致：dataset、task、model、base_model、prompt_template、capability、scenario、compute_node、user、role、notification、system_monitor

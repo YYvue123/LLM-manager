@@ -151,9 +151,9 @@
 | GET | `/api/models/{id}` | 详情（lineage、训练参数、MLflow 指标等） |
 | GET | `/api/models/{id}/files` | 模型文件列表 |
 | GET | `/api/models/{id}/download` | 下载指定文件（query: `file=adapter_model.safetensors` 等） |
-| PATCH | `/api/models/{id}/metadata` | 更新元数据（能力/场景标签、显存等） |
-| POST | `/api/models/{id}/chat` | 在线推理（OpenAI 兼容 messages） |
-| POST | `/api/models/{id}/deploy` | 一键部署（可传 node_id） |
+| PATCH | `/api/models/{id}/metadata` | 更新元数据（能力/场景标签、显存、`prompt_template_id` 等） |
+| POST | `/api/models/{id}/chat` | 在线推理（body: `prompt`；当前 Mock） |
+| POST | `/api/models/{id}/deploy` | 一键部署（body 可选 `node_id`、`prompt_template_id`） |
 | POST | `/api/models/{id}/undeploy` | 停止部署 |
 | GET | `/api/models/{id}/evaluations` | 该模型下的评估记录列表 |
 | DELETE | `/api/models/{id}` | 删除 |
@@ -206,7 +206,24 @@
 
 ---
 
-### 2.10 能力分类、业务场景、模型调度、算力节点
+### 2.10 提示词模板
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/prompt-templates/meta` | 分类与模型族元数据 |
+| GET | `/api/prompt-templates` | 列表（search/category/is_active/排序） |
+| GET | `/api/prompt-templates/options` | 下拉选项（`active_only` 默认 true） |
+| GET | `/api/prompt-templates/{id}` | 详情 |
+| POST | `/api/prompt-templates` | 新建（body: code、name、category、system_prompt 等） |
+| PUT | `/api/prompt-templates/{id}` | 更新 |
+| DELETE | `/api/prompt-templates/{id}` | 删除（被微调模型引用时拒绝） |
+| POST | `/api/prompt-templates/{id}/preview` | 预览 System 提示词 |
+
+权限：`prompt_template:list|view|create|edit|delete`。模板仅含 **System 提示词**；用户消息由推理调用方在运行时传入。
+
+---
+
+### 2.11 能力分类、业务场景、模型调度、算力节点
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -223,7 +240,7 @@
 
 ---
 
-### 2.11 语义路由
+### 2.12 语义路由
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -236,7 +253,7 @@
 
 ---
 
-### 2.12 通知与审计
+### 2.13 通知与审计
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
