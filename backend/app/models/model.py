@@ -23,6 +23,10 @@ class FinetunedModel(Base):
     deployed: Mapped[int] = mapped_column(Integer, default=0)
     endpoint: Mapped[str] = mapped_column(String(500), default="")
     deployed_node_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 部署所在算力节点，网关路由用
+    deployed_gpu_indexes: Mapped[str] = mapped_column(Text, default="[]")  # 部署占用的具体 GPU index 列表，JSON 数组
+    last_inference_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # 最近一次推理时间
+    last_inference_prompt: Mapped[str] = mapped_column(Text, default="")  # 最近一次推理的 prompt
+    last_inference_result: Mapped[str] = mapped_column(Text, default="")  # 最近一次推理的回复
     lineage: Mapped[str] = mapped_column(String(500), default="")
     task_id: Mapped[int] = mapped_column(Integer, nullable=True)
     training_config: Mapped[str] = mapped_column(Text, default="{}")  # JSON 训练参数（从 task 复制）

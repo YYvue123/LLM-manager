@@ -210,6 +210,7 @@ export const computeNodesApi = {
   listOptions: () => request.get('/compute-nodes/options'),
   get: (id) => request.get(`/compute-nodes/${id}`),
   getStats: (id) => request.get(`/compute-nodes/${id}/stats`),
+  getGpuUsage: (id) => request.get(`/compute-nodes/${id}/gpu-usage`),
   create: (data) => request.post('/compute-nodes', data),
   update: (id, data) => request.patch(`/compute-nodes/${id}`, data),
   delete: (id) => request.delete(`/compute-nodes/${id}`)

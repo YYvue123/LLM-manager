@@ -123,10 +123,11 @@
   "source_id": 1,
   "dataset_id": 1,
   "val_dataset_id": null,
-  "gpu_count": 1,
+  "gpu_count": 2,
   "training_config": {},
   "experiment_id": null,
-  "assigned_node_id": null
+  "assigned_node_id": 1,
+  "assigned_gpu_indexes": [0, 1]
 }
 ```
 
@@ -135,8 +136,11 @@
 - `training_config`：可选，不传则使用默认训练参数；可参考 `GET /api/tasks/training-params-spec` 的 `defaults` 与 `presets`。
 - `experiment_id`：可选，实验分组 ID。
 - `assigned_node_id`：可选，指定算力节点；不传则自动调度。
+- `assigned_gpu_indexes`：可选，节点内具体 GPU 索引数组。传值时必须同时传 `assigned_node_id`，且长度需等于 `gpu_count`；不传则由节点内部调度。
 
-**创建任务响应示例**：`{"id": 123, "name": "my-finetune-run", "status": "pending", "assigned_node_id": 1, "assigned_node_name": "node-1"}`
+**创建任务响应示例**：`{"id": 123, "name": "my-finetune-run", "status": "pending", "assigned_node_id": 1, "assigned_node_name": "node-1", "assigned_gpu_indexes": [0, 1]}`
+
+任务列表/详情新增字段：`assigned_gpu_indexes`（数组，未指定 GPU 时为 `[]`）。
 
 **列表常用查询参数**：`page`, `page_size`, `status`, `search`, `gpu_count`, `experiment_id`, `dataset_id`, `created_by`, `created_at_start`, `created_at_end`, `sort_by`, `sort_order`。
 
@@ -152,13 +156,27 @@
 | GET | `/api/models/{id}/files` | 模型文件列表 |
 | GET | `/api/models/{id}/download` | 下载指定文件（query: `file=adapter_model.safetensors` 等） |
 | PATCH | `/api/models/{id}/metadata` | 更新元数据（能力/场景标签、显存、`prompt_template_id` 等） |
-| POST | `/api/models/{id}/chat` | 在线推理（body: `prompt`；当前 Mock） |
-| POST | `/api/models/{id}/deploy` | 一键部署（body 可选 `node_id`、`prompt_template_id`） |
-| POST | `/api/models/{id}/undeploy` | 停止部署 |
+| POST | `/api/models/{id}/chat` | 在线推理（body: `prompt`；当前 Mock）。**自动持久化最近一次 prompt/result/时间**，列表与详情会回显 |
+| POST | `/api/models/{id}/deploy` | 一键部署（body 可选 `node_id`、`gpu_indexes`、`prompt_template_id`） |
+| POST | `/api/models/{id}/undeploy` | 停止部署（同时清空 `deployed_node_id` 与 `deployed_gpu_indexes`） |
 | GET | `/api/models/{id}/evaluations` | 该模型下的评估记录列表 |
 | DELETE | `/api/models/{id}` | 删除 |
 
 **列表常用查询参数**：`page`, `page_size`, `search`, `deployed`, `created_by`, `created_at_start`, `created_at_end`, `sort_by`, `sort_order`。
+
+**部署请求体（POST /api/models/{id}/deploy）**
+
+```json
+{ "node_id": 1, "gpu_indexes": [0, 1], "prompt_template_id": 3 }
+```
+
+- `node_id`：可选，指定算力节点；不传时由网关按可用节点路由。
+- `gpu_indexes`：可选，节点内具体 GPU 索引数组；必须同时传 `node_id`，超出节点 `device_count` 将返回 400。
+- `prompt_template_id`：可选，部署时绑定的提示词模板。
+
+**响应**：`{ "endpoint": "...", "deployed_node_id": 1, "deployed_gpu_indexes": [0, 1] }`。
+
+**列表/详情新增字段**：`endpoint`、`task_id` + `task_name`（来源训练任务）、`deployed_node_id` + `deployed_node_name`、`deployed_gpu_indexes`、`last_inference_at`、`last_inference_prompt`、`last_inference_result`。
 
 ---
 
@@ -234,9 +252,11 @@
 | GET | `/api/schedule/candidates` | 调度候选模型 |
 | GET | `/api/schedule/schedule` | 调度结果 |
 | GET | `/api/schedule/gpu-load` | GPU 负载 |
-| GET/POST/PATCH/DELETE | `/api/compute-nodes` | 算力节点 CRUD |
-| GET | `/api/compute-nodes/options` | 节点下拉选项 |
-| GET | `/api/compute-nodes/{id}/stats` | 节点统计 |
+| GET/POST/PATCH/DELETE | `/api/compute-nodes` | 算力节点 CRUD；列表/详情返回 `gpu_total`、`gpu_used`、`gpu_used_indexes`、`active_task_count`、`deployed_model_count`、`active_tasks`、`deployed_models` |
+| GET | `/api/compute-nodes/options` | 节点下拉选项（含 `gpu_used`、`gpu_used_indexes`，供前端选具体 GPU） |
+| GET | `/api/compute-nodes/{id}` | 节点详情，额外返回 `gpus: [{index, in_use, assignments}]` |
+| GET | `/api/compute-nodes/{id}/stats` | 节点设备实时状态（nvidia-smi / npu-smi，无硬件时 Mock） |
+| GET | `/api/compute-nodes/{id}/gpu-usage` | 节点每张 GPU 的占用聚合：`{ device_count, gpu_used_indexes, gpus, active_tasks, deployed_models }`；前端"选具体 GPU"使用 |
 
 ---
 
@@ -358,11 +378,11 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 curl -s -H "Authorization: Bearer $TOKEN" \
   "${API_BASE}/models?page=1&page_size=10"
 
-# 对指定模型发起部署（可选 node_id）
+# 对指定模型发起部署（可选 node_id、gpu_indexes、prompt_template_id）
 curl -s -X POST -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   "${API_BASE}/models/1/deploy" \
-  -d '{}'
+  -d '{"node_id":1,"gpu_indexes":[0,1]}'
 ```
 
 ### 3.6 发起模型评估并轮询结果（Shell）

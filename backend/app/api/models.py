@@ -1,7 +1,7 @@
 """微调模型管理 API"""
 import json
 import os
-import os
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from fastapi.responses import FileResponse
@@ -28,6 +28,17 @@ def _parse_json_list(s: str | None) -> list:
         return out if isinstance(out, list) else []
     except Exception:
         return []
+
+
+def _parse_int_list(s: str | None) -> list[int]:
+    out = _parse_json_list(s)
+    res = []
+    for v in out:
+        try:
+            res.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return res
 
 
 async def _prompt_template_fields(db: AsyncSession, template_id: int | None) -> dict:
@@ -109,11 +120,13 @@ async def list_models(
         creator_map = {r[0]: r[1] for r in ur.all()}
     task_ids = [m.task_id for m in items if m.task_id]
     task_dataset_map = {}
+    task_name_map: dict[int, str] = {}
     if task_ids:
-        tr = await db.execute(select(Task.id, Task.dataset_id, Task.val_dataset_id).where(Task.id.in_(task_ids)))
-        task_rows = {r[0]: (r[1], r[2]) for r in tr.all()}
+        tr = await db.execute(select(Task.id, Task.name, Task.dataset_id, Task.val_dataset_id).where(Task.id.in_(task_ids)))
+        task_rows = {r[0]: (r[1], r[2], r[3]) for r in tr.all()}
         all_ds_ids = set()
-        for tid, (did, vid) in task_rows.items():
+        for tid, (tname, did, vid) in task_rows.items():
+            task_name_map[tid] = tname or ""
             if did:
                 all_ds_ids.add(did)
             if vid:
@@ -122,7 +135,7 @@ async def list_models(
         if all_ds_ids:
             dsr = await db.execute(select(Dataset.id, Dataset.name).where(Dataset.id.in_(all_ds_ids)))
             ds_map = {r[0]: r[1] for r in dsr.all()}
-        for tid, (did, vid) in task_rows.items():
+        for tid, (tname, did, vid) in task_rows.items():
             task_dataset_map[tid] = (ds_map.get(did, "-") if did else "-", ds_map.get(vid, "-") if vid else "-")
     node_ids = {getattr(m, "deployed_node_id", None) for m in items if getattr(m, "deployed_node_id", None)}
     node_map = {}
@@ -142,6 +155,7 @@ async def list_models(
                 "deployed": bool(m.deployed), "endpoint": m.endpoint,
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
+                "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
                 "vram_gb": getattr(m, "vram_gb", None),
                 "quantization_type": getattr(m, "quantization_type", "") or "",
                 "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
@@ -151,6 +165,11 @@ async def list_models(
                 "prompt_template_name": pt_map.get(getattr(m, "prompt_template_id", None), "") or "",
                 "dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[0] if m.task_id else "-",
                 "val_dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[1] if m.task_id else "-",
+                "task_id": m.task_id,
+                "task_name": task_name_map.get(m.task_id, "") if m.task_id else "",
+                "last_inference_at": m.last_inference_at.isoformat() if getattr(m, "last_inference_at", None) else None,
+                "last_inference_prompt": getattr(m, "last_inference_prompt", "") or "",
+                "last_inference_result": getattr(m, "last_inference_result", "") or "",
                 "created_at": m.created_at.isoformat(),
                 "created_by": getattr(m, "created_by", None),
                 "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
@@ -232,17 +251,20 @@ async def get_model(
     except Exception:
         pass
     dataset_name, val_dataset_name = "-", "-"
+    task_name = ""
     if m.task_id:
-        tr = await db.execute(select(Task.dataset_id, Task.val_dataset_id).where(Task.id == m.task_id))
+        tr = await db.execute(select(Task.name, Task.dataset_id, Task.val_dataset_id).where(Task.id == m.task_id))
         task_row = tr.first()
-        if task_row and task_row[0]:
-            dr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[0]))
-            dn = dr.scalars().first()
-            dataset_name = dn if dn else "-"
-        if task_row and task_row[1]:
-            vr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[1]))
-            vn = vr.scalars().first()
-            val_dataset_name = vn if vn else "-"
+        if task_row:
+            task_name = task_row[0] or ""
+            if task_row[1]:
+                dr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[1]))
+                dn = dr.scalars().first()
+                dataset_name = dn if dn else "-"
+            if task_row[2]:
+                vr = await db.execute(select(Dataset.name).where(Dataset.id == task_row[2]))
+                vn = vr.scalars().first()
+                val_dataset_name = vn if vn else "-"
     deployed_node_name = ""
     if getattr(m, "deployed_node_id", None):
         nr = await db.execute(select(ComputeNode.name).where(ComputeNode.id == m.deployed_node_id))
@@ -255,6 +277,7 @@ async def get_model(
         "deployed": bool(m.deployed), "endpoint": m.endpoint,
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
+        "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
         "vram_gb": getattr(m, "vram_gb", None),
         "path": m.path,
         "quantization_type": getattr(m, "quantization_type", "") or "",
@@ -263,7 +286,11 @@ async def get_model(
         "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
         **pt_fields,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
-        "task_id": m.task_id, "dataset_name": dataset_name, "val_dataset_name": val_dataset_name,
+        "task_id": m.task_id, "task_name": task_name,
+        "dataset_name": dataset_name, "val_dataset_name": val_dataset_name,
+        "last_inference_at": m.last_inference_at.isoformat() if getattr(m, "last_inference_at", None) else None,
+        "last_inference_prompt": getattr(m, "last_inference_prompt", "") or "",
+        "last_inference_result": getattr(m, "last_inference_result", "") or "",
         "loss_history": loss_history,
         "mlflow_metrics": mlflow_metrics,
         "training_config": training_config,
@@ -344,8 +371,9 @@ class ChatRequest(BaseModel):
 
 
 class DeployRequest(BaseModel):
-    """部署时可选指定算力节点与提示词模板"""
+    """部署时可选指定算力节点、占用 GPU 与提示词模板"""
     node_id: int | None = None
+    gpu_indexes: list[int] | None = None  # 部署占用的具体 GPU index 列表
     prompt_template_id: int | None = None
 
 
@@ -431,12 +459,18 @@ async def chat_inference(
     mock_content = f"[模拟回复] 针对您的问题「{prompt[:50]}{'...' if len(prompt) > 50 else ''}」，当前为 Mock 推理模式。接入真实推理服务后此处将返回模型的实际输出。"
     if routed_node_id:
         mock_content += f" [网关已路由至节点: {routed_node_name}]"
+    # 持久化最近一次推理，便于在列表/详情中展示
+    m.last_inference_at = datetime.utcnow()
+    m.last_inference_prompt = prompt[:2000]
+    m.last_inference_result = mock_content[:4000]
+    await db.commit()
     return {
         "content": mock_content,
         "model": m.name,
         "prompt": prompt,
         "routed_node_id": routed_node_id,
         "routed_node_name": routed_node_name,
+        "last_inference_at": m.last_inference_at.isoformat(),
     }
 
 
@@ -460,6 +494,7 @@ async def deploy_model(
         raise HTTPException(400, "模型已部署")
     node_id = body.node_id if body else None
     prompt_template_id = body.prompt_template_id if body else None
+    gpu_indexes = list(body.gpu_indexes) if body and body.gpu_indexes else []
     if prompt_template_id:
         tr = await db.execute(select(PromptTemplate).where(PromptTemplate.id == prompt_template_id, PromptTemplate.is_active == 1))
         if not tr.scalar_one_or_none():
@@ -476,13 +511,25 @@ async def deploy_model(
         host = (node.host or "").strip() or "localhost"
         port = (node.port or 0) or 8000
         endpoint = f"http://{host}:{port}/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
+        if gpu_indexes:
+            valid_max = (node.device_count or 0) - 1
+            for idx in gpu_indexes:
+                if not isinstance(idx, int) or idx < 0 or (valid_max >= 0 and idx > valid_max):
+                    raise HTTPException(400, f"GPU 索引 {idx} 越界，节点共 {node.device_count or 0} 卡")
+    elif gpu_indexes:
+        raise HTTPException(400, "未指定算力节点时不可选择 GPU")
     m.deployed = 1
     m.endpoint = endpoint
     m.deployed_node_id = deployed_node_id
+    m.deployed_gpu_indexes = json.dumps(sorted(set(gpu_indexes))) if gpu_indexes else "[]"
     await db.commit()
     await log_audit(db, "model", "deploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
-    return {"endpoint": endpoint, "deployed_node_id": deployed_node_id}
+    return {
+        "endpoint": endpoint,
+        "deployed_node_id": deployed_node_id,
+        "deployed_gpu_indexes": _parse_int_list(m.deployed_gpu_indexes),
+    }
 
 
 @router.post("/{model_id}/undeploy")
@@ -502,6 +549,7 @@ async def undeploy_model(
     m.deployed = 0
     m.endpoint = ""
     m.deployed_node_id = None
+    m.deployed_gpu_indexes = "[]"
     await db.commit()
     await log_audit(db, "model", "undeploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()

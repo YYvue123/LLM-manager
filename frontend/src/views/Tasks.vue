@@ -70,6 +70,14 @@
         <el-table-column prop="assigned_node_name" label="分配节点" width="120">
           <template #default="{ row }">{{ row.assigned_node_name || '-' }}</template>
         </el-table-column>
+        <el-table-column label="分配 GPU" width="160">
+          <template #default="{ row }">
+            <span v-if="row.assigned_gpu_indexes && row.assigned_gpu_indexes.length">
+              <el-tag v-for="i in row.assigned_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
+            </span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="120" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
@@ -166,12 +174,29 @@
           </el-select>
         </el-form-item>
         <el-form-item label="GPU 数量" prop="gpu_count">
-          <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" />
+          <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" @change="onGpuCountChange" />
         </el-form-item>
         <el-form-item label="算力节点">
-          <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%">
-            <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡)`" :value="n.id" />
+          <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%" @change="onAssignedNodeChange">
+            <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="createForm.assigned_node_id" label="指定 GPU">
+          <div v-if="assignedGpuLoading" class="gpu-loading">加载 GPU 占用中...</div>
+          <div v-else>
+            <el-checkbox-group v-model="createForm.assigned_gpu_indexes">
+              <el-checkbox
+                v-for="g in assignedNodeGpus"
+                :key="g.index"
+                :label="g.index"
+                :disabled="(g.in_use && !createForm.assigned_gpu_indexes.includes(g.index)) || (createForm.assigned_gpu_indexes.length >= createForm.gpu_count && !createForm.assigned_gpu_indexes.includes(g.index))"
+              >
+                GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（占用中）</span>
+              </el-checkbox>
+            </el-checkbox-group>
+            <div v-if="assignedNodeGpus.length === 0" class="gpu-empty-hint">该节点暂无 GPU 数据</div>
+            <div class="gpu-tip">需勾选 {{ createForm.gpu_count }} 张 GPU；不勾选则由节点内部调度</div>
+          </div>
         </el-form-item>
 
         <el-divider content-position="left">训练超参数</el-divider>
@@ -313,6 +338,12 @@
           <el-descriptions-item label="实验分组">{{ detail.experiment_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
           <el-descriptions-item label="分配节点">{{ detail.assigned_node_name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="分配 GPU">
+            <span v-if="detail.assigned_gpu_indexes && detail.assigned_gpu_indexes.length">
+              <el-tag v-for="i in detail.assigned_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
+            </span>
+            <span v-else>-</span>
+          </el-descriptions-item>
           <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
@@ -464,8 +495,11 @@ const createForm = reactive({
   experiment_id: null,
   gpu_count: 1,
   assigned_node_id: null,
+  assigned_gpu_indexes: [],
   training_config: {}
 })
+const assignedNodeGpus = ref([])
+const assignedGpuLoading = ref(false)
 const createRules = {
   name: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
   source_type: [{ required: true, message: '请选择训练源类型', trigger: 'change' }],
@@ -523,6 +557,28 @@ function formatDate(s) {
 
 function onSourceTypeChange() {
   createForm.source_id = null
+}
+
+async function onAssignedNodeChange() {
+  createForm.assigned_gpu_indexes = []
+  assignedNodeGpus.value = []
+  if (!createForm.assigned_node_id) return
+  assignedGpuLoading.value = true
+  try {
+    const res = await computeNodesApi.getGpuUsage(createForm.assigned_node_id)
+    assignedNodeGpus.value = res.gpus || []
+  } catch (e) {
+    assignedNodeGpus.value = []
+    ElMessage.warning('GPU 占用信息加载失败，可不指定具体 GPU')
+  } finally {
+    assignedGpuLoading.value = false
+  }
+}
+
+function onGpuCountChange() {
+  if (createForm.assigned_gpu_indexes.length > createForm.gpu_count) {
+    createForm.assigned_gpu_indexes = createForm.assigned_gpu_indexes.slice(0, createForm.gpu_count)
+  }
 }
 
 async function loadData() {
@@ -653,6 +709,8 @@ function resetCreate() {
   createForm.experiment_id = null
   createForm.gpu_count = 1
   createForm.assigned_node_id = null
+  createForm.assigned_gpu_indexes = []
+  assignedNodeGpus.value = []
   selectedPreset.value = 'lora_default'
   estimateResult.value = null
   initTrainingConfigDefaults()
@@ -731,6 +789,14 @@ async function submitSaveTemplate() {
 
 async function submitCreate() {
   await createFormRef.value.validate()
+  if (
+    createForm.assigned_node_id &&
+    createForm.assigned_gpu_indexes.length > 0 &&
+    createForm.assigned_gpu_indexes.length !== Number(createForm.gpu_count)
+  ) {
+    ElMessage.warning(`需选择 ${createForm.gpu_count} 张 GPU 或全部留空由节点自动分配`)
+    return
+  }
   creating.value = true
   try {
     await tasksApi.create({
@@ -742,11 +808,16 @@ async function submitCreate() {
       experiment_id: createForm.experiment_id ? Number(createForm.experiment_id) : null,
       gpu_count: Number(createForm.gpu_count) || 1,
       assigned_node_id: createForm.assigned_node_id ? Number(createForm.assigned_node_id) : null,
+      assigned_gpu_indexes: createForm.assigned_gpu_indexes.length
+        ? createForm.assigned_gpu_indexes.map((v) => Number(v))
+        : null,
       training_config: { ...createForm.training_config }
     })
     ElMessage.success('任务已创建')
     showCreate.value = false
     loadData()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '创建失败')
   } finally {
     creating.value = false
   }
@@ -916,6 +987,12 @@ async function handleCopy(row) {
   createForm.dataset_id = full.dataset_id
   createForm.val_dataset_id = full.val_dataset_id ?? null
   createForm.gpu_count = full.gpu_count || 1
+  createForm.assigned_node_id = full.assigned_node_id || null
+  createForm.assigned_gpu_indexes = []
+  assignedNodeGpus.value = []
+  if (createForm.assigned_node_id) {
+    await onAssignedNodeChange()
+  }
   const defaults = {}
   for (const s of trainingParamsSpec.value) defaults[s.key] = s.default
   createForm.training_config = full.training_config && Object.keys(full.training_config).length
@@ -1067,5 +1144,21 @@ onUnmounted(() => {
   font-family: monospace;
   font-size: 12px;
   white-space: pre-wrap;
+}
+.gpu-tag {
+  margin-right: 4px;
+  margin-bottom: 2px;
+}
+.gpu-loading, .gpu-empty-hint, .gpu-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.gpu-used-hint {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+.gpu-tip {
+  margin-top: 6px;
 }
 </style>

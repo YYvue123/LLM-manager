@@ -55,8 +55,40 @@
             <el-tag :type="row.deployed ? 'success' : 'info'">{{ row.deployed ? '已部署' : '未部署' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="deployed_node_name" label="部署节点" width="110">
-          <template #default="{ row }">{{ row.deployed_node_name || '-' }}</template>
+        <el-table-column label="Endpoint" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.deployed && row.endpoint" class="endpoint-text">{{ row.endpoint }}</span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="来源任务" width="160">
+          <template #default="{ row }">
+            <router-link v-if="row.task_id" :to="{ path: '/tasks', query: { detail: row.task_id } }" class="task-link">
+              {{ row.task_name || `#${row.task_id}` }}
+            </router-link>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="占用资源 (GPU)" width="200">
+          <template #default="{ row }">
+            <span v-if="!row.deployed">-</span>
+            <span v-else>
+              <span class="gpu-node">{{ row.deployed_node_name || '默认' }}</span>
+              <span v-if="row.deployed_gpu_indexes && row.deployed_gpu_indexes.length">
+                <el-tag v-for="i in row.deployed_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
+              </span>
+              <span v-else class="gpu-unspecified">未指定 GPU</span>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="推理测试结果" min-width="220">
+          <template #default="{ row }">
+            <div v-if="row.last_inference_result" class="last-inference">
+              <div class="last-inference-content" :title="row.last_inference_result">{{ row.last_inference_result }}</div>
+              <div class="last-inference-meta">{{ row.last_inference_at ? formatDate(row.last_inference_at) : '' }}</div>
+            </div>
+            <span v-else>-</span>
+          </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
@@ -125,7 +157,14 @@
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail.deployed && detail.deployed_node_name" label="部署节点">{{ detail.deployed_node_name }}</el-descriptions-item>
+        <el-descriptions-item label="部署节点">{{ detail.deployed_node_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="占用资源 (GPU)">
+          <span v-if="!detail.deployed">-</span>
+          <span v-else-if="detail.deployed_gpu_indexes && detail.deployed_gpu_indexes.length">
+            <el-tag v-for="i in detail.deployed_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
+          </span>
+          <span v-else>未指定 GPU</span>
+        </el-descriptions-item>
         <el-descriptions-item label="显存(GB)">{{ detail.vram_gb != null ? detail.vram_gb : '-' }}</el-descriptions-item>
         <el-descriptions-item label="量化类型">{{ detail.quantization_type || '-' }}</el-descriptions-item>
         <el-descriptions-item label="硬件类型">{{ detail.hardware_type === 'ascend' ? '昇腾' : (detail.hardware_type || 'NVIDIA') }}</el-descriptions-item>
@@ -137,8 +176,18 @@
         </el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail.task_id" label="来源任务">
-          <router-link :to="{ path: '/tasks', query: { detail: detail.task_id } }" class="task-link">查看训练任务 #{{ detail.task_id }}</router-link>
+        <el-descriptions-item v-if="detail.task_id" label="源训练任务">
+          <router-link :to="{ path: '/tasks', query: { detail: detail.task_id } }" class="task-link">
+            {{ detail.task_name || `训练任务 #${detail.task_id}` }}
+          </router-link>
+        </el-descriptions-item>
+        <el-descriptions-item label="最近推理结果">
+          <div v-if="detail.last_inference_result">
+            <div v-if="detail.last_inference_prompt" class="last-inference-prompt">Prompt：{{ detail.last_inference_prompt }}</div>
+            <div class="last-inference-content full">{{ detail.last_inference_result }}</div>
+            <div class="last-inference-meta">{{ detail.last_inference_at ? formatDate(detail.last_inference_at) : '' }}</div>
+          </div>
+          <span v-else>暂无推理记录</span>
         </el-descriptions-item>
         </el-descriptions>
         <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
@@ -226,15 +275,32 @@
       </template>
     </el-dialog>
 
-    <!-- 部署弹窗：可选算力节点 -->
-    <el-dialog v-model="showDeployDialog" title="部署模型" width="440px">
+    <!-- 部署弹窗：可选算力节点与具体 GPU -->
+    <el-dialog v-model="showDeployDialog" title="部署模型" width="520px">
       <template v-if="deployTarget">
         <p class="deploy-target-name">{{ deployTarget.name }} {{ deployTarget.version }}</p>
-        <el-form label-width="90px">
+        <el-form label-width="100px">
           <el-form-item label="算力节点">
-            <el-select v-model="deployNodeId" placeholder="不指定则使用默认（网关按可用节点路由）" clearable style="width: 100%">
-              <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡)`" :value="n.id" />
+            <el-select v-model="deployNodeId" placeholder="不指定则使用默认（网关按可用节点路由）" clearable style="width: 100%" @change="onDeployNodeChange">
+              <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
             </el-select>
+          </el-form-item>
+          <el-form-item v-if="deployNodeId" label="指定 GPU">
+            <div v-if="deployGpuLoading" class="gpu-loading">加载 GPU 占用中...</div>
+            <div v-else>
+              <el-checkbox-group v-model="deployGpuIndexes">
+                <el-checkbox
+                  v-for="g in deployNodeGpus"
+                  :key="g.index"
+                  :label="g.index"
+                  :disabled="g.in_use && !deployGpuIndexes.includes(g.index)"
+                >
+                  GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（占用中）</span>
+                </el-checkbox>
+              </el-checkbox-group>
+              <div v-if="deployNodeGpus.length === 0" class="gpu-empty-hint">该节点暂无 GPU 数据</div>
+              <div class="gpu-tip">未勾选时不锁定具体 GPU，由节点内部调度</div>
+            </div>
           </el-form-item>
           <el-form-item label="提示词模板">
             <el-select v-model="deployPromptTemplateId" placeholder="选择部署时绑定的提示词模板" clearable filterable style="width: 100%">
@@ -361,6 +427,9 @@ const scenarioOptions = ref([])
 const showDeployDialog = ref(false)
 const deployTarget = ref(null)
 const deployNodeId = ref(null)
+const deployGpuIndexes = ref([])
+const deployNodeGpus = ref([])
+const deployGpuLoading = ref(false)
 const deployPromptTemplateId = ref(null)
 const computeNodeOptions = ref([])
 const promptTemplateOptions = ref([])
@@ -566,6 +635,24 @@ async function runInference() {
     const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim() })
     inferenceResult.value = res.content || '(无回复)'
     inferenceRoutedNode.value = res.routed_node_name || ''
+    const modelId = inferenceModel.value.id
+    const idx = items.value.findIndex((it) => it.id === modelId)
+    if (idx >= 0) {
+      items.value[idx] = {
+        ...items.value[idx],
+        last_inference_prompt: inferencePrompt.value.trim(),
+        last_inference_result: res.content || '',
+        last_inference_at: res.last_inference_at || new Date().toISOString()
+      }
+    }
+    if (detail.value?.id === modelId) {
+      detail.value = {
+        ...detail.value,
+        last_inference_prompt: inferencePrompt.value.trim(),
+        last_inference_result: res.content || '',
+        last_inference_at: res.last_inference_at || new Date().toISOString()
+      }
+    }
   } catch (e) {
     ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '推理失败')
   } finally {
@@ -611,8 +698,26 @@ function drawMetricsChart() {
 async function handleDeploy(row) {
   deployTarget.value = row
   deployNodeId.value = null
+  deployGpuIndexes.value = []
+  deployNodeGpus.value = []
   deployPromptTemplateId.value = row.prompt_template_id || null
   showDeployDialog.value = true
+}
+
+async function onDeployNodeChange() {
+  deployGpuIndexes.value = []
+  deployNodeGpus.value = []
+  if (!deployNodeId.value) return
+  deployGpuLoading.value = true
+  try {
+    const res = await computeNodesApi.getGpuUsage(deployNodeId.value)
+    deployNodeGpus.value = res.gpus || []
+  } catch (e) {
+    deployNodeGpus.value = []
+    ElMessage.warning('GPU 占用信息加载失败，可仍按节点级部署')
+  } finally {
+    deployGpuLoading.value = false
+  }
 }
 
 async function confirmDeploy() {
@@ -621,12 +726,17 @@ async function confirmDeploy() {
   try {
     const deployPayload = {}
     if (deployNodeId.value) deployPayload.node_id = deployNodeId.value
+    if (deployGpuIndexes.value && deployGpuIndexes.value.length) {
+      deployPayload.gpu_indexes = [...deployGpuIndexes.value].map((v) => Number(v))
+    }
     if (deployPromptTemplateId.value) deployPayload.prompt_template_id = deployPromptTemplateId.value
     const res = await modelsApi.deploy(deployTarget.value.id, deployPayload)
     ElMessage.success('部署成功')
     showDeployDialog.value = false
     deployTarget.value = null
     deployNodeId.value = null
+    deployGpuIndexes.value = []
+    deployNodeGpus.value = []
     deployPromptTemplateId.value = null
     loadData()
     if (res.endpoint) copyEndpoint(res.endpoint)
@@ -770,5 +880,66 @@ onMounted(async () => {
   line-height: 1.5;
   max-height: 120px;
   overflow-y: auto;
+}
+.endpoint-text {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+.gpu-node {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-right: 6px;
+}
+.gpu-tag {
+  margin-right: 4px;
+  margin-bottom: 2px;
+}
+.gpu-unspecified {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+.last-inference {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.last-inference-content {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.last-inference-content.full {
+  display: block;
+  white-space: pre-wrap;
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.last-inference-meta {
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+}
+.last-inference-prompt {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.gpu-loading, .gpu-empty-hint, .gpu-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.gpu-used-hint {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+.gpu-tip {
+  margin-top: 6px;
 }
 </style>

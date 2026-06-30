@@ -73,23 +73,28 @@
 
 **任务模型扩展**（表 `tasks`）：
 
-- `assigned_node_ids`: JSON 数组，如 `[1, 2]`，表示任务被分配到哪些节点（可选，Phase 3 可先只做“期望节点”或单节点）。
-- 或先简化为 `assigned_node_id: int | null`，单节点绑定。
+- `assigned_node_id: int | null`：分配到的算力节点（已实现）。
+- `assigned_gpu_indexes: text`（JSON 数组，如 `[0, 1]`）：节点内具体 GPU 索引；空数组表示由节点内部调度（已实现）。
+- 多节点训练可后续扩展为 `assigned_node_ids`。
 
-**调度器逻辑**（可放在 `app/services/compute_scheduler.py`）：
+**调度器逻辑**（位于 `app/services/compute_scheduler.py`）：
 
-- **分配**：创建任务时根据 `gpu_count`、`labels`（与节点标签匹配）、节点 `status=online` 与当前负载，选择满足条件的节点并写入 `assigned_node_id`（或 `assigned_node_ids`）。
-- **策略**：优先选负载低的节点；若无可用节点则任务保持 `pending`，并可选写入“排队原因”（如“无满足 4×A100 的在线节点”）。
+- **分配**：创建任务时根据 `gpu_count`、`labels`（与节点标签匹配）、节点 `status=online` 与当前负载，选择满足条件的节点并写入 `assigned_node_id`。
+- **GPU 级绑定**：API 层 `POST /api/tasks` 接收 `assigned_gpu_indexes`，校验越界、与 `gpu_count` 一致，写入任务表；列表/详情通过 `assigned_gpu_indexes` 展示具体占用的 GPU。
+- **策略**：优先选负载低的节点；若无可用节点则任务保持 `pending`，并可选写入"排队原因"（如"无满足 4×A100 的在线节点"）。
 - **心跳与状态**：节点离线时，其上的 `running` 任务可标记为 `failed` 或 `interrupted`，并释放占用。
 
-**推理侧**（若已有部署/endpoint）：
+**推理侧**（已实现 GPU 级绑定）：
 
-- 部署时选择“运行在哪些节点上”，与节点绑定；调度器在分配推理实例时同样按节点容量与标签匹配。
+- `FinetunedModel` 新增 `deployed_gpu_indexes`；`POST /api/models/{id}/deploy` 可同时接收 `node_id` 与 `gpu_indexes`，校验后写入；`undeploy` 时清空。
+- 部署时可选择"运行在哪些节点上 + 占用哪些 GPU"，与节点绑定；调度器在分配推理实例时同样按节点容量与标签匹配。
 
-**前端**：
+**前端**（已实现）：
 
-- 任务创建表单可增加「期望节点」下拉（多选或单选，从算力节点列表来）；若不做选择则由调度器自动分配。
-- 任务详情/列表中展示「分配节点」名称。
+- 任务创建表单：选择算力节点后调用 `GET /api/compute-nodes/{id}/gpu-usage` 获取 GPU 占用，支持复选选具体 GPU（已占用项禁用、超出 `gpu_count` 禁用）；不选则由调度器自动分配。
+- 任务详情/列表展示「分配节点」与「分配 GPU」（GPU0、GPU1 等标签）。
+- 微调模型部署弹窗复用同一 GPU 多选交互；列表/详情新增「占用资源 (GPU)」列。
+- 算力节点列表/详情展示 `gpu_used / gpu_total`、每张 GPU 的占用情况、当前任务与绑定模型。
 
 ---
 
@@ -141,7 +146,8 @@
 
 | 项 | 做法 |
 |----|------|
-| **数据** | `FinetunedModel` 增加 `deployed_node_id`（可空）。部署时可选节点，写入该字段；`endpoint` 可按节点生成（如 `http://{node.host}:8000/v1/models/...`），当前仍可为占位 URL。 |
+| **数据** | `FinetunedModel` 增加 `deployed_node_id`、`deployed_gpu_indexes`（JSON 数组）。部署时可选节点与具体 GPU，写入这两个字段；`endpoint` 可按节点生成（如 `http://{node.host}:8000/v1/models/...`），当前仍可为占位 URL。 |
+| **推理回显** | `POST /models/{id}/chat` 自动持久化最近一次 `last_inference_prompt` / `last_inference_result` / `last_inference_at` 到 `FinetunedModel`，便于在列表与详情展示「推理测试结果」。 |
 | **扩展（一模型多实例）** | 可选新建表 `deployment_instances`（model_id, node_id, endpoint, status），部署时创建一条实例；同一模型可部署到多节点，便于后面做负载均衡。 |
 
 ### 5.5.2 统一推理网关

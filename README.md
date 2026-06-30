@@ -40,14 +40,14 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 仪表盘 | 统计卡片、任务趋势图、**GPU 使用率**（有 nvidia-smi 为真实数据，无则自动 Mock，并标注 Mock 角标） |
 | 数据集 | 上传、分页、**条件搜索**（名称、版本、样本数、创建人、创建时间范围）、**点击查询**、样本预览、排序、下载、删除；显示创建人、创建时间 |
 | 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
-| 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点**（不选则调度器自动分配）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点**展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
+| 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点 + 具体 GPU 索引**（不选节点则调度器自动分配；选节点后可勾选 GPU0/1/…，占用/越界自动禁用）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点 + 分配 GPU** 展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点与提示词模板**、一键部署/停止、复制 endpoint、**推理测试**（网关按节点路由，响应带路由节点）、详情展示绑定提示词、**编辑元数据**可改模板；删除；**发起评估**；显示创建人 |
+| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点 + 具体 GPU 索引 + 提示词模板**、一键部署/停止、复制 endpoint；**列表与详情新增**：Endpoint、**源训练任务**（带跳转）、**占用资源 (GPU)**（节点 + GPU 索引标签）、**推理测试结果**（最近一次 prompt/回复/时间，自动持久化）；推理测试网关按节点路由、响应带路由节点；详情展示绑定提示词、**编辑元数据**可改模板；删除；**发起评估**；显示创建人 |
 | **提示词模板管理** | **System 提示词** CRUD（分类、模型族、启用/停用）；预置通用对话/指令问答/RAG 等模板；**一键部署**与**元数据编辑**时可绑定；用户侧消息由推理调用方传入，不在模板中配置；需 `prompt_template:list` 等权限 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
 | **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本（图/音/视频，`/api/datasets/.../media` 鉴权加载）；**Mock 双路输出**与**三路裁判轴**（基线↔微调、微调↔GT、基线↔GT）；人工评审与报告（样本等权聚合）；基线展示名优先**已选远程配置**（配置名与 API model 去重）。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
-| **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建时可选指定节点，不指定则调度器按卡数/在线状态自动分配**；任务列表与详情展示「分配节点」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
+| **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；**列表与详情新增**：GPU 占用（x/y 进度条 + GPU 索引标签）、**当前任务**（链接到任务详情）、**绑定模型**（链接到模型详情）、详情按每张 GPU 展示占用任务/模型；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建与模型部署时可选指定节点 + 具体 GPU 索引**，不指定则调度器按卡数/在线状态自动分配；任务列表与详情展示「分配节点」「分配 GPU」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |
 | 用户管理 | 手机号、邮箱、角色、**密码**（新增/修改时**密码强度展示**，须**字母+数字组合、大于6位**）；**排序与筛选**（角色、创建人、创建时间范围）、**点击查询**；管理员可见全部，普通用户仅可见自己 |
 | 通知管理 | **排序与筛选**（类型、目标、标题、创建时间范围）、**点击查询**；发送/删除；**训练完成/失败自动推送**；**已读/未读**（数据库持久化、跨设备/浏览器同步） |
@@ -462,17 +462,19 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 | 功能 | 说明 |
 |------|------|
 | **算力节点** | 注册节点：名称、主机（空或本机 hostname 表示本机）、厂商（NVIDIA/昇腾）、卡数、标签、状态（在线/离线/维护）。首次启动会种子一条「本地节点」。 |
+| **GPU 级占用聚合** | 节点列表/详情聚合：`gpu_used / gpu_total`、占用的 GPU 索引列表、当前运行任务、绑定模型；详情按每张 GPU 单独展示其占用的任务/模型；`GET /api/compute-nodes/{id}/gpu-usage` 提供前端"选具体 GPU"使用。 |
 | **设备状态** | 节点「设备状态」：本机节点实时调用 nvidia-smi 或昇腾采集（无硬件时自动 Mock）；远程节点当前按厂商返回 Mock，后续可接 agent 上报。 |
-| **任务分配** | 创建任务时可选择「算力节点」（不选则自动分配）：调度器在在线节点中按卡数、标签、厂商选择节点并写入 `assigned_node_id`；任务列表与详情展示分配节点名称。 |
+| **任务分配** | 创建任务时可选「算力节点」+「具体 GPU 索引」（不选则自动分配）：调度器在在线节点中按卡数、标签、厂商选择节点并写入 `assigned_node_id`；选择具体 GPU 时校验越界与数量匹配，写入 `assigned_gpu_indexes`；任务列表与详情展示分配节点 + 具体 GPU。 |
+| **模型部署** | `POST /api/models/{id}/deploy` 支持 `node_id` + `gpu_indexes`，落库到 `FinetunedModel.deployed_node_id` / `deployed_gpu_indexes`；`undeploy` 自动清空；模型列表/详情展示 Endpoint、源训练任务、占用资源 (GPU)、最近一次推理结果。 |
 | **Mock 与真实** | `backend/app/services/device_info.py`：`get_nvidia_gpu_info(allow_mock=True)` / `get_ascend_info(allow_mock=True)` 无硬件时返回 Mock；有 nvidia-smi 或 npu-smi 时自动切真实。仪表盘 GPU、系统监控、节点设备状态统一走该逻辑。 |
 
 详见 `docs/compute-resource-management-implementation.md`。
 
 **推理部署与网关（5.1/5.3 骨架）**
 
-- **部署与节点绑定**：微调模型表新增 `deployed_node_id`；部署时可选算力节点，endpoint 按节点 host 生成；列表/详情展示「部署节点」。
-- **网关路由**：`POST /models/{id}/chat` 按模型部署信息校验节点在线，仅在线时返回 Mock 并带 `routed_node_id`、`routed_node_name`；节点离线返回 503。
-- **前端**：部署弹窗可选节点；推理测试结果展示「网关路由至节点」；模型列表增加「部署节点」列。
+- **部署与节点 + GPU 绑定**：微调模型表新增 `deployed_node_id`、`deployed_gpu_indexes`、`last_inference_at/prompt/result`；部署时可选算力节点 + 具体 GPU 索引，endpoint 按节点 host 生成；列表/详情展示「Endpoint / 源训练任务 / 占用资源 (GPU) / 推理测试结果」。
+- **网关路由**：`POST /models/{id}/chat` 按模型部署信息校验节点在线，仅在线时返回 Mock 并带 `routed_node_id`、`routed_node_name`；节点离线返回 503；调用结果自动写回模型最近一次推理记录。
+- **前端**：部署弹窗可选节点 + 具体 GPU（已占用与未指定节点时禁用）；推理测试结果展示「网关路由至节点」并刷新模型最近推理回显；模型列表增加 Endpoint / 来源任务 / 占用 GPU / 推理结果 四列。
 
 ## API 文档
 
@@ -482,6 +484,16 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 ---
 
 ## 更新记录
+
+### 2026-06-30
+
+**算力 GPU 级绑定与微调模型 endpoint/源任务/推理结果展示**
+
+- **数据模型**：`Task` 新增 `assigned_gpu_indexes`；`FinetunedModel` 新增 `deployed_gpu_indexes`、`last_inference_at` / `last_inference_prompt` / `last_inference_result`；`database.py` 自动迁移补列。
+- **训练任务**：`POST /api/tasks` 接收 `assigned_gpu_indexes`（要求与 `assigned_node_id` 配套，长度 = `gpu_count`，校验越界）；列表/详情返回 `assigned_gpu_indexes`。任务管理页列表/详情新增「分配 GPU」列；创建表单选节点后调用 `/api/compute-nodes/{id}/gpu-usage` 渲染 GPU 多选（占用 / 超额自动禁用）。
+- **微调模型**：`POST /api/models/{id}/deploy` 支持 `gpu_indexes`，`undeploy` 同步清空；`POST /api/models/{id}/chat` 自动持久化最近一次 prompt/result/时间。列表/详情新增 Endpoint、源训练任务（含任务名跳转）、占用资源 (GPU)、推理测试结果四列/字段；部署弹窗复用 GPU 多选交互。
+- **算力节点**：列表/详情新增 `gpu_total` / `gpu_used` / `gpu_used_indexes` / `active_task_count` / `deployed_model_count` / `active_tasks` / `deployed_models`；详情按每张 GPU 展示占用任务/模型；新增 `GET /api/compute-nodes/{id}/gpu-usage`；`/options` 同时返回占用情况方便前端。
+- **文档**：同步 `docs/api-and-cicd.md`、`docs/compute-resource-management-implementation.md`、`docs/gap-analysis-requirements-vs-current.md`。
 
 ### 2026-03-24
 

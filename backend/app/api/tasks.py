@@ -177,6 +177,7 @@ class TaskCreate(BaseModel):
     training_config: dict | None = None  # 训练超参数，可选
     experiment_id: int | None = None  # 所属实验分组
     assigned_node_id: int | None = None  # 可选，指定算力节点；不填则调度器自动分配
+    assigned_gpu_indexes: list[int] | None = None  # 可选，节点内的具体 GPU index 列表
 
     @field_validator("source_id", "dataset_id", "gpu_count", mode="before")
     @classmethod
@@ -184,6 +185,24 @@ class TaskCreate(BaseModel):
         if isinstance(v, str) and v.isdigit():
             return int(v)
         return v
+
+
+def _parse_int_list(s: str | None) -> list[int]:
+    if not s:
+        return []
+    try:
+        out = json.loads(s)
+    except Exception:
+        return []
+    if not isinstance(out, list):
+        return []
+    res = []
+    for v in out:
+        try:
+            res.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return res
 
 
 def _next_version(parent_version: str) -> str:
@@ -370,6 +389,7 @@ async def list_tasks(
                 "created_by_username": creator_map.get(getattr(t, "created_by", None), "-"),
                 "assigned_node_id": getattr(t, "assigned_node_id", None),
                 "assigned_node_name": node_map.get(getattr(t, "assigned_node_id", None), "") or "",
+                "assigned_gpu_indexes": _parse_int_list(getattr(t, "assigned_gpu_indexes", None)),
             }
             for t in items
         ],
@@ -470,6 +490,7 @@ async def get_task(
         "created_by_username": creator_name,
         "assigned_node_id": getattr(t, "assigned_node_id", None),
         "assigned_node_name": assigned_node_name,
+        "assigned_gpu_indexes": _parse_int_list(getattr(t, "assigned_gpu_indexes", None)),
     }
 
 
@@ -588,6 +609,23 @@ async def create_task(
         )
     except Exception:
         pass
+    requested_gpu_indexes: list[int] = []
+    if getattr(data, "assigned_gpu_indexes", None):
+        seen = set()
+        for idx in data.assigned_gpu_indexes:
+            try:
+                v = int(idx)
+            except (TypeError, ValueError):
+                continue
+            if v < 0 or v in seen:
+                continue
+            seen.add(v)
+            requested_gpu_indexes.append(v)
+        if requested_gpu_indexes and not getattr(data, "assigned_node_id", None):
+            raise HTTPException(400, "选择具体 GPU 时必须先指定算力节点")
+        if requested_gpu_indexes and len(requested_gpu_indexes) != data.gpu_count:
+            raise HTTPException(400, f"已选 {len(requested_gpu_indexes)} 张 GPU 与 GPU 数量 {data.gpu_count} 不一致")
+
     task = Task(
         name=data.name,
         base_model_id=data.source_id if data.source_type == "base" else None,
@@ -611,8 +649,18 @@ async def create_task(
         if node and (node.device_count or 0) < data.gpu_count:
             node = None
     if node is None:
+        if requested_gpu_indexes:
+            raise HTTPException(400, "所选算力节点不可用或卡数不足")
         node = await find_node_for_task(db, gpu_count=data.gpu_count)
     await assign_task_to_node(db, task, node)
+    if node and requested_gpu_indexes:
+        valid_max = (node.device_count or 0) - 1
+        for idx in requested_gpu_indexes:
+            if valid_max >= 0 and idx > valid_max:
+                raise HTTPException(400, f"GPU 索引 {idx} 越界，节点 {node.name} 共 {node.device_count or 0} 卡")
+        task.assigned_gpu_indexes = json.dumps(sorted(requested_gpu_indexes))
+    else:
+        task.assigned_gpu_indexes = "[]"
     await db.commit()
     await db.commit()
     await db.refresh(task)
@@ -629,7 +677,14 @@ async def create_task(
         rn = await db.execute(select(ComputeNode.name).where(ComputeNode.id == task.assigned_node_id))
         nn = rn.scalar_one_or_none()
         node_name = nn if nn else None
-    return {"id": task_id, "name": task.name, "status": "pending", "assigned_node_id": task.assigned_node_id, "assigned_node_name": node_name}
+    return {
+        "id": task_id,
+        "name": task.name,
+        "status": "pending",
+        "assigned_node_id": task.assigned_node_id,
+        "assigned_node_name": node_name,
+        "assigned_gpu_indexes": _parse_int_list(task.assigned_gpu_indexes),
+    }
 
 
 @router.post("/{task_id}/stop")

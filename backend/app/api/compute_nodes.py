@@ -1,4 +1,4 @@
-"""算力节点 API - CRUD、节点当前设备状态（真实或 Mock）"""
+"""算力节点 API - CRUD、节点当前设备状态（真实或 Mock）、GPU 占用与绑定关系"""
 import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +6,7 @@ from sqlalchemy import select, func, or_
 from pydantic import BaseModel as PydanticBase
 
 from app.database import get_db
-from app.models import ComputeNode, User
+from app.models import ComputeNode, User, Task, FinetunedModel
 from app.api.deps import require_permission
 from app.services.device_info import get_device_info
 
@@ -21,6 +21,91 @@ def _parse_labels(s: str | None) -> list[str]:
         return [str(x) for x in out] if isinstance(out, list) else []
     except Exception:
         return []
+
+
+def _parse_int_list(s: str | None) -> list[int]:
+    if not s:
+        return []
+    try:
+        out = json.loads(s)
+    except Exception:
+        return []
+    if not isinstance(out, list):
+        return []
+    res = []
+    for v in out:
+        try:
+            res.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return res
+
+
+# 视为正在占用 GPU 的训练任务状态
+ACTIVE_TASK_STATUSES = ("pending", "running")
+
+
+async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int, dict]:
+    """
+    一次性查询若干节点上的运行中任务与已部署模型，返回 {node_id: {tasks, models, gpu_assignments}}.
+    gpu_assignments[index] = list of {type, id, name}.
+    """
+    out: dict[int, dict] = {nid: {"tasks": [], "models": [], "gpu_assignments": {}} for nid in node_ids}
+    if not node_ids:
+        return out
+    tr = await db.execute(
+        select(Task.id, Task.name, Task.status, Task.gpu_count, Task.assigned_node_id, Task.assigned_gpu_indexes)
+        .where(Task.assigned_node_id.in_(node_ids), Task.status.in_(ACTIVE_TASK_STATUSES))
+    )
+    for tid, tname, tstatus, tgpu, tnode, tindexes in tr.all():
+        indexes = _parse_int_list(tindexes)
+        out[tnode]["tasks"].append({
+            "id": tid,
+            "name": tname,
+            "status": tstatus,
+            "gpu_count": tgpu or 0,
+            "gpu_indexes": indexes,
+        })
+        for idx in indexes:
+            out[tnode]["gpu_assignments"].setdefault(idx, []).append({
+                "type": "task", "id": tid, "name": tname, "status": tstatus,
+            })
+    mr = await db.execute(
+        select(FinetunedModel.id, FinetunedModel.name, FinetunedModel.version,
+               FinetunedModel.endpoint, FinetunedModel.deployed_node_id,
+               FinetunedModel.deployed_gpu_indexes)
+        .where(FinetunedModel.deployed_node_id.in_(node_ids), FinetunedModel.deployed == 1)
+    )
+    for mid, mname, mversion, mendpoint, mnode, mindexes in mr.all():
+        indexes = _parse_int_list(mindexes)
+        out[mnode]["models"].append({
+            "id": mid,
+            "name": mname,
+            "version": mversion or "",
+            "endpoint": mendpoint or "",
+            "gpu_indexes": indexes,
+        })
+        for idx in indexes:
+            out[mnode]["gpu_assignments"].setdefault(idx, []).append({
+                "type": "model", "id": mid, "name": f"{mname} {mversion}".strip(),
+            })
+    return out
+
+
+def _summary_from_usage(device_count: int, usage: dict) -> dict:
+    used_indexes: set[int] = set()
+    for t in usage.get("tasks", []):
+        used_indexes.update(t.get("gpu_indexes") or [])
+    for m in usage.get("models", []):
+        used_indexes.update(m.get("gpu_indexes") or [])
+    used_indexes = {i for i in used_indexes if 0 <= i < device_count}
+    return {
+        "gpu_total": device_count,
+        "gpu_used": len(used_indexes),
+        "gpu_used_indexes": sorted(used_indexes),
+        "task_count": len(usage.get("tasks", [])),
+        "model_count": len(usage.get("models", [])),
+    }
 
 
 class ComputeNodeCreate(PydanticBase):
@@ -66,25 +151,32 @@ async def list_compute_nodes(
     q = q.order_by(ComputeNode.id.desc()).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(q)
     items = result.scalars().all()
-    return {
-        "items": [
-            {
-                "id": n.id,
-                "name": n.name,
-                "host": n.host or "",
-                "port": n.port or 0,
-                "vendor": n.vendor or "nvidia",
-                "device_count": n.device_count or 0,
-                "labels": _parse_labels(n.labels),
-                "status": n.status or "offline",
-                "capacity": json.loads(n.capacity or "{}") if n.capacity else {},
-                "last_heartbeat_at": n.last_heartbeat_at.isoformat() if n.last_heartbeat_at else None,
-                "created_at": n.created_at.isoformat(),
-            }
-            for n in items
-        ],
-        "total": total or 0,
-    }
+    usage_map = await _collect_node_usage(db, [n.id for n in items])
+    payload = []
+    for n in items:
+        usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
+        summary = _summary_from_usage(n.device_count or 0, usage)
+        payload.append({
+            "id": n.id,
+            "name": n.name,
+            "host": n.host or "",
+            "port": n.port or 0,
+            "vendor": n.vendor or "nvidia",
+            "device_count": n.device_count or 0,
+            "labels": _parse_labels(n.labels),
+            "status": n.status or "offline",
+            "capacity": json.loads(n.capacity or "{}") if n.capacity else {},
+            "last_heartbeat_at": n.last_heartbeat_at.isoformat() if n.last_heartbeat_at else None,
+            "created_at": n.created_at.isoformat(),
+            "gpu_total": summary["gpu_total"],
+            "gpu_used": summary["gpu_used"],
+            "gpu_used_indexes": summary["gpu_used_indexes"],
+            "active_task_count": summary["task_count"],
+            "deployed_model_count": summary["model_count"],
+            "active_tasks": usage.get("tasks", []),
+            "deployed_models": usage.get("models", []),
+        })
+    return {"items": payload, "total": total or 0}
 
 
 @router.get("/options")
@@ -92,12 +184,25 @@ async def list_compute_node_options(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_permission("compute_node:list")),
 ):
-    """下拉选项：仅在线节点"""
+    """下拉选项：仅在线节点，含 GPU 占用情况方便前端按需选择具体 GPU"""
     result = await db.execute(
         select(ComputeNode).where(ComputeNode.status == "online").order_by(ComputeNode.name)
     )
     nodes = result.scalars().all()
-    return [{"id": n.id, "name": n.name, "vendor": n.vendor, "device_count": n.device_count} for n in nodes]
+    usage_map = await _collect_node_usage(db, [n.id for n in nodes])
+    out = []
+    for n in nodes:
+        usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
+        summary = _summary_from_usage(n.device_count or 0, usage)
+        out.append({
+            "id": n.id,
+            "name": n.name,
+            "vendor": n.vendor,
+            "device_count": n.device_count,
+            "gpu_used": summary["gpu_used"],
+            "gpu_used_indexes": summary["gpu_used_indexes"],
+        })
+    return out
 
 
 @router.get("/{node_id}")
@@ -110,6 +215,16 @@ async def get_compute_node(
     n = result.scalar_one_or_none()
     if not n:
         raise HTTPException(404, "算力节点不存在")
+    usage_map = await _collect_node_usage(db, [n.id])
+    usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
+    summary = _summary_from_usage(n.device_count or 0, usage)
+    gpus = []
+    for i in range(n.device_count or 0):
+        gpus.append({
+            "index": i,
+            "in_use": i in summary["gpu_used_indexes"],
+            "assignments": usage["gpu_assignments"].get(i, []),
+        })
     return {
         "id": n.id,
         "name": n.name,
@@ -123,6 +238,54 @@ async def get_compute_node(
         "last_heartbeat_at": n.last_heartbeat_at.isoformat() if n.last_heartbeat_at else None,
         "created_at": n.created_at.isoformat(),
         "updated_at": n.updated_at.isoformat(),
+        "gpu_total": summary["gpu_total"],
+        "gpu_used": summary["gpu_used"],
+        "gpu_used_indexes": summary["gpu_used_indexes"],
+        "gpus": gpus,
+        "active_task_count": summary["task_count"],
+        "deployed_model_count": summary["model_count"],
+        "active_tasks": usage["tasks"],
+        "deployed_models": usage["models"],
+    }
+
+
+@router.get("/{node_id}/gpu-usage")
+async def get_compute_node_gpu_usage(
+    node_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_permission("compute_node:view")),
+):
+    """
+    返回该节点每张 GPU 的占用情况，可与 /stats 的实时设备数据并用：
+    {
+        "device_count": n,
+        "gpus": [{"index": 0, "in_use": true, "assignments": [{"type":"task","id":1,"name":"..."}]}, ...],
+        "active_tasks": [...],
+        "deployed_models": [...]
+    }
+    """
+    result = await db.execute(select(ComputeNode).where(ComputeNode.id == node_id))
+    n = result.scalar_one_or_none()
+    if not n:
+        raise HTTPException(404, "算力节点不存在")
+    usage_map = await _collect_node_usage(db, [n.id])
+    usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
+    summary = _summary_from_usage(n.device_count or 0, usage)
+    gpus = []
+    for i in range(n.device_count or 0):
+        gpus.append({
+            "index": i,
+            "in_use": i in summary["gpu_used_indexes"],
+            "assignments": usage["gpu_assignments"].get(i, []),
+        })
+    return {
+        "node_id": n.id,
+        "device_count": n.device_count or 0,
+        "gpu_used": summary["gpu_used"],
+        "gpu_used_indexes": summary["gpu_used_indexes"],
+        "gpus": gpus,
+        "active_tasks": usage["tasks"],
+        "deployed_models": usage["models"],
     }
 
 

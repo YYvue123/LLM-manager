@@ -31,6 +31,45 @@
           </template>
         </el-table-column>
         <el-table-column prop="device_count" label="卡数" width="80" />
+        <el-table-column label="GPU 占用" min-width="200">
+          <template #default="{ row }">
+            <div class="gpu-summary">
+              <span class="gpu-summary-text">{{ row.gpu_used || 0 }} / {{ row.device_count || 0 }}</span>
+              <el-progress
+                :percentage="row.device_count ? Math.round(((row.gpu_used || 0) / row.device_count) * 100) : 0"
+                :stroke-width="6"
+                :show-text="false"
+                class="gpu-summary-bar"
+              />
+            </div>
+            <div v-if="row.gpu_used_indexes && row.gpu_used_indexes.length" class="gpu-summary-tags">
+              <el-tag v-for="i in row.gpu_used_indexes" :key="i" size="small" type="warning" class="gpu-tag">GPU{{ i }}</el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="当前任务" width="220">
+          <template #default="{ row }">
+            <div v-if="row.active_tasks && row.active_tasks.length" class="usage-list">
+              <div v-for="t in row.active_tasks" :key="t.id" class="usage-item">
+                <router-link :to="{ path: '/tasks', query: { detail: t.id } }" class="usage-link">{{ t.name || `任务 #${t.id}` }}</router-link>
+                <el-tag size="small" :type="t.status === 'running' ? 'warning' : 'info'" class="usage-status">{{ t.status }}</el-tag>
+                <span v-if="t.gpu_indexes && t.gpu_indexes.length" class="usage-gpu">[{{ t.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
+              </div>
+            </div>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="绑定模型" width="220">
+          <template #default="{ row }">
+            <div v-if="row.deployed_models && row.deployed_models.length" class="usage-list">
+              <div v-for="m in row.deployed_models" :key="m.id" class="usage-item">
+                <router-link :to="{ path: '/models', query: { detail: m.id } }" class="usage-link">{{ m.name }} {{ m.version }}</router-link>
+                <span v-if="m.gpu_indexes && m.gpu_indexes.length" class="usage-gpu">[{{ m.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
+              </div>
+            </div>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="row.status === 'online' ? 'success' : row.status === 'maintenance' ? 'warning' : 'info'" size="small">
@@ -110,18 +149,87 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showDetail" title="节点详情" width="500px">
-      <el-descriptions v-if="detail" :column="1" border>
-        <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
-        <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
-        <el-descriptions-item label="主机">{{ detail.host || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="厂商">{{ detail.vendor === 'ascend' ? '昇腾' : 'NVIDIA' }}</el-descriptions-item>
-        <el-descriptions-item label="卡数">{{ detail.device_count }}</el-descriptions-item>
-        <el-descriptions-item label="标签">{{ (detail.labels || []).join(', ') || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detail.status === 'online' ? '在线' : detail.status === 'maintenance' ? '维护' : '离线' }}</el-descriptions-item>
-        <el-descriptions-item label="最近心跳">{{ detail.last_heartbeat_at ? formatTime(detail.last_heartbeat_at) : '-' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
-      </el-descriptions>
+    <el-dialog v-model="showDetail" title="节点详情" width="640px">
+      <template v-if="detail">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
+          <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
+          <el-descriptions-item label="主机">{{ detail.host || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="厂商">{{ detail.vendor === 'ascend' ? '昇腾' : 'NVIDIA' }}</el-descriptions-item>
+          <el-descriptions-item label="卡数">{{ detail.device_count }}</el-descriptions-item>
+          <el-descriptions-item label="GPU 占用">
+            <div class="gpu-summary">
+              <span class="gpu-summary-text">{{ detail.gpu_used || 0 }} / {{ detail.device_count || 0 }}</span>
+              <el-progress
+                :percentage="detail.device_count ? Math.round(((detail.gpu_used || 0) / detail.device_count) * 100) : 0"
+                :stroke-width="8"
+                :show-text="false"
+                class="gpu-summary-bar"
+              />
+            </div>
+          </el-descriptions-item>
+          <el-descriptions-item label="标签">{{ (detail.labels || []).join(', ') || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ detail.status === 'online' ? '在线' : detail.status === 'maintenance' ? '维护' : '离线' }}</el-descriptions-item>
+          <el-descriptions-item label="最近心跳">{{ detail.last_heartbeat_at ? formatTime(detail.last_heartbeat_at) : '-' }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
+        </el-descriptions>
+        <div v-if="detail.gpus && detail.gpus.length" class="detail-section">
+          <h4>每张 GPU 占用</h4>
+          <el-table :data="detail.gpus" size="small" border stripe>
+            <el-table-column label="GPU" width="80">
+              <template #default="{ row }">GPU{{ row.index }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.in_use ? 'warning' : 'success'" size="small">{{ row.in_use ? '占用中' : '空闲' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="占用任务/模型">
+              <template #default="{ row }">
+                <div v-if="row.assignments && row.assignments.length" class="usage-list">
+                  <div v-for="a in row.assignments" :key="`${a.type}-${a.id}`" class="usage-item">
+                    <el-tag size="small" :type="a.type === 'task' ? 'warning' : 'success'" class="usage-status">{{ a.type === 'task' ? '任务' : '模型' }}</el-tag>
+                    <router-link
+                      v-if="a.type === 'task'"
+                      :to="{ path: '/tasks', query: { detail: a.id } }"
+                      class="usage-link"
+                    >{{ a.name || `#${a.id}` }}</router-link>
+                    <router-link
+                      v-else
+                      :to="{ path: '/models', query: { detail: a.id } }"
+                      class="usage-link"
+                    >{{ a.name || `#${a.id}` }}</router-link>
+                  </div>
+                </div>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+        <div class="detail-section">
+          <h4>当前占用任务</h4>
+          <div v-if="detail.active_tasks && detail.active_tasks.length" class="usage-list block">
+            <div v-for="t in detail.active_tasks" :key="t.id" class="usage-item">
+              <router-link :to="{ path: '/tasks', query: { detail: t.id } }" class="usage-link">{{ t.name || `任务 #${t.id}` }}</router-link>
+              <el-tag size="small" :type="t.status === 'running' ? 'warning' : 'info'" class="usage-status">{{ t.status }}</el-tag>
+              <span class="usage-gpu">GPU 数 {{ t.gpu_count }}</span>
+              <span v-if="t.gpu_indexes && t.gpu_indexes.length" class="usage-gpu">[{{ t.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
+            </div>
+          </div>
+          <span v-else class="empty-hint">暂无运行中任务</span>
+        </div>
+        <div class="detail-section">
+          <h4>绑定模型</h4>
+          <div v-if="detail.deployed_models && detail.deployed_models.length" class="usage-list block">
+            <div v-for="m in detail.deployed_models" :key="m.id" class="usage-item">
+              <router-link :to="{ path: '/models', query: { detail: m.id } }" class="usage-link">{{ m.name }} {{ m.version }}</router-link>
+              <span v-if="m.gpu_indexes && m.gpu_indexes.length" class="usage-gpu">[{{ m.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
+              <span v-if="m.endpoint" class="usage-endpoint">{{ m.endpoint }}</span>
+            </div>
+          </div>
+          <span v-else class="empty-hint">暂无绑定模型</span>
+        </div>
+      </template>
     </el-dialog>
 
     <el-dialog v-model="showStats" title="设备状态" width="560px">
@@ -344,5 +452,62 @@ onMounted(() => {
 .stats-loading, .empty-hint {
   color: var(--text-secondary);
   padding: 16px 0;
+}
+.gpu-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gpu-summary-text {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  min-width: 50px;
+}
+.gpu-summary-bar {
+  flex: 1;
+}
+.gpu-summary-tags {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gpu-tag { font-size: 11px; }
+.usage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.usage-list.block { gap: 6px; }
+.usage-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+.usage-link {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+.usage-link:hover { text-decoration: underline; }
+.usage-status { flex-shrink: 0; }
+.usage-gpu {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.usage-endpoint {
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  word-break: break-all;
+}
+.detail-section {
+  margin-top: 16px;
+}
+.detail-section h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 </style>
