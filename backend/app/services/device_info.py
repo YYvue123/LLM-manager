@@ -1,62 +1,151 @@
 """
-算力设备信息采集：NVIDIA / 昇腾，无真实硬件时返回 Mock 数据，有硬件时自动用真实数据。
+算力设备信息采集：NVIDIA / 昇腾，无真实硬件时可选返回 Mock 数据，有硬件时自动用真实数据。
 供仪表盘、系统监控、算力节点心跳统一使用。
 """
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
+import logging
 import random
+import shutil
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # 统一设备项结构: index, name, utilization_percent, memory_used_mb, memory_total_mb, vendor, ...
 DEVICE_MOCK_COUNT = 4  # 无 GPU 时 Mock 的卡数
 
+_NVIDIA_SMI_QUERY = [
+    "index",
+    "name",
+    "memory.total",
+    "memory.used",
+    "memory.free",
+    "utilization.gpu",
+    "temperature.gpu",
+    "power.draw",
+]
+_NVIDIA_SMI_FALLBACK_PATHS = (
+    "/usr/bin/nvidia-smi",
+    "/usr/local/bin/nvidia-smi",
+    "/usr/lib/wsl/lib/nvidia-smi",  # WSL2
+)
 
-async def get_nvidia_gpu_info(allow_mock: bool = True) -> dict[str, Any]:
+
+def _resolve_nvidia_smi_path(explicit: str | None = None) -> str | None:
+    """解析 nvidia-smi 可执行文件路径（systemd 等环境下 PATH 可能不含 /usr/bin）。"""
+    if explicit and explicit.strip():
+        return explicit.strip()
+    found = shutil.which("nvidia-smi")
+    if found:
+        return found
+    for path in _NVIDIA_SMI_FALLBACK_PATHS:
+        if shutil.which(path) or __import__("os").path.isfile(path):
+            return path
+    return None
+
+
+def _parse_nvidia_value(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    text = raw.strip().strip("[]")
+    if not text or text.upper() in ("N/A", "NOT SUPPORTED", "NONE", "NULL"):
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _parse_nvidia_smi_csv(stdout: str) -> list[dict[str, Any]]:
+    """解析 nvidia-smi CSV 输出；GPU 名称含逗号时，取首字段为 index、末 6 字段为指标、中间合并为 name。"""
+    gpus: list[dict[str, Any]] = []
+    reader = csv.reader(io.StringIO(stdout.strip()))
+    for row in reader:
+        if len(row) < 7:
+            continue
+        index_raw = row[0].strip()
+        mem_total, mem_used, mem_free, util, temp_raw, power_raw = [c.strip() for c in row[-6:]]
+        name = ",".join(row[1:-6]).strip()
+        try:
+            index = int(index_raw)
+        except ValueError:
+            index = len(gpus)
+        gpus.append({
+            "index": index,
+            "name": name,
+            "memory_total_mb": _parse_nvidia_value(mem_total) or 0,
+            "memory_used_mb": _parse_nvidia_value(mem_used) or 0,
+            "memory_free_mb": _parse_nvidia_value(mem_free) or 0,
+            "utilization_percent": _parse_nvidia_value(util) or 0,
+            "temperature_c": _parse_nvidia_value(temp_raw),
+            "power_w": _parse_nvidia_value(power_raw),
+            "vendor": "nvidia",
+        })
+    return gpus
+
+
+async def get_nvidia_gpu_info(allow_mock: bool = True, nvidia_smi_path: str | None = None) -> dict[str, Any]:
     """
-    获取 NVIDIA GPU 信息。有 nvidia-smi 则返回真实数据；否则当 allow_mock=True 时返回 Mock。
+    获取 NVIDIA GPU 信息。有 nvidia-smi 则返回真实数据；
+    仅当找不到 nvidia-smi 且 allow_mock=True 时返回 Mock。
+    若已安装 nvidia-smi 但执行失败，返回错误信息而非 Mock。
     """
+    smi = _resolve_nvidia_smi_path(nvidia_smi_path)
+    if not smi:
+        logger.warning("nvidia-smi 未找到，allow_mock=%s", allow_mock)
+        if allow_mock:
+            return _nvidia_mock("nvidia-smi 未在 PATH 或常见路径中找到")
+        return {"gpus": [], "available": False, "vendor": "nvidia", "error": "nvidia-smi not found"}
+
     try:
         proc = await asyncio.create_subprocess_exec(
-            "nvidia-smi",
-            "--query-gpu=index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,power.draw",
+            smi,
+            "--query-gpu=" + ",".join(_NVIDIA_SMI_QUERY),
             "--format=csv,noheader,nounits",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         stdout, stderr = await proc.communicate()
-        if proc.returncode != 0 or not stdout:
-            if allow_mock:
-                return _nvidia_mock()
-            return {"gpus": [], "available": False, "vendor": "nvidia"}
-        lines = stdout.decode("utf-8", errors="ignore").strip().split("\n")
-        gpus = []
-        for line in lines:
-            parts = [p.strip() for p in line.split(",")]
-            if len(parts) >= 8:
-                gpus.append({
-                    "index": int(parts[0]) if parts[0].isdigit() else 0,
-                    "name": parts[1],
-                    "memory_total_mb": float(parts[2]) if parts[2].replace(".", "").replace("-", "").isdigit() else 0,
-                    "memory_used_mb": float(parts[3]) if parts[3].replace(".", "").replace("-", "").isdigit() else 0,
-                    "memory_free_mb": float(parts[4]) if parts[4].replace(".", "").replace("-", "").isdigit() else 0,
-                    "utilization_percent": float(parts[5]) if parts[5].replace(".", "").replace("-", "").isdigit() else 0,
-                    "temperature_c": float(parts[6]) if len(parts) > 6 and parts[6].replace(".", "").replace("-", "").isdigit() else None,
-                    "power_w": float(parts[7]) if len(parts) > 7 and parts[7].replace(".", "").replace("-", "").isdigit() else None,
-                    "vendor": "nvidia",
-                })
-        return {"gpus": gpus, "available": True, "vendor": "nvidia"}
-    except FileNotFoundError:
-        if allow_mock:
-            return _nvidia_mock()
-        return {"gpus": [], "available": False, "vendor": "nvidia"}
+        out_text = stdout.decode("utf-8", errors="ignore").strip()
+        err_text = stderr.decode("utf-8", errors="ignore").strip()
+
+        if proc.returncode != 0 or not out_text:
+            msg = err_text or f"nvidia-smi exit code {proc.returncode}"
+            logger.warning("nvidia-smi 执行失败 (%s): %s", smi, msg)
+            return {
+                "gpus": [],
+                "available": False,
+                "vendor": "nvidia",
+                "error": msg,
+                "nvidia_smi": smi,
+            }
+
+        gpus = _parse_nvidia_smi_csv(out_text)
+        if not gpus:
+            logger.warning("nvidia-smi 输出无法解析 (%s): %r", smi, out_text[:200])
+            return {
+                "gpus": [],
+                "available": False,
+                "vendor": "nvidia",
+                "error": "nvidia-smi output parse failed",
+                "nvidia_smi": smi,
+            }
+        return {"gpus": gpus, "available": True, "vendor": "nvidia", "mock": False, "nvidia_smi": smi}
     except Exception as e:
-        if allow_mock:
-            return _nvidia_mock()
-        return {"gpus": [], "available": False, "vendor": "nvidia", "error": str(e)}
+        logger.exception("nvidia-smi 调用异常 (%s)", smi)
+        return {
+            "gpus": [],
+            "available": False,
+            "vendor": "nvidia",
+            "error": str(e),
+            "nvidia_smi": smi,
+        }
 
 
-def _nvidia_mock() -> dict[str, Any]:
+def _nvidia_mock(reason: str = "") -> dict[str, Any]:
     """无 NVIDIA 环境时的 Mock 数据，便于开发/演示。"""
     gpus = []
     for i in range(DEVICE_MOCK_COUNT):
@@ -73,7 +162,13 @@ def _nvidia_mock() -> dict[str, Any]:
             "power_w": 80 + random.randint(0, 120),
             "vendor": "nvidia",
         })
-    return {"gpus": gpus, "available": True, "vendor": "nvidia", "mock": True}
+    return {
+        "gpus": gpus,
+        "available": True,
+        "vendor": "nvidia",
+        "mock": True,
+        "mock_reason": reason or "nvidia-smi unavailable",
+    }
 
 
 async def get_ascend_info(allow_mock: bool = True) -> dict[str, Any]:
@@ -111,11 +206,15 @@ def _ascend_mock() -> dict[str, Any]:
     return {"gpus": gpus, "available": True, "vendor": "ascend", "mock": True}
 
 
-async def get_device_info(vendor: str = "nvidia", allow_mock: bool = True) -> dict[str, Any]:
+async def get_device_info(
+    vendor: str = "nvidia",
+    allow_mock: bool = True,
+    nvidia_smi_path: str | None = None,
+) -> dict[str, Any]:
     """
     按厂商获取设备信息。vendor: nvidia | ascend。
     有真实硬件则自动返回真实数据，否则在 allow_mock=True 时返回 Mock。
     """
     if vendor == "ascend":
         return await get_ascend_info(allow_mock=allow_mock)
-    return await get_nvidia_gpu_info(allow_mock=allow_mock)
+    return await get_nvidia_gpu_info(allow_mock=allow_mock, nvidia_smi_path=nvidia_smi_path)

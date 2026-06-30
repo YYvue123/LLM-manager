@@ -400,6 +400,6 @@ sudo systemctl reload nginx
 | 登录接口 404 | Nginx `/api/` 代理未生效，检查 `location /api/` 与 `nginx -t` |
 | 前端刷新 404 | 缺少 `try_files ... /index.html`，history 路由回退未配置 |
 | 数据库锁错误 | SQLite 并发写瓶颈，迁移到 PostgreSQL（改 `DATABASE_URL`，需装 `asyncpg`） |
-| GPU 显示 Mock | 该机无 `nvidia-smi` 或运行用户无权限执行，确认 `which nvidia-smi` 与权限 |
+| GPU 显示 Mock | 后端进程找不到或无法执行 `nvidia-smi`（systemd 的 PATH 常不含 `/usr/bin`）。在 `backend/.env` 设置 `GPU_ALLOW_MOCK=false`（默认），并视情况加 `NVIDIA_SMI_PATH=/usr/bin/nvidia-smi`；用运行后端的同一用户执行 `which nvidia-smi` 与 `nvidia-smi` 验证 |
 | 上传大文件失败 | 调大 Nginx `client_max_body_size` |
 ```

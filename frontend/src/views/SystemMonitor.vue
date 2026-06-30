@@ -132,9 +132,12 @@
       <el-card class="section-card" shadow="hover">
         <template #header>
           <span>NVIDIA GPU</span>
-          <el-tag v-if="stats.gpu?.available" type="success" size="small">{{ stats.gpu.gpus?.length || 0 }} 块</el-tag>
+          <el-tag v-if="stats.gpu?.mock" type="warning" size="small">Mock</el-tag>
+          <el-tag v-else-if="stats.gpu?.available" type="success" size="small">{{ stats.gpu.gpus?.length || 0 }} 块</el-tag>
           <el-tag v-else type="info" size="small">未检测到</el-tag>
         </template>
+        <p v-if="stats.gpu?.mock && stats.gpu?.mock_reason" class="gpu-hint">{{ stats.gpu.mock_reason }}</p>
+        <p v-else-if="stats.gpu?.error" class="gpu-hint gpu-hint--error">{{ stats.gpu.error }}</p>
         <div v-if="stats.gpu?.gpus?.length" class="gpu-grid">
           <div v-for="g in stats.gpu.gpus" :key="g.index" class="gpu-card">
             <div class="gpu-name">{{ g.name }}</div>
@@ -371,5 +374,13 @@ onUnmounted(clearTimer)
 }
 .gpu-extra span {
   margin-right: 12px;
+}
+.gpu-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+.gpu-hint--error {
+  color: var(--el-color-danger);
 }
 </style>

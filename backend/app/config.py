@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "DEBUG"
     LOG_MAX_BYTES: int = 10 * 1024 * 1024  # 10MB
     LOG_BACKUP_COUNT: int = 5
+    # GPU Mock：仅开发演示用。生产环境有显卡时应为 false，避免 nvidia-smi 不可用时展示假数据
+    GPU_ALLOW_MOCK: bool = False
+    # 可选：显式指定 nvidia-smi 路径（systemd 下 PATH 不含 /usr/bin 时可设 /usr/bin/nvidia-smi）
+    NVIDIA_SMI_PATH: str = ""
 
 
 settings = Settings()

@@ -121,6 +121,8 @@
           <template #header>
             <span>GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
           </template>
+          <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
+          <p v-else-if="!gpuUsage.available && gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
           <div v-if="gpuUsage.available && gpuUsage.gpus?.length" class="gpu-gauges">
             <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
               <span class="gpu-label">GPU {{ g.index }}</span>
@@ -257,5 +259,13 @@ onMounted(async () => {
   margin-left: 8px;
   font-size: 12px;
   color: var(--el-color-warning);
+}
+.gpu-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+.gpu-hint--error {
+  color: var(--el-color-danger);
 }
 </style>

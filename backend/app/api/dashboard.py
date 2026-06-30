@@ -47,13 +47,10 @@ async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(r
     rows = result.all()
     dates = []
     counts = []
-    import random
     for i in range(7):
         d = (datetime.utcnow() - timedelta(days=6 - i)).date().isoformat()
         dates.append(d)
         c = next((r[1] for r in rows if str(r[0]) == d), 0)
-        if c == 0 and not rows:
-            c = random.randint(0, 5)
         counts.append(int(c) if c else 0)
     return {"dates": dates, "counts": counts}
 
@@ -63,7 +60,14 @@ async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view")))
     from app.api.system_monitor import _get_gpu_info
     gpu = await _get_gpu_info()
     if not gpu.get("available") or not gpu.get("gpus"):
-        return {"available": False, "gpus": []}
+        return {
+            "available": False,
+            "gpus": [],
+            "mock": gpu.get("mock", False),
+            "error": gpu.get("error"),
+            "mock_reason": gpu.get("mock_reason"),
+            "nvidia_smi": gpu.get("nvidia_smi"),
+        }
     gpus = []
     for g in gpu["gpus"]:
         gpus.append({
@@ -73,4 +77,9 @@ async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view")))
             "memory_used_mb": g.get("memory_used_mb"),
             "memory_total_mb": g.get("memory_total_mb"),
         })
-    return {"available": True, "gpus": gpus, "mock": gpu.get("mock", False)}
+    return {
+        "available": True,
+        "gpus": gpus,
+        "mock": gpu.get("mock", False),
+        "nvidia_smi": gpu.get("nvidia_smi"),
+    }

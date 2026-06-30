@@ -304,17 +304,25 @@ async def get_compute_node_stats(
     if not n:
         raise HTTPException(404, "算力节点不存在")
     import socket
+    from app.config import settings
     hostname = socket.gethostname()
     is_local = not n.host or n.host.strip() == "" or n.host.strip() == hostname
+    mock_kw = dict(
+        allow_mock=settings.GPU_ALLOW_MOCK,
+        nvidia_smi_path=settings.NVIDIA_SMI_PATH or None,
+    )
     if is_local:
-        info = await get_device_info(vendor=n.vendor or "nvidia", allow_mock=True)
+        info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
     else:
-        info = await get_device_info(vendor=n.vendor or "nvidia", allow_mock=True)
+        info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
     return {
         "node_id": n.id,
         "available": info.get("available", False),
         "vendor": info.get("vendor", n.vendor),
         "mock": info.get("mock", False),
+        "mock_reason": info.get("mock_reason"),
+        "error": info.get("error"),
+        "nvidia_smi": info.get("nvidia_smi"),
         "gpus": info.get("gpus", []),
     }
 
