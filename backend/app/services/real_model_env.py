@@ -61,6 +61,15 @@ def xinference_advertise_endpoint() -> str:
     return f"http://{host}:{port}"
 
 
+def inference_proxy_advertise_endpoint() -> str:
+    configured = (settings.HXPROJECT_INFERENCE_PROXY_ENDPOINT or "").strip()
+    if configured:
+        return configured.rstrip("/")
+    parsed = urlparse(xinference_advertise_endpoint())
+    host = parsed.hostname or "127.0.0.1"
+    return f"{parsed.scheme or 'http'}://{host}:8000"
+
+
 def load_runner_config() -> dict[str, Any]:
     path = runner_config_path()
     with path.open("r", encoding="utf-8") as f:

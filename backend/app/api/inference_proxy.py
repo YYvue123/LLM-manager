@@ -1,18 +1,32 @@
 """Public OpenAI-compatible inference proxy that applies model prompt templates."""
+import secrets
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.config import settings
 from app.models import FinetunedModel, PromptTemplate
 from app.services.real_model_env import apply_system_prompt, xinference_endpoint
 
 router = APIRouter()
+inference_security = HTTPBearer(auto_error=False)
+
+
+async def require_inference_api_key(
+    credentials: HTTPAuthorizationCredentials | None = Depends(inference_security),
+) -> None:
+    api_key = (settings.INFERENCE_API_KEY or "").strip()
+    if not api_key:
+        raise HTTPException(503, "推理 API Key 尚未配置")
+    if not credentials or not secrets.compare_digest(credentials.credentials, api_key):
+        raise HTTPException(401, "无效的推理 API Key")
 
 
 @router.get("/models")
-async def list_models(db: AsyncSession = Depends(get_db)):
+async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(require_inference_api_key)):
     """Expose only platform-managed, currently deployed model UIDs."""
     result = await db.execute(
         select(FinetunedModel)
@@ -31,7 +45,11 @@ async def list_models(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/chat/completions")
-async def chat_completions(payload: dict = Body(...), db: AsyncSession = Depends(get_db)):
+async def chat_completions(
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_inference_api_key),
+):
     model_uid = str(payload.get("model") or "").strip()
     messages = payload.get("messages")
     if not model_uid or not isinstance(messages, list):

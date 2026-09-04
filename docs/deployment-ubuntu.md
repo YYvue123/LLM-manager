@@ -149,6 +149,9 @@ LOG_DIR=/opt/llm-manager/backend/logs
 LOG_LEVEL=INFO
 LOG_MAX_BYTES=10485760
 LOG_BACKUP_COUNT=5
+
+# OpenAI 兼容 Endpoint 的访问密钥，使用随机长字符串
+INFERENCE_API_KEY=llm-请替换为随机值
 ```
 
 ### 3. 初始化数据库
@@ -197,7 +200,7 @@ Environment="PATH=/opt/llm-manager/backend/.venv/bin"
 ExecStart=/opt/llm-manager/backend/.venv/bin/gunicorn app.main:app \
     --workers 2 \
     --worker-class uvicorn.workers.UvicornWorker \
-    --bind 127.0.0.1:8000 \
+    --bind 0.0.0.0:8000 \
     --timeout 120
 Restart=always
 RestartSec=3
@@ -330,7 +333,7 @@ sudo ufw enable
 sudo ufw status
 ```
 
-后端 8000 端口只监听 `127.0.0.1`，**不要**对外开放。
+后端 `8000` 端口供内网程序调用平台推理代理，使用 UFW 时仅向可信内网网段放行，例如 `sudo ufw allow from 192.168.0.0/16 to any port 8000`；不要向公网放行该端口。外网调用应通过 Nginx 的 `/inference/` 入口，并携带 `INFERENCE_API_KEY`。
 
 ---
 

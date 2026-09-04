@@ -144,11 +144,14 @@ setup_backend() {
 
     # 初始化 .env（仅当不存在时）
     if [[ ! -f "$APP_DIR/backend/.env" ]]; then
-        log "生成 .env（含随机 SECRET_KEY）..."
-        local secret
+        log "生成 .env（含随机 SECRET_KEY 和 INFERENCE_API_KEY）..."
+        local secret inference_key
         secret="$(as_user ".venv/bin/python - <<'PY'
 import secrets; print(secrets.token_hex(32))
 PY" 2>/dev/null || python3 -c 'import secrets;print(secrets.token_hex(32))')"
+        inference_key="$(as_user ".venv/bin/python - <<'PY'
+import secrets; print('llm-' + secrets.token_urlsafe(32))
+PY" 2>/dev/null || python3 -c "import secrets;print('llm-' + secrets.token_urlsafe(32))")"
         cat > "$APP_DIR/backend/.env" <<EOF
 SECRET_KEY=$secret
 DATABASE_URL=sqlite+aiosqlite:////$APP_DIR/backend/llm_platform.db
@@ -158,6 +161,7 @@ LOG_DIR=$APP_DIR/backend/logs
 LOG_LEVEL=INFO
 LOG_MAX_BYTES=10485760
 LOG_BACKUP_COUNT=5
+INFERENCE_API_KEY=$inference_key
 EOF
         chown "$RUN_USER:$RUN_GROUP" "$APP_DIR/backend/.env"
     else
@@ -187,7 +191,7 @@ install_systemd() {
         -e "s|^User=.*|User=$RUN_USER|" \
         -e "s|^Group=.*|Group=$RUN_GROUP|" \
         -e "s|--workers 2|--workers $GUNICORN_WORKERS|" \
-        -e "s|127.0.0.1:8000|127.0.0.1:$BACKEND_PORT|" \
+        -e "s|0.0.0.0:8000|0.0.0.0:$BACKEND_PORT|" \
         "$SCRIPT_DIR/llm-backend.service" > "/etc/systemd/system/$SERVICE_NAME.service"
     systemctl daemon-reload
     systemctl enable "$SERVICE_NAME"

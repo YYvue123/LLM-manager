@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.json"
     HXPROJECT_XINFERENCE_ENDPOINT: str = ""
     HXPROJECT_XINFERENCE_ADVERTISE_ENDPOINT: str = ""
+    HXPROJECT_INFERENCE_PROXY_ENDPOINT: str = ""
+    INFERENCE_API_KEY: str = ""
 
 
 settings = Settings()

@@ -175,7 +175,7 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | **同源部署**（前端静态 + Nginx 反代 `/api` 到后端） | 仅后端 | 在 `backend` 下复制 `.env.example` 为 `.env`，**至少修改 `SECRET_KEY`**；前端不改，请求走相对路径 `/api`，由 Nginx 转发到后端。 |
 | **前后端分离**（前端、后端不同域名） | 后端 + 前端 | 后端同上；前端在 `frontend` 下新建 `.env.production`，设置 `VITE_API_BASE_URL=https://你的后端域名`（不要末尾斜杠），再执行 `npm run build`。后端当前 CORS 允许任意来源，可直接调通。 |
 
-**同源部署时 Nginx 必须有的配置**：`location /api { proxy_pass http://127.0.0.1:8000; ... }`，且后端进程监听 `0.0.0.0:8000`（或与 `proxy_pass` 的端口一致）。详见下方 Nginx 示例。
+**同源部署时 Nginx 必须有的配置**：`location /api { proxy_pass http://127.0.0.1:8000; ... }`。后端监听 `0.0.0.0:8000` 以提供内网推理调用，但防火墙只应向可信内网放行该端口；公网仅通过 Nginx `/inference/` 访问。详见下方 Nginx 示例。
 
 ### 环境变量（后端）
 
@@ -196,6 +196,8 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | `HXPROJECT_ROOT` | 真实模型工程根目录 | `/data/HxProject` |
 | `HXPROJECT_RUNNER_CONFIG` | TinyLLaVA Xinference/vLLM 模型配置 | `/data/HxProject/Tinyllava_vllm/run/models.json` |
 | `HXPROJECT_XINFERENCE_ENDPOINT` | 后端访问 Xinference 的内网地址 | `http://127.0.0.1:10003` |
+| `HXPROJECT_INFERENCE_PROXY_ENDPOINT` | 内网访问平台推理代理的地址；为空时自动使用服务器内网 IP 的 `8000` 端口 | 空 |
+| `INFERENCE_API_KEY` | OpenAI 兼容推理入口的 Bearer Token；生产环境必须设为随机长字符串 | 空 |
 
 ### 真实模型与公网推理
 
@@ -206,16 +208,18 @@ Ubuntu 服务器部署时，在 `backend/.env` 配置上述 `HXPROJECT_*` 变量
 3. 在「算力节点」点击“同步真实节点”，读取本机 `nvidia-smi`。双卡 4090 服务器应显示 2 张 GPU。
 4. 在「微调模型」执行一键部署/停止；部署调用 `Tinyllava_vllm/run/deploy_multi_models.py` 管理 Xinference/vLLM，在线推理调用 Xinference 的 OpenAI 兼容接口。
 
-已部署模型返回两种地址：`internal_endpoint` 是后端实际访问的内网 Xinference 地址；`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。
+已部署模型返回两种真实可调用地址：`internal_endpoint` 是内网平台代理地址，`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions`。两者都会应用模型绑定的提示词模板，并要求 `INFERENCE_API_KEY`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。
 
 ```bash
-curl http://8843843nmph5.vicp.fun:54278/inference/v1/models
-curl http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions \
+curl -H "Authorization: Bearer <INFERENCE_API_KEY>" \
+  http://8843843nmph5.vicp.fun:54278/inference/v1/models
+curl -X POST http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions \
+  -H "Authorization: Bearer <INFERENCE_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{"model":"<serving_name>","messages":[{"role":"user","content":"你好"}]}'
 ```
 
-`/inference/` 会通过平台后端暴露 OpenAI 兼容推理入口，并自动应用模型部署时绑定的提示词模板；生产环境应在 Nginx 或前置网关增加 API Key、IP 白名单或其他访问控制，且不要直接对公网开放端口 `10003`。
+`/inference/` 会通过平台后端暴露 OpenAI 兼容推理入口，并自动应用模型部署时绑定的提示词模板。模型列表的“复制内网调用/复制外网调用”会复制包含 Endpoint、Bearer Token 和模型名的完整 `curl` 命令；该 Token 应只交付给获授权的调用方，且不要直接对公网开放端口 `10003`。
 
 **前端（仅前后端分离时需要）**：在 `frontend` 目录下创建 `.env.production`，配置：
 

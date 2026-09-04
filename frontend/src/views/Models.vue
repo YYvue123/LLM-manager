@@ -119,8 +119,8 @@
               </el-dropdown>
               <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
               <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" :loading="undeployingId === row.id" :disabled="undeployingId !== null" @click="handleUndeploy(row)">停止部署</el-button>
-              <el-button v-if="row.deployed && row.internal_endpoint" link type="info" size="small" @click="copyEndpoint(row.internal_endpoint, '内网')">复制内网</el-button>
-              <el-button v-if="row.deployed && row.public_endpoint" link type="info" size="small" @click="copyEndpoint(row.public_endpoint, '外网')">复制外网</el-button>
+              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed && row.internal_endpoint" link type="info" size="small" @click="copyEndpoint(row, 'internal')">复制内网调用</el-button>
+              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed && row.public_endpoint" link type="info" size="small" @click="copyEndpoint(row, 'public')">复制外网调用</el-button>
               <el-popconfirm
                 v-if="userStore.hasPermission('model:delete')"
                 title="确定要删除该微调模型吗？"
@@ -829,10 +829,25 @@ async function copyText(text) {
   return copied
 }
 
-async function copyEndpoint(endpoint, type = '') {
-  const copied = await copyText(endpoint)
+function buildInferenceCurl(row, network) {
+  const endpoint = network === 'internal' ? row.internal_endpoint : row.public_endpoint
+  const apiKey = row.inference_api_key || ''
+  const model = row.serving_name || row.name
+  if (!endpoint || !apiKey || !model) return ''
+  const body = JSON.stringify({ model, messages: [{ role: 'user', content: '你好' }] })
+  return `curl -X POST '${endpoint}' -H 'Authorization: Bearer ${apiKey}' -H 'Content-Type: application/json' -d '${body}'`
+}
+
+async function copyEndpoint(row, network) {
+  const command = buildInferenceCurl(row, network)
+  if (!command) {
+    ElMessage.error('推理调用信息不完整，请检查 INFERENCE_API_KEY 与模型服务名配置')
+    return
+  }
+  const copied = await copyText(command)
+  const type = network === 'internal' ? '内网' : '外网'
   if (copied) {
-    ElMessage.success(`${type ? `${type} ` : ''}Endpoint 已复制到剪贴板`)
+    ElMessage.success(`${type}调用命令已复制，包含 Endpoint、Token 和模型名`)
     return
   }
   ElMessage.error('复制失败，请检查浏览器剪贴板权限')

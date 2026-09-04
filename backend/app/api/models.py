@@ -13,10 +13,10 @@ from app.config import settings
 from app.database import get_db
 from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate, BaseModel as BaseModelRecord
 from app.api.deps import get_current_user, require_permission
-from app.services.rbac import get_user_data_scope
+from app.services.rbac import get_user_data_scope, get_user_permissions
 from app.services.audit import log_audit, get_client_ip
 from app.models import User
-from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, xinference_advertise_endpoint
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint
 
 router = APIRouter()
 
@@ -55,7 +55,7 @@ def _public_inference_endpoint(request: Request, deployed: bool) -> str:
 
 
 def _internal_inference_endpoint() -> str:
-    return f"{xinference_advertise_endpoint()}/v1/chat/completions"
+    return f"{inference_proxy_advertise_endpoint()}/inference/v1/chat/completions"
 
 
 async def _ensure_base_models_are_deployable(db: AsyncSession) -> None:
@@ -139,6 +139,7 @@ async def list_models(
     current: User = Depends(require_permission("model:list")),
 ):
     await _ensure_base_models_are_deployable(db)
+    can_share_inference_key = "model:inference" in await get_user_permissions(db, current)
     q = select(FinetunedModel)
     scope = await get_user_data_scope(db, current)
     if scope == "own":
@@ -209,6 +210,7 @@ async def list_models(
                 "endpoint": m.endpoint,
                 "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
                 "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
+                "inference_api_key": settings.INFERENCE_API_KEY if m.deployed and can_share_inference_key else "",
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
                 "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -353,6 +355,7 @@ async def get_model(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:view")),
 ):
+    can_share_inference_key = "model:inference" in await get_user_permissions(db, current)
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -429,6 +432,7 @@ async def get_model(
         "endpoint": m.endpoint,
         "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
         "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
+        "inference_api_key": settings.INFERENCE_API_KEY if m.deployed and can_share_inference_key else "",
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
         "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
