@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 
-from app.config import settings
+from app.config import get_inference_api_key, settings
 from app.database import get_db
 from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate, BaseModel as BaseModelRecord
 from app.api.deps import get_current_user, require_permission
@@ -210,7 +210,7 @@ async def list_models(
                 "endpoint": m.endpoint,
                 "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
                 "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
-                "inference_api_key": settings.INFERENCE_API_KEY if m.deployed and can_share_inference_key else "",
+                "inference_api_key": get_inference_api_key() if m.deployed and can_share_inference_key else "",
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
                 "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -432,7 +432,7 @@ async def get_model(
         "endpoint": m.endpoint,
         "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
         "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
-        "inference_api_key": settings.INFERENCE_API_KEY if m.deployed and can_share_inference_key else "",
+        "inference_api_key": get_inference_api_key() if m.deployed and can_share_inference_key else "",
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
         "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),

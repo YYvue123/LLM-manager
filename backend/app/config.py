@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,3 +37,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def get_inference_api_key() -> str:
+    """Use an explicit key when configured, while keeping upgraded deployments callable."""
+    configured = (settings.INFERENCE_API_KEY or "").strip()
+    if configured:
+        return configured
+    digest = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).hexdigest()
+    return f"llm-{digest}"

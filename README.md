@@ -197,7 +197,7 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | `HXPROJECT_RUNNER_CONFIG` | TinyLLaVA Xinference/vLLM 模型配置 | `/data/HxProject/Tinyllava_vllm/run/models.json` |
 | `HXPROJECT_XINFERENCE_ENDPOINT` | 后端访问 Xinference 的内网地址 | `http://127.0.0.1:10003` |
 | `HXPROJECT_INFERENCE_PROXY_ENDPOINT` | 内网访问平台推理代理的地址；为空时自动使用服务器内网 IP 的 `8000` 端口 | 空 |
-| `INFERENCE_API_KEY` | OpenAI 兼容推理入口的 Bearer Token；生产环境必须设为随机长字符串 | 空 |
+| `INFERENCE_API_KEY` | OpenAI 兼容推理入口的 Bearer Token；为空时从 `SECRET_KEY` 稳定派生，生产建议显式设为随机长字符串 | 空 |
 
 ### 真实模型与公网推理
 

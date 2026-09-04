@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.config import settings
+from app.config import get_inference_api_key
 from app.models import FinetunedModel, PromptTemplate
 from app.services.real_model_env import apply_system_prompt, xinference_endpoint
 
@@ -18,9 +18,7 @@ inference_security = HTTPBearer(auto_error=False)
 async def require_inference_api_key(
     credentials: HTTPAuthorizationCredentials | None = Depends(inference_security),
 ) -> None:
-    api_key = (settings.INFERENCE_API_KEY or "").strip()
-    if not api_key:
-        raise HTTPException(503, "推理 API Key 尚未配置")
+    api_key = get_inference_api_key()
     if not credentials or not secrets.compare_digest(credentials.credentials, api_key):
         raise HTTPException(401, "无效的推理 API Key")
 
