@@ -100,7 +100,7 @@
           <template #default="{ row }">
             <div class="op-btns">
               <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
-              <el-button v-if="userStore.hasPermission('model:inference')" link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
+              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed" link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
               <el-dropdown v-if="userStore.hasPermission('model:download')" trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
                 <el-button link type="primary" size="small">下载</el-button>
                 <template #dropdown>
@@ -245,7 +245,7 @@
       <template #footer>
         <el-button v-if="userStore.hasPermission('model:edit')" type="primary" plain @click="openMetadataEdit(detail)">编辑元数据</el-button>
         <el-button v-if="userStore.hasPermission('model:evaluate')" type="primary" @click="openEvaluation(detail)">发起评估</el-button>
-        <el-button v-if="userStore.hasPermission('model:inference')" type="primary" plain @click="openInference(detail)">推理测试</el-button>
+        <el-button v-if="userStore.hasPermission('model:inference') && detail?.deployed" type="primary" plain @click="openInference(detail)">推理测试</el-button>
         <el-button @click="showDetail = false">关闭</el-button>
       </template>
     </el-dialog>
@@ -590,9 +590,14 @@ async function submitMetadata() {
 }
 
 function openInference(row) {
+  if (!row?.deployed) {
+    ElMessage.warning('请先部署模型，再进行推理测试')
+    return
+  }
   inferenceModel.value = row
   inferencePrompt.value = ''
   inferenceResult.value = ''
+  inferenceRoutedNode.value = ''
   showInference.value = true
 }
 
@@ -755,12 +760,42 @@ async function handleUndeploy(row) {
   } catch (_) {}
 }
 
-function copyEndpoint(endpoint) {
-  navigator.clipboard.writeText(endpoint).then(() => {
+async function copyText(text) {
+  if (!text) return false
+  if (navigator?.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Fallback below for non-secure contexts or denied clipboard permission.
+    }
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', 'readonly')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  textarea.style.pointerEvents = 'none'
+  document.body.appendChild(textarea)
+  textarea.focus()
+  textarea.select()
+  let copied = false
+  try {
+    copied = document.execCommand('copy')
+  } catch {
+    copied = false
+  }
+  document.body.removeChild(textarea)
+  return copied
+}
+
+async function copyEndpoint(endpoint) {
+  const copied = await copyText(endpoint)
+  if (copied) {
     ElMessage.success('Endpoint 已复制到剪贴板')
-  }).catch(() => {
-    ElMessage.error('复制失败')
-  })
+    return
+  }
+  ElMessage.error('复制失败，请检查浏览器剪贴板权限')
 }
 
 function handleDelete(row) {

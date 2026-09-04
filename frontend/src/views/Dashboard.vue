@@ -128,9 +128,11 @@
               <span class="gpu-label">GPU {{ g.index }}</span>
               <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
               <el-progress
-                :percentage="Math.round(g.utilization_percent || 0)"
-                :color="(g.utilization_percent || 0) > 80 ? '#f56c6c' : (g.utilization_percent || 0) > 60 ? '#e6a23c' : '#67c23a'"
+                :percentage="getGpuUtilization(g)"
+                :color="getGpuProgressColor(g)"
                 :stroke-width="14"
+                :show-text="true"
+                :format="(p) => `${p}%`"
               />
               <div v-if="g.memory_total_mb != null" class="gpu-mem">
                 显存 {{ g.memory_used_mb != null ? Math.round(g.memory_used_mb) : 0 }} / {{ Math.round(g.memory_total_mb) }} MB
@@ -164,6 +166,19 @@ const stats = ref({
 const taskTrend = ref({ dates: [], counts: [] })
 const gpuUsage = ref({ available: false, gpus: [] })
 const trendChartRef = ref()
+
+function getGpuUtilization(gpu) {
+  const value = Number(gpu?.utilization_percent)
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(100, Math.round(value)))
+}
+
+function getGpuProgressColor(gpu) {
+  const percent = getGpuUtilization(gpu)
+  if (percent > 80) return '#f56c6c'
+  if (percent > 60) return '#e6a23c'
+  return '#67c23a'
+}
 
 async function loadData() {
   const [s, t, g] = await Promise.all([
