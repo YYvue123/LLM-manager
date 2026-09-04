@@ -38,11 +38,11 @@ sudo bash deploy/deploy.sh --skip-frontend
 # 已手动装过系统依赖，跳过 apt
 sudo bash deploy/deploy.sh --skip-apt
 
-# 更新模式：拉取依赖、重建前端、重启服务
+# 更新模式：拉取依赖、重建前端、重启服务，并自动同步、校验及重载 Nginx 配置
 sudo bash deploy/deploy.sh --update
 ```
 
-脚本会自动生成随机 `SECRET_KEY` 的 `.env`、初始化数据库（默认账号 `admin/admin123`）。
+脚本会自动生成随机 `SECRET_KEY` 与 `INFERENCE_API_KEY` 的 `.env`、初始化数据库（默认账号 `admin/admin123`）。首次部署和后续 `--update` 都会自动写入 Nginx 站点配置，其中包含公网 OpenAI 兼容推理入口 `/inference/`，无需额外手动复制 Nginx 配置。
 脚本执行完即可访问。若想了解每一步细节或手动部署，继续阅读下文。
 
 ---

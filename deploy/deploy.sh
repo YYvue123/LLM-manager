@@ -220,8 +220,9 @@ do_update() {
     systemctl restart "$SERVICE_NAME"
     if [[ "$SKIP_FRONTEND" -eq 0 ]]; then
         as_user "cd '$APP_DIR/frontend' && npm install && npm run build"
-        systemctl reload nginx
     fi
+    # 同步站点模板，确保新增的 /inference/ 等反向代理规则随更新生效。
+    install_nginx
     log "更新完成"
 }
 
