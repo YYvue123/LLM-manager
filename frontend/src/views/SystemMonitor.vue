@@ -140,15 +140,15 @@
         <p v-else-if="stats.gpu?.error" class="gpu-hint gpu-hint--error">{{ stats.gpu.error }}</p>
         <div v-if="stats.gpu?.gpus?.length" class="gpu-grid">
           <div v-for="g in stats.gpu.gpus" :key="g.index" class="gpu-card">
-            <div class="gpu-name">{{ g.name }}</div>
+            <div class="gpu-name">GPU {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></div>
             <div class="gpu-metric">
-              <span>显存</span>
-              <el-progress :percentage="g.memory_total_mb ? Math.round((g.memory_used_mb / g.memory_total_mb) * 100) : 0" :stroke-width="8" />
+              <div class="gpu-metric-heading"><span>显存占用率</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
+              <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="8" :show-text="false" />
               <span class="gpu-val">{{ g.memory_used_mb }} / {{ g.memory_total_mb }} MB</span>
             </div>
             <div class="gpu-metric" v-if="g.utilization_percent != null">
-              <span>利用率</span>
-              <el-progress :percentage="g.utilization_percent" :stroke-width="8" status="warning" />
+              <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
+              <el-progress :percentage="gpuUtilization(g)" :stroke-width="8" status="warning" :show-text="false" />
             </div>
             <div class="gpu-extra">
               <span v-if="g.temperature_c != null">温度 {{ g.temperature_c }}°C</span>
@@ -214,6 +214,18 @@ function formatBytes(n) {
     i++
   }
   return n.toFixed(2) + ' ' + u[i]
+}
+
+function gpuUtilization(gpu) {
+  const value = Number(gpu?.utilization_percent)
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
+}
+
+function gpuMemoryPercent(gpu) {
+  const total = Number(gpu?.memory_total_mb)
+  const used = Number(gpu?.memory_used_mb)
+  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
 }
 
 async function loadData() {
@@ -358,6 +370,15 @@ onUnmounted(clearTimer)
 }
 .gpu-metric {
   margin-bottom: 10px;
+}
+.gpu-metric-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.gpu-metric-heading strong {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
 }
 .gpu-metric span {
   font-size: 12px;

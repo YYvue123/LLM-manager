@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models import FinetunedModel, PromptTemplate
-from app.services.real_model_env import xinference_endpoint
+from app.services.real_model_env import apply_system_prompt, xinference_endpoint
 
 router = APIRouter()
 
@@ -50,8 +50,7 @@ async def chat_completions(payload: dict = Body(...), db: AsyncSession = Depends
             select(PromptTemplate).where(PromptTemplate.id == model.prompt_template_id, PromptTemplate.is_active == 1)
         )).scalar_one_or_none()
         if template and template.system_prompt:
-            # The bound template is the authoritative system instruction for public calls.
-            messages = [{"role": "system", "content": template.system_prompt}] + [m for m in messages if m.get("role") != "system"]
+            messages = apply_system_prompt(messages, template.system_prompt)
     payload["messages"] = messages
     async with httpx.AsyncClient(timeout=180.0) as client:
         response = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)

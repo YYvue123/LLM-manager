@@ -118,7 +118,7 @@
                 </template>
               </el-dropdown>
               <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
-              <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" @click="handleUndeploy(row)">停止部署</el-button>
+              <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" :loading="undeployingId === row.id" :disabled="undeployingId !== null" @click="handleUndeploy(row)">停止部署</el-button>
               <el-button v-if="row.deployed && row.internal_endpoint" link type="info" size="small" @click="copyEndpoint(row.internal_endpoint, '内网')">复制内网</el-button>
               <el-button v-if="row.deployed && row.public_endpoint" link type="info" size="small" @click="copyEndpoint(row.public_endpoint, '外网')">复制外网</el-button>
               <el-popconfirm
@@ -265,6 +265,9 @@
     <el-dialog v-model="showInference" title="在线推理测试" width="560px" :close-on-click-modal="false">
       <template v-if="inferenceModel">
         <div class="inference-model-name">{{ inferenceModel.name }} {{ inferenceModel.version }}</div>
+        <div v-if="inferenceTemplate" class="inference-template">
+          已应用提示词模板：{{ inferenceTemplate }}
+        </div>
         <el-input
           v-model="inferencePrompt"
           type="textarea"
@@ -421,7 +424,9 @@ const inferenceModel = ref(null)
 const inferencePrompt = ref('')
 const inferenceResult = ref('')
 const inferenceRoutedNode = ref('')
+const inferenceTemplate = ref('')
 const inferenceLoading = ref(false)
+const undeployingId = ref(null)
 const showEvalDrawer = ref(false)
 const evalFormRef = ref()
 const evalInitialTarget = ref(null)
@@ -626,6 +631,7 @@ function openInference(row) {
   inferencePrompt.value = ''
   inferenceResult.value = ''
   inferenceRoutedNode.value = ''
+  inferenceTemplate.value = row.prompt_template_name || ''
   showInference.value = true
 }
 
@@ -668,6 +674,7 @@ async function runInference() {
     const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim() })
     inferenceResult.value = res.content || '(无回复)'
     inferenceRoutedNode.value = res.routed_node_name || ''
+    inferenceTemplate.value = res.applied_prompt_template || inferenceTemplate.value
     const modelId = inferenceModel.value.id
     const idx = items.value.findIndex((it) => it.id === modelId)
     if (idx >= 0) {
@@ -780,11 +787,17 @@ async function confirmDeploy() {
 }
 
 async function handleUndeploy(row) {
+  if (undeployingId.value !== null) return
+  undeployingId.value = row.id
   try {
     await modelsApi.undeploy(row.id)
     ElMessage.success('已停止部署')
-    loadData()
-  } catch (_) {}
+    await loadData()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '停止部署失败')
+  } finally {
+    undeployingId.value = null
+  }
 }
 
 async function copyText(text) {
@@ -904,6 +917,11 @@ onMounted(async () => {
   font-size: 14px;
   color: var(--el-text-color-secondary);
   margin-bottom: 12px;
+}
+.inference-template {
+  margin: -4px 0 12px;
+  color: var(--el-color-success);
+  font-size: 12px;
 }
 .inference-prompt { margin-bottom: 16px; }
 .inference-result {

@@ -273,11 +273,29 @@ async def get_loaded_models() -> dict[str, Any]:
         return resp.json()
 
 
+def apply_system_prompt(messages: list[dict[str, Any]], system_prompt: str = "") -> list[dict[str, Any]]:
+    """Apply the bound template for both standard and System-role-agnostic chat templates."""
+    if not system_prompt.strip():
+        return [dict(message) for message in messages]
+    result = [{"role": "system", "content": system_prompt}]
+    for index, message in enumerate(messages):
+        if message.get("role") == "system":
+            continue
+        item = dict(message)
+        if item.get("role") == "user" and isinstance(item.get("content"), str):
+            item["content"] = (
+                f"请严格遵循以下系统指令：\n{system_prompt}\n\n"
+                f"用户请求：\n{item['content']}"
+            )
+            result.append(item)
+            result.extend(dict(rest) for rest in messages[index + 1:] if rest.get("role") != "system")
+            return result
+        result.append(item)
+    return result
+
+
 async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:
-    messages: list[dict[str, Any]] = []
-    if system_prompt:
-        messages.append({"role": "system", "content": system_prompt})
-    messages.append({"role": "user", "content": prompt})
+    messages = apply_system_prompt([{"role": "user", "content": prompt}], system_prompt)
     payload = {"model": model_uid, "messages": messages}
     async with httpx.AsyncClient(timeout=180.0) as client:
         resp = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)

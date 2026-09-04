@@ -626,6 +626,7 @@ async def chat_inference(
         "content": content,
         "model": m.name,
         "prompt": prompt,
+        "applied_prompt_template": pt_fields.get("prompt_template_name", ""),
         "routed_node_id": routed_node_id,
         "routed_node_name": routed_node_name,
         "last_inference_at": m.last_inference_at.isoformat(),

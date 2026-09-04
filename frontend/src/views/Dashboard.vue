@@ -127,9 +127,12 @@
             <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
               <div class="gpu-heading">
                 <span class="gpu-label">GPU {{ g.index }}</span>
-                <span class="gpu-utilization">{{ formatGpuUtilization(g) }}</span>
               </div>
               <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
+              <div class="gpu-memory-heading">
+                <span>计算使用率</span>
+                <span class="gpu-utilization">{{ formatGpuUtilization(g) }}</span>
+              </div>
               <el-progress
                 :percentage="getGpuUtilization(g)"
                 :color="getGpuProgressColor(g)"

@@ -237,9 +237,16 @@
       <div v-if="statsLoading" class="stats-loading"><el-icon class="is-loading" :size="24"><Loading /></el-icon> 加载中...</div>
       <div v-else-if="nodeStats">
         <div v-for="g in (nodeStats.gpus || [])" :key="g.index" class="gpu-row">
-          <span class="gpu-name">{{ g.name || `GPU ${g.index}` }}</span>
-          <el-progress :percentage="Math.round(g.utilization_percent || 0)" :stroke-width="12" />
-          <span class="gpu-mem" v-if="g.memory_total_mb != null">显存 {{ Math.round(g.memory_used_mb || 0) }} / {{ Math.round(g.memory_total_mb) }} MB</span>
+          <div class="gpu-heading">
+            <span class="gpu-name">GPU {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></span>
+          </div>
+          <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
+          <el-progress :percentage="gpuUtilization(g)" :stroke-width="12" :show-text="false" />
+          <template v-if="g.memory_total_mb != null">
+            <div class="gpu-metric-heading"><span>显存占用率</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
+            <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="10" :show-text="false" color="#409eff" />
+            <span class="gpu-mem">显存 {{ Math.round(g.memory_used_mb || 0) }} / {{ Math.round(g.memory_total_mb) }} MB</span>
+          </template>
         </div>
         <p v-if="!(nodeStats.gpus && nodeStats.gpus.length)" class="empty-hint">暂无设备数据</p>
       </div>
@@ -295,6 +302,18 @@ function formatTime(s) {
   if (!s) return '-'
   const d = new Date(s)
   return d.toLocaleString()
+}
+
+function gpuUtilization(gpu) {
+  const value = Number(gpu?.utilization_percent)
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
+}
+
+function gpuMemoryPercent(gpu) {
+  const total = Number(gpu?.memory_total_mb)
+  const used = Number(gpu?.memory_used_mb)
+  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
 }
 
 async function loadData() {
@@ -446,12 +465,25 @@ onMounted(() => {
 .gpu-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 14px;
+  gap: 6px;
+  margin-bottom: 20px;
 }
+.gpu-heading { margin-bottom: 2px; }
 .gpu-name {
-  font-size: 13px;
-  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.gpu-metric-heading {
+  display: flex;
+  justify-content: space-between;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.gpu-metric-heading strong {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
 }
 .gpu-mem {
   font-size: 12px;
