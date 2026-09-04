@@ -18,7 +18,7 @@ ExecStart=/opt/llm-manager/backend/.venv/bin/gunicorn app.main:app \
     --workers 2 \
     --worker-class uvicorn.workers.UvicornWorker \
     --bind 0.0.0.0:8000 \
-    --timeout 120
+    --timeout 300
 Restart=always
 RestartSec=3
 StandardOutput=journal

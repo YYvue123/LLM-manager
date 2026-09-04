@@ -201,7 +201,7 @@ ExecStart=/opt/llm-manager/backend/.venv/bin/gunicorn app.main:app \
     --workers 2 \
     --worker-class uvicorn.workers.UvicornWorker \
     --bind 0.0.0.0:8000 \
-    --timeout 120
+    --timeout 300
 Restart=always
 RestartSec=3
 # 日志交给 journald
@@ -293,6 +293,7 @@ server {
         proxy_pass http://127.0.0.1:8000/inference/;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
+        proxy_set_header Authorization $http_authorization;
         proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header X-Real-IP $remote_addr;
