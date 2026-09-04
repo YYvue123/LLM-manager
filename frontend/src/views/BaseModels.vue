@@ -1,9 +1,6 @@
 <template>
   <div class="base-models-page">
     <div class="page-header" style="justify-content: flex-end; gap: 12px">
-      <el-button v-if="userStore.hasPermission('base_model:create')" @click="loadScanCandidates">
-        扫描真实模型
-      </el-button>
       <el-button v-if="userStore.hasPermission('base_model:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         添加基础模型

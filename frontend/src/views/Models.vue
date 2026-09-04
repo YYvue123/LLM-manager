@@ -1,8 +1,5 @@
 <template>
   <div class="models-page">
-    <div class="page-header" style="display: flex; justify-content: flex-end; margin-bottom: 16px">
-      <el-button v-if="userStore.hasPermission('model:edit')" @click="syncRealModels">同步真实模型</el-button>
-    </div>
     <el-card>
       <div class="toolbar">
         <el-input
@@ -556,19 +553,6 @@ async function loadData() {
     const res = await modelsApi.list(params)
     items.value = res.items
     total.value = res.total
-  } finally {
-    loading.value = false
-  }
-}
-
-async function syncRealModels() {
-  loading.value = true
-  try {
-    const res = await modelsApi.syncReal()
-    ElMessage.success(`真实模型同步完成，共处理 ${res.synced || 0} 条`)
-    await loadData()
-  } catch (e) {
-    ElMessage.error(e?.response?.data?.detail || e?.message || '同步失败')
   } finally {
     loading.value = false
   }

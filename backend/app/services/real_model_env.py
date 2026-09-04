@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -40,6 +41,24 @@ def xinference_endpoint() -> str:
         return explicit.rstrip("/")
     port = int(server.get("port") or 10003)
     return f"http://127.0.0.1:{port}"
+
+
+def xinference_advertise_endpoint() -> str:
+    configured = (settings.HXPROJECT_XINFERENCE_ADVERTISE_ENDPOINT or "").strip()
+    if configured:
+        return configured.rstrip("/")
+    endpoint = xinference_endpoint()
+    parsed = urlparse(endpoint)
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        return endpoint
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            host = sock.getsockname()[0]
+    except OSError:
+        host = socket.gethostbyname(socket.gethostname())
+    port = parsed.port or 10003
+    return f"http://{host}:{port}"
 
 
 def load_runner_config() -> dict[str, Any]:

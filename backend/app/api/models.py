@@ -11,12 +11,12 @@ from sqlalchemy import select, func, or_, asc, desc
 
 from app.config import settings
 from app.database import get_db
-from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate
+from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate, BaseModel as BaseModelRecord
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
 from app.models import User
-from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, xinference_advertise_endpoint
 
 router = APIRouter()
 
@@ -48,7 +48,34 @@ def _public_inference_endpoint(request: Request, deployed: bool) -> str:
     proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",", 1)[0].strip()
     proto = proto if proto in {"http", "https"} else request.url.scheme
     host = request.headers.get("x-forwarded-host", request.headers.get("host", "")).split(",", 1)[0].strip()
-    return f"{proto}://{host}/inference/v1" if host else ""
+    return f"{proto}://{host}/inference/v1/chat/completions" if host else ""
+
+
+def _internal_inference_endpoint() -> str:
+    return f"{xinference_advertise_endpoint()}/v1/chat/completions"
+
+
+async def _ensure_base_models_are_deployable(db: AsyncSession) -> None:
+    bases = (await db.execute(select(BaseModelRecord))).scalars().all()
+    existing = (await db.execute(select(FinetunedModel.parent_base_id).where(FinetunedModel.task_id.is_(None)))).scalars().all()
+    existing_ids = {item for item in existing if item is not None}
+    added = False
+    for base in bases:
+        if base.id in existing_ids:
+            continue
+        db.add(FinetunedModel(
+            name=base.name, parent_base_id=base.id, root_base_name=base.name,
+            version=base.version, size_gb=base.size_gb, path=base.source_path,
+            lineage=base.name, vram_gb=base.vram_gb,
+            quantization_type=base.quantization_type, hardware_type=base.hardware_type,
+            capability_tags=base.capability_tags, scenario_tags=base.scenario_tags,
+            serving_name=getattr(base, "serving_name", "") or "",
+            deploy_config_json=getattr(base, "deploy_config_json", "{}") or "{}",
+            created_by=base.created_by,
+        ))
+        added = True
+    if added:
+        await db.commit()
 
 
 def _parse_int_list(s: str | None) -> list[int]:
@@ -108,6 +135,7 @@ async def list_models(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:list")),
 ):
+    await _ensure_base_models_are_deployable(db)
     q = select(FinetunedModel)
     scope = await get_user_data_scope(db, current)
     if scope == "own":
@@ -176,7 +204,7 @@ async def list_models(
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
                 "deployed": bool(m.deployed),
                 "endpoint": m.endpoint,
-                "internal_endpoint": m.endpoint if m.deployed else "",
+                "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
                 "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
@@ -396,7 +424,7 @@ async def get_model(
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
         "deployed": bool(m.deployed),
         "endpoint": m.endpoint,
-        "internal_endpoint": m.endpoint if m.deployed else "",
+        "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
         "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
@@ -663,7 +691,7 @@ async def deploy_model(
     await db.commit()
     return {
         "endpoint": m.endpoint,
-        "internal_endpoint": m.endpoint,
+        "internal_endpoint": _internal_inference_endpoint(),
         "public_endpoint": _public_inference_endpoint(request, True),
         "deployed_node_id": deployed_node_id,
         "deployed_gpu_indexes": _parse_int_list(m.deployed_gpu_indexes),
