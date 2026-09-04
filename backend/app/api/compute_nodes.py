@@ -1,8 +1,9 @@
 """算力节点 API - CRUD、节点当前设备状态、GPU 占用与绑定关系"""
 import json
+import socket
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, not_
 from pydantic import BaseModel as PydanticBase
 
 from app.database import get_db
@@ -186,10 +187,29 @@ async def list_compute_node_options(
     _: User = Depends(require_permission("compute_node:list")),
 ):
     """下拉选项：仅在线节点，含 GPU 占用情况方便前端按需选择具体 GPU"""
+    local_host = socket.gethostname()
+    local_hosts = ["", "localhost", "127.0.0.1", local_host]
     result = await db.execute(
-        select(ComputeNode).where(ComputeNode.status == "online").order_by(ComputeNode.name)
+        select(ComputeNode)
+        .where(
+            ComputeNode.status == "online",
+            ComputeNode.host.in_(local_hosts),
+            not_(ComputeNode.name.ilike("%cloud%")),
+            not_(ComputeNode.name.ilike("%云%")),
+        )
+        .order_by(ComputeNode.name)
     )
     nodes = result.scalars().all()
+    for node in nodes:
+        try:
+            info = await get_device_info(vendor="nvidia", allow_mock=False)
+            if info.get("available"):
+                actual_count = len(info.get("gpus") or [])
+                if actual_count and node.device_count != actual_count:
+                    node.device_count = actual_count
+                    await db.commit()
+        except Exception:
+            pass
     usage_map = await _collect_node_usage(db, [n.id for n in nodes])
     out = []
     for n in nodes:
@@ -198,6 +218,7 @@ async def list_compute_node_options(
         out.append({
             "id": n.id,
             "name": n.name,
+            "host": n.host or "",
             "vendor": n.vendor,
             "device_count": n.device_count,
             "gpu_used": summary["gpu_used"],

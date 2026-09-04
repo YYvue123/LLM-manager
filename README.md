@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 登录 | 表单验证、JWT 持久化、**记住我**（勾选用 localStorage 持久登录，不勾选用 sessionStorage 关浏览器即登出）、**登录后跳回未登录前访问的页面**、自动聚焦用户名、autocomplete、入场动画、401 自动跳转 |
 | 仪表盘 | 统计卡片、任务趋势图、**GPU 使用率**（有 nvidia-smi 为真实数据，无则自动 Mock，并标注 Mock 角标） |
 | 数据集 | 上传、分页、**条件搜索**（名称、版本、样本数、创建人、创建时间范围）、**点击查询**、样本预览、排序、下载、删除；显示创建人、创建时间 |
-| 基础模型 | 从真实 `HxProject` 的 Xinference/vLLM 配置扫描候选模型；仅可添加已扫描到的真实模型；查看/编辑元数据；删除仅删除数据库记录，不会删除服务器模型文件 |
+| 基础模型 | 点击添加时从真实 `HxProject` 的 Xinference/vLLM 配置读取候选模型；仅可添加已扫描到的真实模型；查看/编辑元数据；删除仅删除数据库记录，不会删除服务器模型文件 |
 | 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点 + 具体 GPU 索引**（不选节点则调度器自动分配；选节点后可勾选 GPU0/1/…，占用/越界自动禁用）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点 + 分配 GPU** 展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
 | 微调模型 | 同步真实微调产物和可部署的基础模型；版本连续、lineage 溯源、训练参数与 Metrics 展示；**真实 Xinference/vLLM 一键部署/停止与在线推理**；部署可选节点、GPU、提示词模板；列表与详情同时展示内网/外网 OpenAI 兼容 Endpoint，并可分别复制 |
@@ -201,8 +201,8 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 
 Ubuntu 服务器部署时，在 `backend/.env` 配置上述 `HXPROJECT_*` 变量后重启后端。
 
-1. 在「基础模型」点击“扫描真实模型”，仅从真实 `models.json` 中选择并添加模型。
-2. 在「微调模型」点击“同步真实模型”，扫描真实微调产物，并将已添加的基础模型同步为可部署项。真实环境中外部完成的训练产物不会自动入库；当前平台训练任务仍由 `TrainingSimulator` 模拟执行。
+1. 在「基础模型」点击“添加模型”，系统会读取真实 `models.json`，仅可选择并添加真实存在的模型。
+2. 已添加的基础模型会自动显示为「微调模型」中的可部署项，无需手动同步。真实环境中外部完成的训练产物仍需通过平台接入流程入库；当前平台训练任务仍由 `TrainingSimulator` 模拟执行。
 3. 在「算力节点」点击“同步真实节点”，读取本机 `nvidia-smi`。双卡 4090 服务器应显示 2 张 GPU。
 4. 在「微调模型」执行一键部署/停止；部署调用 `Tinyllava_vllm/run/deploy_multi_models.py` 管理 Xinference/vLLM，在线推理调用 Xinference 的 OpenAI 兼容接口。
 
@@ -215,7 +215,7 @@ curl http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions \
   -d '{"model":"<serving_name>","messages":[{"role":"user","content":"你好"}]}'
 ```
 
-`/inference/` 会直接暴露 OpenAI 兼容推理入口；生产环境应在 Nginx 或前置网关增加 API Key、IP 白名单或其他访问控制，且不要直接对公网开放端口 `10003`。
+`/inference/` 会通过平台后端暴露 OpenAI 兼容推理入口，并自动应用模型部署时绑定的提示词模板；生产环境应在 Nginx 或前置网关增加 API Key、IP 白名单或其他访问控制，且不要直接对公网开放端口 `10003`。
 
 **前端（仅前后端分离时需要）**：在 `frontend` 目录下创建 `.env.production`，配置：
 
@@ -267,9 +267,12 @@ server {
     }
     location /api {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
@@ -513,8 +516,8 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 **真实模型、真实算力与外网推理 Endpoint**
 
-- 基础模型改为扫描 `/data/HxProject/Tinyllava_vllm/run/models.json`，仅允许添加真实存在的候选项；删除不会修改服务器模型文件。
-- 微调模型支持同步真实模型目录与基础模型可部署项；真实部署、停止部署和在线推理接入 Xinference/vLLM。平台训练任务仍为模拟训练，外部完成的训练产物需手动点击“同步真实模型”入库。
+- 基础模型在点击添加时读取 `/data/HxProject/Tinyllava_vllm/run/models.json`，仅允许添加真实存在的候选项；删除不会修改服务器模型文件。
+- 已添加的基础模型会自动作为可部署项显示在微调模型列表；真实部署、停止部署和在线推理接入 Xinference/vLLM。平台训练任务仍为模拟训练，外部完成的训练产物需通过平台接入流程入库。
 - 算力节点支持同步真实服务器节点和 GPU；双卡 4090 环境会按实际 `nvidia-smi` 结果识别为 2 卡，不再生成节点模拟数据。
 - 模型列表和详情展示内网与外网 Endpoint；外网地址由 Nginx 转发头动态生成，站点迁移到其他域名或端口后自动生效。新增 `/inference/v1` OpenAI 兼容入口，生产环境需自行配置访问控制。
 

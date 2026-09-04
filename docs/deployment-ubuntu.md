@@ -274,6 +274,7 @@ server {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -282,13 +283,15 @@ server {
         proxy_read_timeout 3600s;
     }
 
-    # OpenAI 兼容的外网推理入口。
-    # /inference/v1/models -> http://127.0.0.1:10003/v1/models
+    # OpenAI 兼容的外网推理入口。平台后端会应用模型绑定的提示词模板。
+    # /inference/v1/chat/completions -> http://127.0.0.1:8000/inference/v1/chat/completions
     # 不要在防火墙中直接开放 Xinference 的 10003 端口。
     location /inference/ {
-        proxy_pass http://127.0.0.1:10003/;
+        proxy_pass http://127.0.0.1:8000/inference/;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

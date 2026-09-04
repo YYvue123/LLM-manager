@@ -48,6 +48,9 @@ def _public_inference_endpoint(request: Request, deployed: bool) -> str:
     proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",", 1)[0].strip()
     proto = proto if proto in {"http", "https"} else request.url.scheme
     host = request.headers.get("x-forwarded-host", request.headers.get("host", "")).split(",", 1)[0].strip()
+    forwarded_port = request.headers.get("x-forwarded-port", "").split(",", 1)[0].strip()
+    if host and ":" not in host and forwarded_port and forwarded_port not in {"80", "443"}:
+        host = f"{host}:{forwarded_port}"
     return f"{proto}://{host}/inference/v1/chat/completions" if host else ""
 
 
@@ -596,17 +599,17 @@ async def chat_inference(
     prompt = (body.prompt or "").strip()
     if not prompt:
         raise HTTPException(400, "请输入 prompt")
+    if not m.deployed:
+        raise HTTPException(400, "模型未部署，请先部署后再进行推理测试")
     routed_node_id = None
     routed_node_name = None
-    if m.deployed and getattr(m, "deployed_node_id", None):
+    if getattr(m, "deployed_node_id", None):
         nr = await db.execute(select(ComputeNode).where(ComputeNode.id == m.deployed_node_id))
         node = nr.scalar_one_or_none()
         if not node or (node.status or "") != "online":
             raise HTTPException(503, "模型所在算力节点离线或不可用，请稍后重试或联系管理员")
         routed_node_id = node.id
         routed_node_name = node.name
-    else:
-        raise HTTPException(400, "模型未部署，请先部署后再进行推理测试")
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid") or m.name
     pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     try:

@@ -551,7 +551,11 @@ async function loadData() {
       params.created_at_end = createdAtRange.value[1]
     }
     const res = await modelsApi.list(params)
-    items.value = res.items
+    items.value = (res.items || []).map((item) => ({
+      ...item,
+      // The browser origin preserves a non-standard public port behind a tunnel/proxy.
+      public_endpoint: publicEndpointForBrowser(item.public_endpoint),
+    }))
     total.value = res.total
   } finally {
     loading.value = false
@@ -559,8 +563,21 @@ async function loadData() {
 }
 
 async function openDetail(id) {
-  detail.value = await modelsApi.get(id)
+  const model = await modelsApi.get(id)
+  detail.value = { ...model, public_endpoint: publicEndpointForBrowser(model.public_endpoint) }
   showDetail.value = true
+}
+
+function publicEndpointForBrowser(endpoint) {
+  if (!endpoint || typeof window === 'undefined') return endpoint || ''
+  try {
+    const url = new URL(endpoint)
+    url.protocol = window.location.protocol
+    url.host = window.location.host
+    return url.toString()
+  } catch {
+    return endpoint
+  }
 }
 
 function openMetadataEdit(d) {
@@ -755,7 +772,6 @@ async function confirmDeploy() {
     deployNodeGpus.value = []
     deployPromptTemplateId.value = null
     loadData()
-    if (res.public_endpoint) copyEndpoint(res.public_endpoint, '外网')
   } catch (e) {
     ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '部署失败')
   } finally {
@@ -836,7 +852,7 @@ onMounted(async () => {
     scenarioOptions.value = await scenariosApi.listOptions() || []
   } catch { scenarioOptions.value = [] }
   try {
-    computeNodeOptions.value = await computeNodesApi.listOptions() || []
+    computeNodeOptions.value = (await computeNodesApi.listOptions() || []).filter((node) => !/cloud|云/i.test(`${node.name || ''} ${node.host || ''}`))
   } catch { computeNodeOptions.value = [] }
   try {
     promptTemplateOptions.value = await promptTemplatesApi.listOptions() || []
