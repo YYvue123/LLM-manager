@@ -1,5 +1,5 @@
 """基础模型 - 预训练/开源模型，作为微调的起点"""
-from sqlalchemy import String, DateTime, Integer, Float
+from sqlalchemy import String, DateTime, Integer, Float, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
 
@@ -22,4 +22,6 @@ class BaseModel(Base):
     hardware_type: Mapped[str] = mapped_column(String(32), default="nvidia")  # nvidia, ascend
     capability_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array of capability codes
     scenario_tags: Mapped[str] = mapped_column(String(500), default="[]")  # JSON array of scenario codes
+    serving_name: Mapped[str] = mapped_column(String(255), default="")
+    deploy_config_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

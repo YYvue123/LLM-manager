@@ -39,15 +39,15 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 登录 | 表单验证、JWT 持久化、**记住我**（勾选用 localStorage 持久登录，不勾选用 sessionStorage 关浏览器即登出）、**登录后跳回未登录前访问的页面**、自动聚焦用户名、autocomplete、入场动画、401 自动跳转 |
 | 仪表盘 | 统计卡片、任务趋势图、**GPU 使用率**（有 nvidia-smi 为真实数据，无则自动 Mock，并标注 Mock 角标） |
 | 数据集 | 上传、分页、**条件搜索**（名称、版本、样本数、创建人、创建时间范围）、**点击查询**、样本预览、排序、下载、删除；显示创建人、创建时间 |
-| 基础模型 | 增删改查、**排序与筛选**（版本、创建人、创建时间范围）、**点击查询**、预置 Qwen2-7B / LLaMA-3-8B / ChatGLM3-6B；显示创建人 |
+| 基础模型 | 从真实 `HxProject` 的 Xinference/vLLM 配置扫描候选模型；仅可添加已扫描到的真实模型；查看/编辑元数据；删除仅删除数据库记录，不会删除服务器模型文件 |
 | 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点 + 具体 GPU 索引**（不选节点则调度器自动分配；选节点后可勾选 GPU0/1/…，占用/越界自动禁用）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点 + 分配 GPU** 展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 版本连续、lineage 溯源、**训练参数与 MLflow Metrics 展示**、**排序与筛选**（部署状态、创建人、创建时间范围）、**点击查询**、**模型文件下载**（adapter_config.json、adapter_model.safetensors、README.md）、**部署可选算力节点 + 具体 GPU 索引 + 提示词模板**、一键部署/停止、复制 endpoint；**列表与详情新增**：Endpoint、**源训练任务**（带跳转）、**占用资源 (GPU)**（节点 + GPU 索引标签）、**推理测试结果**（最近一次 prompt/回复/时间，自动持久化）；推理测试网关按节点路由、响应带路由节点；详情展示绑定提示词、**编辑元数据**可改模板；删除；**发起评估**；显示创建人 |
+| 微调模型 | 同步真实微调产物和可部署的基础模型；版本连续、lineage 溯源、训练参数与 Metrics 展示；**真实 Xinference/vLLM 一键部署/停止与在线推理**；部署可选节点、GPU、提示词模板；列表与详情同时展示内网/外网 OpenAI 兼容 Endpoint，并可分别复制 |
 | **提示词模板管理** | **System 提示词** CRUD（分类、模型族、启用/停用）；预置通用对话/指令问答/RAG 等模板；**一键部署**与**元数据编辑**时可绑定；用户侧消息由推理调用方传入，不在模板中配置；需 `prompt_template:list` 等权限 |
 | **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
 | **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本（图/音/视频，`/api/datasets/.../media` 鉴权加载）；**Mock 双路输出**与**三路裁判轴**（基线↔微调、微调↔GT、基线↔GT）；人工评审与报告（样本等权聚合）；基线展示名优先**已选远程配置**（配置名与 API model 去重）。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
-| **算力节点** | **算力池/节点管理**：注册节点（名称、主机、厂商 NVIDIA/昇腾、卡数、标签、状态）；列表筛选（状态、厂商、搜索）；**列表与详情新增**：GPU 占用（x/y 进度条 + GPU 索引标签）、**当前任务**（链接到任务详情）、**绑定模型**（链接到模型详情）、详情按每张 GPU 展示占用任务/模型；查看详情与**设备状态**（本机实时采集或 Mock）；创建/编辑/删除；需 `compute_node:list` 等权限。**任务创建与模型部署时可选指定节点 + 具体 GPU 索引**，不指定则调度器按卡数/在线状态自动分配；任务列表与详情展示「分配节点」「分配 GPU」。无真实显卡时 Mock 数据自动生效，有显卡时自动切真实 |
+| **算力节点** | 支持「同步真实节点」：从服务器 `nvidia-smi` 读取实际节点与 GPU 信息并写入节点表；当前双卡 4090 服务器会识别为 2 张 NVIDIA GPU。任务创建与模型部署可选节点和具体 GPU；列表/详情展示 GPU 占用、当前任务与绑定模型。节点同步与设备状态不会伪造 GPU 数据 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |
 | 用户管理 | 手机号、邮箱、角色、**密码**（新增/修改时**密码强度展示**，须**字母+数字组合、大于6位**）；**排序与筛选**（角色、创建人、创建时间范围）、**点击查询**；管理员可见全部，普通用户仅可见自己 |
 | 通知管理 | **排序与筛选**（类型、目标、标题、创建时间范围）、**点击查询**；发送/删除；**训练完成/失败自动推送**；**已读/未读**（数据库持久化、跨设备/浏览器同步） |
@@ -191,6 +191,31 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | `LOG_LEVEL` | 日志级别 | `DEBUG` |
 | `LOG_MAX_BYTES` | 单日志文件最大字节（轮转） | `10485760` (10MB) |
 | `LOG_BACKUP_COUNT` | 轮转保留备份数 | `5` |
+| `GPU_ALLOW_MOCK` | 是否允许监控页面在无 GPU 时使用演示数据；生产保持 `false` | `false` |
+| `NVIDIA_SMI_PATH` | 可选的 `nvidia-smi` 绝对路径，适用于 systemd PATH 不完整的场景 | 空 |
+| `HXPROJECT_ROOT` | 真实模型工程根目录 | `/data/HxProject` |
+| `HXPROJECT_RUNNER_CONFIG` | TinyLLaVA Xinference/vLLM 模型配置 | `/data/HxProject/Tinyllava_vllm/run/models.json` |
+| `HXPROJECT_XINFERENCE_ENDPOINT` | 后端访问 Xinference 的内网地址 | `http://127.0.0.1:10003` |
+
+### 真实模型与公网推理
+
+Ubuntu 服务器部署时，在 `backend/.env` 配置上述 `HXPROJECT_*` 变量后重启后端。
+
+1. 在「基础模型」点击“扫描真实模型”，仅从真实 `models.json` 中选择并添加模型。
+2. 在「微调模型」点击“同步真实模型”，扫描真实微调产物，并将已添加的基础模型同步为可部署项。真实环境中外部完成的训练产物不会自动入库；当前平台训练任务仍由 `TrainingSimulator` 模拟执行。
+3. 在「算力节点」点击“同步真实节点”，读取本机 `nvidia-smi`。双卡 4090 服务器应显示 2 张 GPU。
+4. 在「微调模型」执行一键部署/停止；部署调用 `Tinyllava_vllm/run/deploy_multi_models.py` 管理 Xinference/vLLM，在线推理调用 Xinference 的 OpenAI 兼容接口。
+
+已部署模型返回两种地址：`internal_endpoint` 是后端实际访问的内网 Xinference 地址；`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。
+
+```bash
+curl http://8843843nmph5.vicp.fun:54278/inference/v1/models
+curl http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<serving_name>","messages":[{"role":"user","content":"你好"}]}'
+```
+
+`/inference/` 会直接暴露 OpenAI 兼容推理入口；生产环境应在 Nginx 或前置网关增加 API Key、IP 白名单或其他访问控制，且不要直接对公网开放端口 `10003`。
 
 **前端（仅前后端分离时需要）**：在 `frontend` 目录下创建 `.env.production`，配置：
 
@@ -457,16 +482,15 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 ## 算力资源管理与调度
 
-平台支持算力池/节点管理、任务与节点绑定，并在无真实显卡时自动使用 Mock 数据。
+平台支持算力池/节点管理、任务与节点绑定，以及从真实服务器同步节点和 GPU 信息。
 
 | 功能 | 说明 |
 |------|------|
-| **算力节点** | 注册节点：名称、主机（空或本机 hostname 表示本机）、厂商（NVIDIA/昇腾）、卡数、标签、状态（在线/离线/维护）。首次启动会种子一条「本地节点」。 |
+| **算力节点** | 点击“同步真实节点”后，从当前服务器发现节点、GPU 厂商、GPU 数量与实时状态；可继续维护名称、标签和状态。 |
 | **GPU 级占用聚合** | 节点列表/详情聚合：`gpu_used / gpu_total`、占用的 GPU 索引列表、当前运行任务、绑定模型；详情按每张 GPU 单独展示其占用的任务/模型；`GET /api/compute-nodes/{id}/gpu-usage` 提供前端"选具体 GPU"使用。 |
-| **设备状态** | 节点「设备状态」：本机节点实时调用 nvidia-smi 或昇腾采集（无硬件时自动 Mock）；远程节点当前按厂商返回 Mock，后续可接 agent 上报。 |
+| **设备状态** | 节点「设备状态」仅读取实际 `nvidia-smi` / `npu-smi` 数据；采集失败会返回错误，不以模拟数据替代。 |
 | **任务分配** | 创建任务时可选「算力节点」+「具体 GPU 索引」（不选则自动分配）：调度器在在线节点中按卡数、标签、厂商选择节点并写入 `assigned_node_id`；选择具体 GPU 时校验越界与数量匹配，写入 `assigned_gpu_indexes`；任务列表与详情展示分配节点 + 具体 GPU。 |
-| **模型部署** | `POST /api/models/{id}/deploy` 支持 `node_id` + `gpu_indexes`，落库到 `FinetunedModel.deployed_node_id` / `deployed_gpu_indexes`；`undeploy` 自动清空；模型列表/详情展示 Endpoint、源训练任务、占用资源 (GPU)、最近一次推理结果。 |
-| **Mock 与真实** | `backend/app/services/device_info.py`：`get_nvidia_gpu_info(allow_mock=True)` / `get_ascend_info(allow_mock=True)` 无硬件时返回 Mock；有 nvidia-smi 或 npu-smi 时自动切真实。仪表盘 GPU、系统监控、节点设备状态统一走该逻辑。 |
+| **模型部署** | `POST /api/models/{id}/deploy` 调用真实 Xinference/vLLM runner，`undeploy` 终止对应模型；列表/详情展示内网与动态外网 Endpoint、源训练任务、占用资源和最近推理结果。 |
 
 详见 `docs/compute-resource-management-implementation.md`。
 
@@ -484,6 +508,15 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 ---
 
 ## 更新记录
+
+### 2026-09-04
+
+**真实模型、真实算力与外网推理 Endpoint**
+
+- 基础模型改为扫描 `/data/HxProject/Tinyllava_vllm/run/models.json`，仅允许添加真实存在的候选项；删除不会修改服务器模型文件。
+- 微调模型支持同步真实模型目录与基础模型可部署项；真实部署、停止部署和在线推理接入 Xinference/vLLM。平台训练任务仍为模拟训练，外部完成的训练产物需手动点击“同步真实模型”入库。
+- 算力节点支持同步真实服务器节点和 GPU；双卡 4090 环境会按实际 `nvidia-smi` 结果识别为 2 卡，不再生成节点模拟数据。
+- 模型列表和详情展示内网与外网 Endpoint；外网地址由 Nginx 转发头动态生成，站点迁移到其他域名或端口后自动生效。新增 `/inference/v1` OpenAI 兼容入口，生产环境需自行配置访问控制。
 
 ### 2026-06-30
 

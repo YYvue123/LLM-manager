@@ -1,0 +1,344 @@
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.config import settings
+
+
+def _normalize_path(value: str | Path) -> str:
+    return str(Path(value).expanduser().resolve())
+
+
+def hxproject_root() -> Path:
+    return Path(settings.HXPROJECT_ROOT).expanduser().resolve()
+
+
+def tinyllava_root() -> Path:
+    return hxproject_root() / "Tinyllava_vllm"
+
+
+def runner_config_path() -> Path:
+    return Path(settings.HXPROJECT_RUNNER_CONFIG).expanduser().resolve()
+
+
+def xinference_endpoint() -> str:
+    endpoint = (settings.HXPROJECT_XINFERENCE_ENDPOINT or "").strip()
+    if endpoint:
+        return endpoint.rstrip("/")
+    config = load_runner_config()
+    server = config.get("server", {})
+    explicit = str(server.get("endpoint") or "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    port = int(server.get("port") or 10003)
+    return f"http://127.0.0.1:{port}"
+
+
+def load_runner_config() -> dict[str, Any]:
+    path = runner_config_path()
+    with path.open("r", encoding="utf-8") as f:
+        config = json.load(f)
+    config.setdefault("server", {})
+    config.setdefault("models", [])
+    return config
+
+
+def save_runner_config(config: dict[str, Any]) -> None:
+    path = runner_config_path()
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False, indent=2)
+
+
+def repo_path(value: str | Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else tinyllava_root() / path
+
+
+def _sum_weight_size_gb(model_path: str) -> float:
+    path = repo_path(model_path)
+    if not path.exists():
+        return 0.0
+    total = 0
+    for pattern in ("*.safetensors", "*.bin", "*.pt"):
+        for file in path.glob(pattern):
+            if file.is_file():
+                total += file.stat().st_size
+    return round(total / (1024 ** 3), 2)
+
+
+def _default_vram_gb(size_gb: float, quantization: str) -> float | None:
+    if size_gb <= 0:
+        return None
+    factor = 1.8
+    if quantization == "4bit":
+        factor = 0.6
+    elif quantization == "8bit":
+        factor = 1.0
+    return round(max(size_gb * factor, 1.0), 1)
+
+
+def _infer_description(model: dict[str, Any]) -> str:
+    source = model.get("source", "local")
+    path = model.get("model_path", "")
+    alias = model.get("alias") or model.get("model_uid") or model.get("model_name") or ""
+    return f"来自真实部署配置，source={source}，alias={alias}，path={path}"
+
+
+def _build_deploy_config(model: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "source": model.get("source", "local"),
+        "alias": model.get("alias"),
+        "model_name": model.get("model_name"),
+        "model_uid": model.get("model_uid"),
+        "model_path": model.get("model_path"),
+        "register_file": model.get("register_file"),
+        "gpu_idx": model.get("gpu_idx", 0),
+        "size_in_billions": model.get("size_in_billions"),
+        "model_format": model.get("model_format", "pytorch"),
+        "quantization": model.get("quantization", "none"),
+        "context_length": model.get("context_length"),
+        "gpu_memory_utilization": model.get("gpu_memory_utilization"),
+        "limit_mm_per_prompt": model.get("limit_mm_per_prompt"),
+        "enforce_eager": model.get("enforce_eager", True),
+        "trust_remote_code": model.get("trust_remote_code", False),
+        "generation": model.get("generation", {}),
+    }
+
+
+def scan_base_model_candidates() -> list[dict[str, Any]]:
+    config = load_runner_config()
+    items: list[dict[str, Any]] = []
+    for model in config.get("models", []):
+        model_path = str(model.get("model_path") or "")
+        quantization = str(model.get("quantization") or "none")
+        size_gb = _sum_weight_size_gb(model_path)
+        if size_gb <= 0:
+            size_map = {"0_5": 1.5, "3": 6.5, "8": 16.0}
+            size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
+        items.append({
+            "name": str(model.get("model_uid") or model.get("model_name") or model.get("alias") or ""),
+            "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or ""),
+            "source_path": model_path,
+            "version": "v1.0",
+            "size_gb": size_gb,
+            "description": _infer_description(model),
+            "vram_gb": _default_vram_gb(size_gb, quantization),
+            "quantization_type": "" if quantization == "none" else quantization,
+            "hardware_type": "nvidia",
+            "serving_name": str(model.get("model_uid") or ""),
+            "deploy_config": _build_deploy_config(model),
+            "exists": (repo_path(model_path).exists() if model.get("source", "local") == "local" else True),
+            "enabled": bool(model.get("enabled", True)),
+        })
+    return items
+
+
+def _read_json_if_exists(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def scan_real_finetuned_models() -> list[dict[str, Any]]:
+    root = hxproject_root()
+    out: list[dict[str, Any]] = []
+    for entry in root.iterdir():
+        if not entry.is_dir():
+            continue
+        trainer_state = entry / "trainer_state.json"
+        config_json = entry / "config.json"
+        if not trainer_state.is_file() or not config_json.is_file():
+            continue
+        if entry.name == "Tinyllava_vllm":
+            continue
+        cfg = _read_json_if_exists(config_json)
+        size_gb = _sum_weight_size_gb(str(entry))
+        deploy_config = infer_deploy_config_for_path(str(entry))
+        out.append({
+            "name": entry.name,
+            "root_base_name": cfg.get("_name_or_path") or entry.name,
+            "version": "v1.0",
+            "size_gb": size_gb or 0.0,
+            "path": _normalize_path(entry),
+            "lineage": entry.name,
+            "description": f"从真实训练产物目录同步：{entry.name}",
+            "vram_gb": _default_vram_gb(size_gb, str(deploy_config.get('quantization') or "none")),
+            "quantization_type": "" if str(deploy_config.get("quantization") or "none") == "none" else str(deploy_config.get("quantization")),
+            "hardware_type": "nvidia",
+            "serving_name": str(deploy_config.get("model_uid") or ""),
+            "deploy_config": deploy_config,
+        })
+    return out
+
+
+def infer_deploy_config_for_path(model_path: str, fallback_name: str | None = None) -> dict[str, Any]:
+    normalized = _normalize_path(model_path)
+    candidates = scan_base_model_candidates()
+    for item in candidates:
+        path = str(item.get("source_path") or "")
+        resolved = _normalize_path(repo_path(path)) if path else ""
+        if resolved and resolved == normalized:
+            return dict(item.get("deploy_config") or {})
+    name = Path(normalized).name.lower()
+    if "qwen2.5-3b" in name:
+        return {
+            "source": "local",
+            "alias": "qwen2.5-3b",
+            "model_name": "tinyllava-qwen2.5-3b-vllm",
+            "model_uid": "tinyllava-qwen2.5-3b-vllm",
+            "model_path": "vllm_models/tinyllava-qwen2.5-3b-llava-vllm",
+            "register_file": "xinference_models/tinyllava-qwen2.5-3b-vllm.json",
+            "gpu_idx": 0,
+            "size_in_billions": "3",
+            "model_format": "pytorch",
+            "quantization": "none",
+            "context_length": 3072,
+            "gpu_memory_utilization": 0.65,
+            "limit_mm_per_prompt": {"image": 1},
+            "enforce_eager": True,
+            "trust_remote_code": False,
+            "generation": {"temperature": 0.0, "top_p": 1.0, "max_tokens": 1024},
+        }
+    if "qwen2-0.5b" in name or "0.5b" in name:
+        return {
+            "source": "local",
+            "alias": "qwen2-0.5b",
+            "model_name": "tinyllava-qwen2-0.5b-vllm",
+            "model_uid": "tinyllava-qwen2-0.5b-vllm",
+            "model_path": "vllm_models/tinyllava-qwen2-0.5b-llava-vllm",
+            "register_file": "xinference_models/tinyllava-qwen2-0.5b-vllm.json",
+            "gpu_idx": 0,
+            "size_in_billions": "0_5",
+            "model_format": "pytorch",
+            "quantization": "none",
+            "context_length": 3072,
+            "gpu_memory_utilization": 0.25,
+            "limit_mm_per_prompt": {"image": 1},
+            "enforce_eager": True,
+            "trust_remote_code": False,
+            "generation": {"temperature": 0.0, "top_p": 1.0, "max_tokens": 1024},
+        }
+    serving_name = fallback_name or Path(normalized).name
+    return {
+        "source": "local",
+        "alias": serving_name,
+        "model_name": serving_name,
+        "model_uid": serving_name,
+        "model_path": normalized,
+        "gpu_idx": 0,
+        "model_format": "pytorch",
+        "quantization": "none",
+        "context_length": 4096,
+        "gpu_memory_utilization": 0.85,
+        "enforce_eager": True,
+        "trust_remote_code": False,
+        "generation": {"temperature": 0.2, "top_p": 0.9, "max_tokens": 1024},
+    }
+
+
+async def get_loaded_models() -> dict[str, Any]:
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.get(f"{xinference_endpoint()}/v1/models")
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:
+    messages: list[dict[str, Any]] = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+    messages.append({"role": "user", "content": prompt})
+    payload = {"model": model_uid, "messages": messages}
+    async with httpx.AsyncClient(timeout=180.0) as client:
+        resp = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)
+        resp.raise_for_status()
+        return resp.json()
+
+
+def _runner_python() -> str:
+    return str(tinyllava_root() / ".venv/bin/python")
+
+
+def _runner_script() -> str:
+    return str(tinyllava_root() / "run/deploy_multi_models.py")
+
+
+def deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
+    config = load_runner_config()
+    temp = {"server": config.get("server", {}), "models": [dict(model_config, enabled=True)]}
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
+        json.dump(temp, f, ensure_ascii=False, indent=2)
+        temp_path = f.name
+    try:
+        cmd = [_runner_python(), _runner_script(), "--config", temp_path]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(tinyllava_root()),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"stdout": proc.stdout, "stderr": proc.stderr, "endpoint": xinference_endpoint()}
+    finally:
+        try:
+            os.unlink(temp_path)
+        except OSError:
+            pass
+
+
+def undeploy_model_via_runner(model_uid: str) -> dict[str, Any]:
+    config = load_runner_config()
+    temp = {"server": config.get("server", {}), "models": [{"enabled": True, "model_uid": model_uid}]}
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
+        json.dump(temp, f, ensure_ascii=False, indent=2)
+        temp_path = f.name
+    try:
+        cmd = [_runner_python(), _runner_script(), "--config", temp_path, "--terminate-models"]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(tinyllava_root()),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"stdout": proc.stdout, "stderr": proc.stderr}
+    finally:
+        try:
+            os.unlink(temp_path)
+        except OSError:
+            pass
+
+
+async def discover_local_node() -> dict[str, Any]:
+    from app.services.device_info import get_device_info
+
+    info = await get_device_info(vendor="nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None)
+    if not info.get("available"):
+        raise RuntimeError(info.get("error") or "未检测到真实 NVIDIA GPU")
+    gpus = info.get("gpus", [])
+    labels = sorted({str(g.get("name") or "").strip() for g in gpus if g.get("name")})
+    vram_per_device = None
+    if gpus and gpus[0].get("memory_total_mb") is not None:
+        vram_per_device = round(float(gpus[0]["memory_total_mb"]) / 1024, 1)
+    return {
+        "name": f"{socket.gethostname()}-gpu-node",
+        "host": socket.gethostname(),
+        "port": 10003,
+        "vendor": "nvidia",
+        "device_count": len(gpus),
+        "labels": labels,
+        "status": "online",
+        "capacity": {"vram_per_device_gb": vram_per_device, "xinference_endpoint": xinference_endpoint()},
+        "last_heartbeat_at": None,
+    }

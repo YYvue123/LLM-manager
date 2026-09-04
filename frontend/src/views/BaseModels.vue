@@ -1,6 +1,9 @@
 <template>
   <div class="base-models-page">
-    <div class="page-header" style="justify-content: flex-end">
+    <div class="page-header" style="justify-content: flex-end; gap: 12px">
+      <el-button v-if="userStore.hasPermission('base_model:create')" @click="loadScanCandidates">
+        扫描真实模型
+      </el-button>
       <el-button v-if="userStore.hasPermission('base_model:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         添加基础模型
@@ -86,10 +89,13 @@
     <el-dialog v-model="showForm" :title="formMode === 'create' ? '添加基础模型' : '编辑基础模型'" width="520px" @close="resetForm">
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <el-form-item label="名称" prop="name">
-          <el-input v-model="form.name" placeholder="如 Qwen2-7B" :disabled="formMode === 'edit'" />
+          <el-select v-if="formMode === 'create'" v-model="form.name" placeholder="请先扫描并选择真实模型" filterable style="width: 100%" @change="handleCandidateChange">
+            <el-option v-for="c in scanCandidates" :key="c.name" :label="`${c.display_name} (${c.source_path})`" :value="c.name" />
+          </el-select>
+          <el-input v-else v-model="form.name" placeholder="如 Qwen2-7B" :disabled="true" />
         </el-form-item>
         <el-form-item label="来源路径" prop="source_path">
-          <el-input v-model="form.source_path" placeholder="HuggingFace path 或本地路径" />
+          <el-input v-model="form.source_path" placeholder="真实部署配置中的路径" :disabled="formMode === 'create'" />
         </el-form-item>
         <el-form-item label="版本" prop="version">
           <el-input v-model="form.version" placeholder="如 v1.0" />
@@ -158,6 +164,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { baseModelsApi, usersApi, capabilitiesApi, scenariosApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
@@ -182,7 +189,7 @@ const formMode = ref('create')
 const form = reactive({
   name: '', source_path: '', version: 'v1.0', size_gb: 7, description: '',
   vram_gb: null, quantization_type: '', hardware_type: 'nvidia',
-  capability_tags: [], scenario_tags: []
+  capability_tags: [], scenario_tags: [], serving_name: ''
 })
 const formRules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }]
@@ -195,6 +202,7 @@ const detail = ref(null)
 const deleting = ref(false)
 const capabilityOptions = ref([])
 const scenarioOptions = ref([])
+const scanCandidates = ref([])
 
 function formatDate(s) {
   if (!s) return '-'
@@ -234,6 +242,7 @@ async function loadData() {
 function openCreate() {
   formMode.value = 'create'
   resetForm()
+  loadScanCandidates()
   showForm.value = true
 }
 
@@ -265,6 +274,35 @@ function resetForm() {
   form.hardware_type = 'nvidia'
   form.capability_tags = []
   form.scenario_tags = []
+  form.serving_name = ''
+}
+
+async function loadScanCandidates() {
+  try {
+    const res = await baseModelsApi.listScanCandidates()
+    scanCandidates.value = (res.items || []).filter((item) => item.exists)
+    if (!scanCandidates.value.length) {
+      ElMessage.warning('未扫描到可添加的真实模型')
+    } else {
+      ElMessage.success(`已扫描到 ${scanCandidates.value.length} 个真实模型`)
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || '扫描失败')
+  }
+}
+
+function handleCandidateChange(name) {
+  const candidate = scanCandidates.value.find((item) => item.name === name)
+  if (!candidate) return
+  form.name = candidate.name
+  form.source_path = candidate.source_path || ''
+  form.version = candidate.version || 'v1.0'
+  form.size_gb = candidate.size_gb || 0
+  form.description = candidate.description || ''
+  form.vram_gb = candidate.vram_gb ?? null
+  form.quantization_type = candidate.quantization_type || ''
+  form.hardware_type = candidate.hardware_type || 'nvidia'
+  form.serving_name = candidate.serving_name || ''
 }
 
 async function submitForm() {

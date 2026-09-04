@@ -11,6 +11,7 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
 from app.models import User
+from app.services.real_model_env import scan_base_model_candidates
 
 router = APIRouter()
 
@@ -36,6 +37,7 @@ class BaseModelCreate(PydanticBase):
     hardware_type: str = "nvidia"  # nvidia, ascend
     capability_tags: list[str] = []  # 能力 code 列表
     scenario_tags: list[str] = []  # 场景 code 列表
+    serving_name: str = ""
 
 
 def _parse_base_sort(sort_by: str, sort_order: str):
@@ -89,6 +91,7 @@ async def list_base_models(
                 "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
                 "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
                 "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
+                "serving_name": getattr(m, "serving_name", "") or "",
                 "created_at": m.created_at.isoformat(),
                 "created_by": getattr(m, "created_by", None),
                 "created_by_username": creator_map.get(getattr(m, "created_by", None), "-"),
@@ -108,6 +111,13 @@ async def list_all_base_models(
     result = await db.execute(select(BaseModelRecord).order_by(BaseModelRecord.name))
     items = result.scalars().all()
     return [{"id": m.id, "name": m.name, "version": m.version, "size_gb": m.size_gb} for m in items]
+
+
+@router.get("/scan-candidates")
+async def list_scan_candidates(
+    _: User = Depends(require_permission("base_model:create")),
+):
+    return {"items": scan_base_model_candidates()}
 
 
 @router.get("/{model_id}")
@@ -134,6 +144,7 @@ async def get_base_model(
         "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
         "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
         "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
+        "serving_name": getattr(m, "serving_name", "") or "",
         "created_at": m.created_at.isoformat(),
         "created_by": getattr(m, "created_by", None),
         "created_by_username": creator_name,
@@ -147,21 +158,27 @@ async def create_base_model(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("base_model:create")),
 ):
+    candidates = scan_base_model_candidates()
+    matched = next((item for item in candidates if item["name"] == data.name and item["source_path"] == data.source_path), None)
+    if not matched:
+        raise HTTPException(400, "只能添加真实环境中已存在的模型，请先扫描后选择")
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.name == data.name))
     if result.scalar_one_or_none():
         raise HTTPException(400, "基础模型名称已存在")
     m = BaseModelRecord(
-        name=data.name,
-        source_path=data.source_path,
-        version=data.version,
-        size_gb=data.size_gb,
-        description=data.description,
+        name=matched["name"],
+        source_path=matched["source_path"],
+        version=data.version or matched["version"],
+        size_gb=data.size_gb or matched["size_gb"],
+        description=data.description or matched["description"],
         created_by=current.id,
-        vram_gb=data.vram_gb,
-        quantization_type=data.quantization_type or "",
-        hardware_type=data.hardware_type or "nvidia",
+        vram_gb=data.vram_gb if data.vram_gb is not None else matched.get("vram_gb"),
+        quantization_type=data.quantization_type or matched.get("quantization_type") or "",
+        hardware_type=data.hardware_type or matched.get("hardware_type") or "nvidia",
         capability_tags=json.dumps(data.capability_tags if isinstance(data.capability_tags, list) else []),
         scenario_tags=json.dumps(data.scenario_tags if isinstance(data.scenario_tags, list) else []),
+        serving_name=data.serving_name or matched.get("serving_name") or "",
+        deploy_config_json=json.dumps(matched.get("deploy_config") or {}),
     )
     db.add(m)
     await db.commit()
@@ -196,6 +213,8 @@ async def update_base_model(
     m.hardware_type = data.hardware_type or "nvidia"
     m.capability_tags = json.dumps(data.capability_tags if isinstance(data.capability_tags, list) else [])
     m.scenario_tags = json.dumps(data.scenario_tags if isinstance(data.scenario_tags, list) else [])
+    if data.serving_name:
+        m.serving_name = data.serving_name
     await db.commit()
     await log_audit(db, "base_model", "update", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()

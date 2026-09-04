@@ -1,5 +1,8 @@
 <template>
   <div class="models-page">
+    <div class="page-header" style="display: flex; justify-content: flex-end; margin-bottom: 16px">
+      <el-button v-if="userStore.hasPermission('model:edit')" @click="syncRealModels">同步真实模型</el-button>
+    </div>
     <el-card>
       <div class="toolbar">
         <el-input
@@ -55,9 +58,14 @@
             <el-tag :type="row.deployed ? 'success' : 'info'">{{ row.deployed ? '已部署' : '未部署' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="Endpoint" min-width="220" show-overflow-tooltip>
+        <el-table-column label="内网 / 外网 Endpoint" min-width="360">
           <template #default="{ row }">
-            <span v-if="row.deployed && row.endpoint" class="endpoint-text">{{ row.endpoint }}</span>
+            <div v-if="row.deployed && row.internal_endpoint" class="endpoint-stack">
+              <span class="endpoint-label">内网</span>
+              <span class="endpoint-text" :title="row.internal_endpoint">{{ row.internal_endpoint }}</span>
+              <span class="endpoint-label public">外网</span>
+              <span class="endpoint-text" :title="row.public_endpoint">{{ row.public_endpoint || '-' }}</span>
+            </div>
             <span v-else>-</span>
           </template>
         </el-table-column>
@@ -114,7 +122,8 @@
               </el-dropdown>
               <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
               <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" @click="handleUndeploy(row)">停止部署</el-button>
-              <el-button v-if="row.deployed && row.endpoint" link type="info" size="small" @click="copyEndpoint(row.endpoint)">复制 endpoint</el-button>
+              <el-button v-if="row.deployed && row.internal_endpoint" link type="info" size="small" @click="copyEndpoint(row.internal_endpoint, '内网')">复制内网</el-button>
+              <el-button v-if="row.deployed && row.public_endpoint" link type="info" size="small" @click="copyEndpoint(row.public_endpoint, '外网')">复制外网</el-button>
               <el-popconfirm
                 v-if="userStore.hasPermission('model:delete')"
                 title="确定要删除该微调模型吗？"
@@ -156,7 +165,12 @@
         <el-descriptions-item label="部署状态">
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
         </el-descriptions-item>
-        <el-descriptions-item v-if="detail.deployed" label="Endpoint">{{ detail.endpoint }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.deployed" label="内网 Endpoint">
+          <span class="endpoint-text">{{ detail.internal_endpoint || '-' }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.deployed" label="外网 Endpoint">
+          <span class="endpoint-text">{{ detail.public_endpoint || '-' }}</span>
+        </el-descriptions-item>
         <el-descriptions-item label="部署节点">{{ detail.deployed_node_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="占用资源 (GPU)">
           <span v-if="!detail.deployed">-</span>
@@ -547,6 +561,19 @@ async function loadData() {
   }
 }
 
+async function syncRealModels() {
+  loading.value = true
+  try {
+    const res = await modelsApi.syncReal()
+    ElMessage.success(`真实模型同步完成，共处理 ${res.synced || 0} 条`)
+    await loadData()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '同步失败')
+  } finally {
+    loading.value = false
+  }
+}
+
 async function openDetail(id) {
   detail.value = await modelsApi.get(id)
   showDetail.value = true
@@ -744,7 +771,7 @@ async function confirmDeploy() {
     deployNodeGpus.value = []
     deployPromptTemplateId.value = null
     loadData()
-    if (res.endpoint) copyEndpoint(res.endpoint)
+    if (res.public_endpoint) copyEndpoint(res.public_endpoint, '外网')
   } catch (e) {
     ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '部署失败')
   } finally {
@@ -789,10 +816,10 @@ async function copyText(text) {
   return copied
 }
 
-async function copyEndpoint(endpoint) {
+async function copyEndpoint(endpoint, type = '') {
   const copied = await copyText(endpoint)
   if (copied) {
-    ElMessage.success('Endpoint 已复制到剪贴板')
+    ElMessage.success(`${type ? `${type} ` : ''}Endpoint 已复制到剪贴板`)
     return
   }
   ElMessage.error('复制失败，请检查浏览器剪贴板权限')
@@ -920,6 +947,19 @@ onMounted(async () => {
   font-family: monospace;
   font-size: 12px;
   color: var(--el-text-color-regular);
+}
+.endpoint-stack {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+}
+.endpoint-label {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.endpoint-label.public {
+  color: var(--el-color-success);
 }
 .gpu-node {
   font-size: 12px;

@@ -1,13 +1,13 @@
 """微调模型管理 API"""
 import json
 import os
+import subprocess
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
-import uuid
 
 from app.config import settings
 from app.database import get_db
@@ -16,6 +16,7 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.services.audit import log_audit, get_client_ip
 from app.models import User
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint
 
 router = APIRouter()
 
@@ -28,6 +29,26 @@ def _parse_json_list(s: str | None) -> list:
         return out if isinstance(out, list) else []
     except Exception:
         return []
+
+
+def _parse_json_obj(s: str | None) -> dict:
+    if not s:
+        return {}
+    try:
+        out = json.loads(s)
+        return out if isinstance(out, dict) else {}
+    except Exception:
+        return {}
+
+
+def _public_inference_endpoint(request: Request, deployed: bool) -> str:
+    """Use the forwarded site origin so model links survive domain and port changes."""
+    if not deployed:
+        return ""
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",", 1)[0].strip()
+    proto = proto if proto in {"http", "https"} else request.url.scheme
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", "")).split(",", 1)[0].strip()
+    return f"{proto}://{host}/inference/v1" if host else ""
 
 
 def _parse_int_list(s: str | None) -> list[int]:
@@ -74,6 +95,7 @@ def _parse_model_sort(sort_by: str, sort_order: str):
 
 @router.get("")
 async def list_models(
+    request: Request,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=500),
     search: str = Query(""),
@@ -152,7 +174,10 @@ async def list_models(
             {
                 "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
-                "deployed": bool(m.deployed), "endpoint": m.endpoint,
+                "deployed": bool(m.deployed),
+                "endpoint": m.endpoint,
+                "internal_endpoint": m.endpoint if m.deployed else "",
+                "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
                 "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -163,6 +188,7 @@ async def list_models(
                 "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
                 "prompt_template_id": getattr(m, "prompt_template_id", None),
                 "prompt_template_name": pt_map.get(getattr(m, "prompt_template_id", None), "") or "",
+                "serving_name": getattr(m, "serving_name", "") or "",
                 "dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[0] if m.task_id else "-",
                 "val_dataset_name": task_dataset_map.get(m.task_id, ("-", "-"))[1] if m.task_id else "-",
                 "task_id": m.task_id,
@@ -196,9 +222,103 @@ async def list_all_models(
     return [{"id": m.id, "name": m.name, "version": m.version, "lineage": m.lineage, "size_gb": m.size_gb} for m in items]
 
 
+@router.post("/sync-real")
+async def sync_real_models(
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:edit")),
+):
+    synced = 0
+    for item in scan_real_finetuned_models():
+        result = await db.execute(select(FinetunedModel).where(FinetunedModel.path == item["path"]))
+        model = result.scalar_one_or_none()
+        if not model:
+            model = FinetunedModel(
+                name=item["name"],
+                root_base_name=item["root_base_name"],
+                version=item["version"],
+                size_gb=item["size_gb"],
+                path=item["path"],
+                lineage=item["lineage"],
+                vram_gb=item["vram_gb"],
+                quantization_type=item["quantization_type"],
+                hardware_type=item["hardware_type"],
+                serving_name=item["serving_name"],
+                deploy_config_json=json.dumps(item["deploy_config"]),
+                created_by=current.id,
+            )
+            db.add(model)
+        else:
+            model.name = item["name"]
+            model.root_base_name = item["root_base_name"]
+            model.version = item["version"]
+            model.size_gb = item["size_gb"]
+            model.lineage = item["lineage"]
+            model.vram_gb = item["vram_gb"]
+            model.quantization_type = item["quantization_type"]
+            model.hardware_type = item["hardware_type"]
+            model.serving_name = item["serving_name"]
+            model.deploy_config_json = json.dumps(item["deploy_config"])
+        synced += 1
+    base_models = await db.execute(select(BaseModelRecord))
+    for base in base_models.scalars().all():
+        result = await db.execute(
+            select(FinetunedModel).where(FinetunedModel.parent_base_id == base.id, FinetunedModel.task_id.is_(None))
+        )
+        model = result.scalar_one_or_none()
+        if not model:
+            model = FinetunedModel(
+                name=base.name,
+                parent_base_id=base.id,
+                root_base_name=base.name,
+                version=base.version,
+                size_gb=base.size_gb,
+                path=base.source_path,
+                lineage=base.name,
+                vram_gb=base.vram_gb,
+                quantization_type=base.quantization_type,
+                hardware_type=base.hardware_type,
+                capability_tags=base.capability_tags,
+                scenario_tags=base.scenario_tags,
+                serving_name=getattr(base, "serving_name", "") or "",
+                deploy_config_json=getattr(base, "deploy_config_json", "{}") or "{}",
+                created_by=current.id,
+            )
+            db.add(model)
+        else:
+            model.name = base.name
+            model.root_base_name = base.name
+            model.version = base.version
+            model.size_gb = base.size_gb
+            model.path = base.source_path
+            model.lineage = base.name
+            model.vram_gb = base.vram_gb
+            model.quantization_type = base.quantization_type
+            model.hardware_type = base.hardware_type
+            model.capability_tags = base.capability_tags
+            model.scenario_tags = base.scenario_tags
+            model.serving_name = getattr(base, "serving_name", "") or ""
+            model.deploy_config_json = getattr(base, "deploy_config_json", "{}") or "{}"
+        synced += 1
+    try:
+        loaded = await get_loaded_models()
+        loaded_ids = {item.get("id") for item in loaded.get("data", []) if item.get("id")}
+        r = await db.execute(select(FinetunedModel))
+        for model in r.scalars().all():
+            model.deployed = 1 if (getattr(model, "serving_name", "") or "") in loaded_ids else 0
+            if model.deployed and not model.endpoint:
+                model.endpoint = xinference_endpoint()
+            if not model.deployed:
+                model.endpoint = ""
+    except Exception:
+        pass
+    await db.commit()
+    return {"message": "同步完成", "synced": synced}
+
+
 @router.get("/{model_id}")
 async def get_model(
     model_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:view")),
 ):
@@ -274,7 +394,10 @@ async def get_model(
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
-        "deployed": bool(m.deployed), "endpoint": m.endpoint,
+        "deployed": bool(m.deployed),
+        "endpoint": m.endpoint,
+        "internal_endpoint": m.endpoint if m.deployed else "",
+        "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
         "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -284,6 +407,8 @@ async def get_model(
         "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
         "capability_tags": _parse_json_list(getattr(m, "capability_tags", None)),
         "scenario_tags": _parse_json_list(getattr(m, "scenario_tags", None)),
+        "serving_name": getattr(m, "serving_name", "") or "",
+        "deploy_config": _parse_json_obj(getattr(m, "deploy_config_json", None)),
         **pt_fields,
         "parent_base_id": m.parent_base_id, "parent_model_id": m.parent_model_id,
         "task_id": m.task_id, "task_name": task_name,
@@ -432,7 +557,7 @@ async def chat_inference(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:inference")),
 ):
-    """在线推理：网关按部署节点路由，仅当节点在线时返回；响应带 routed_node_id 便于调试（当前仍 Mock 转发）"""
+    """在线推理：调用真实 Xinference OpenAI 兼容接口"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -452,20 +577,22 @@ async def chat_inference(
             raise HTTPException(503, "模型所在算力节点离线或不可用，请稍后重试或联系管理员")
         routed_node_id = node.id
         routed_node_name = node.name
-    elif m.deployed:
-        # 已部署但未绑定节点：仍允许推理（兼容旧数据），路由信息为空
-        pass
-    # 未部署时也允许 Mock 推理（便于测试），routed_* 为空
-    mock_content = f"[模拟回复] 针对您的问题「{prompt[:50]}{'...' if len(prompt) > 50 else ''}」，当前为 Mock 推理模式。接入真实推理服务后此处将返回模型的实际输出。"
-    if routed_node_id:
-        mock_content += f" [网关已路由至节点: {routed_node_name}]"
+    else:
+        raise HTTPException(400, "模型未部署，请先部署后再进行推理测试")
+    serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid") or m.name
+    pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
+    try:
+        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""))
+        content = completion["choices"][0]["message"]["content"]
+    except Exception as exc:
+        raise HTTPException(502, f"真实推理调用失败: {exc}") from exc
     # 持久化最近一次推理，便于在列表/详情中展示
     m.last_inference_at = datetime.utcnow()
     m.last_inference_prompt = prompt[:2000]
-    m.last_inference_result = mock_content[:4000]
+    m.last_inference_result = str(content)[:4000]
     await db.commit()
     return {
-        "content": mock_content,
+        "content": content,
         "model": m.name,
         "prompt": prompt,
         "routed_node_id": routed_node_id,
@@ -482,7 +609,7 @@ async def deploy_model(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:deploy")),
 ):
-    """部署模型：可选指定算力节点，endpoint 按节点 host 生成（当前仍为占位，未真正启动推理进程）"""
+    """部署模型：调用真实 Xinference runner"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -501,16 +628,12 @@ async def deploy_model(
             raise HTTPException(400, "提示词模板不存在或未启用")
         m.prompt_template_id = prompt_template_id
     deployed_node_id = None
-    endpoint = f"http://localhost:8000/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
     if node_id:
         nr = await db.execute(select(ComputeNode).where(ComputeNode.id == node_id, ComputeNode.status == "online"))
         node = nr.scalar_one_or_none()
         if not node:
             raise HTTPException(400, "所选算力节点不存在或非在线状态")
         deployed_node_id = node.id
-        host = (node.host or "").strip() or "localhost"
-        port = (node.port or 0) or 8000
-        endpoint = f"http://{host}:{port}/v1/models/{m.name.replace(' ', '-')}-{uuid.uuid4().hex[:8]}"
         if gpu_indexes:
             valid_max = (node.device_count or 0) - 1
             for idx in gpu_indexes:
@@ -518,15 +641,30 @@ async def deploy_model(
                     raise HTTPException(400, f"GPU 索引 {idx} 越界，节点共 {node.device_count or 0} 卡")
     elif gpu_indexes:
         raise HTTPException(400, "未指定算力节点时不可选择 GPU")
+    deploy_config = _parse_json_obj(getattr(m, "deploy_config_json", None))
+    if not deploy_config:
+        deploy_config = infer_deploy_config_for_path(m.path, fallback_name=m.name)
+    if gpu_indexes:
+        deploy_config["gpu_idx"] = gpu_indexes[0]
+    elif node_id and body and body.gpu_indexes == []:
+        deploy_config["gpu_idx"] = 0
+    try:
+        deploy_result = deploy_model_via_runner(deploy_config)
+    except subprocess.CalledProcessError as exc:
+        raise HTTPException(500, exc.stderr or exc.stdout or "真实部署失败") from exc
     m.deployed = 1
-    m.endpoint = endpoint
+    m.endpoint = deploy_result["endpoint"]
     m.deployed_node_id = deployed_node_id
     m.deployed_gpu_indexes = json.dumps(sorted(set(gpu_indexes))) if gpu_indexes else "[]"
+    m.serving_name = str(deploy_config.get("model_uid") or m.serving_name or m.name)
+    m.deploy_config_json = json.dumps(deploy_config)
     await db.commit()
     await log_audit(db, "model", "deploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
     return {
-        "endpoint": endpoint,
+        "endpoint": m.endpoint,
+        "internal_endpoint": m.endpoint,
+        "public_endpoint": _public_inference_endpoint(request, True),
         "deployed_node_id": deployed_node_id,
         "deployed_gpu_indexes": _parse_int_list(m.deployed_gpu_indexes),
     }
@@ -546,6 +684,12 @@ async def undeploy_model(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid")
+    if serving_name:
+        try:
+            undeploy_model_via_runner(serving_name)
+        except subprocess.CalledProcessError as exc:
+            raise HTTPException(500, exc.stderr or exc.stdout or "停止部署失败") from exc
     m.deployed = 0
     m.endpoint = ""
     m.deployed_node_id = None

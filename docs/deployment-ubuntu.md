@@ -255,7 +255,7 @@ sudo cp /opt/llm-manager/deploy/nginx-llm-manager.conf /etc/nginx/sites-availabl
 ```nginx
 server {
     listen 80;
-    server_name your-domain-or-ip;   # 改成你的域名或服务器 IP
+    server_name _;  # 保留请求中的域名和端口，平台会据此生成外网 Endpoint
 
     # 前端静态文件
     root /opt/llm-manager/frontend/dist;
@@ -272,11 +272,26 @@ server {
     # API 反向代理到后端
     location /api/ {
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         # SSE / 长连接（如训练日志流）需要关闭缓冲
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+
+    # OpenAI 兼容的外网推理入口。
+    # /inference/v1/models -> http://127.0.0.1:10003/v1/models
+    # 不要在防火墙中直接开放 Xinference 的 10003 端口。
+    location /inference/ {
+        proxy_pass http://127.0.0.1:10003/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
         proxy_read_timeout 3600s;
     }

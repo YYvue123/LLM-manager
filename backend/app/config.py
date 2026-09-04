@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     GPU_ALLOW_MOCK: bool = False
     # 可选：显式指定 nvidia-smi 路径（systemd 下 PATH 不含 /usr/bin 时可设 /usr/bin/nvidia-smi）
     NVIDIA_SMI_PATH: str = ""
+    HXPROJECT_ROOT: str = "/data/HxProject"
+    HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.json"
+    HXPROJECT_XINFERENCE_ENDPOINT: str = ""
 
 
 settings = Settings()

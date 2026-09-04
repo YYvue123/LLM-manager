@@ -1,4 +1,4 @@
-"""算力节点 API - CRUD、节点当前设备状态（真实或 Mock）、GPU 占用与绑定关系"""
+"""算力节点 API - CRUD、节点当前设备状态、GPU 占用与绑定关系"""
 import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +9,7 @@ from app.database import get_db
 from app.models import ComputeNode, User, Task, FinetunedModel
 from app.api.deps import require_permission
 from app.services.device_info import get_device_info
+from app.services.real_model_env import discover_local_node
 
 router = APIRouter()
 
@@ -205,6 +206,38 @@ async def list_compute_node_options(
     return out
 
 
+@router.post("/sync-real")
+async def sync_real_compute_nodes(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_permission("compute_node:edit")),
+):
+    discovered = await discover_local_node()
+    result = await db.execute(select(ComputeNode).where(ComputeNode.host == discovered["host"]))
+    node = result.scalar_one_or_none()
+    if not node:
+        node = ComputeNode(
+            name=discovered["name"],
+            host=discovered["host"],
+            port=discovered["port"],
+            vendor=discovered["vendor"],
+            device_count=discovered["device_count"],
+            labels=json.dumps(discovered["labels"]),
+            status=discovered["status"],
+            capacity=json.dumps(discovered["capacity"]),
+        )
+        db.add(node)
+    else:
+        node.name = discovered["name"]
+        node.port = discovered["port"]
+        node.vendor = discovered["vendor"]
+        node.device_count = discovered["device_count"]
+        node.labels = json.dumps(discovered["labels"])
+        node.status = discovered["status"]
+        node.capacity = json.dumps(discovered["capacity"])
+    await db.commit()
+    return {"message": "节点同步完成", "device_count": discovered["device_count"], "labels": discovered["labels"]}
+
+
 @router.get("/{node_id}")
 async def get_compute_node(
     node_id: int,
@@ -296,8 +329,7 @@ async def get_compute_node_stats(
     _: User = Depends(require_permission("compute_node:view")),
 ):
     """
-    节点当前设备状态。本机节点则实时采集（nvidia/昇腾），无真实硬件时自动返回 Mock；
-    远程节点暂无上报则按 vendor 返回 Mock 供演示。
+    节点当前设备状态。这里默认只返回真实硬件数据。
     """
     result = await db.execute(select(ComputeNode).where(ComputeNode.id == node_id))
     n = result.scalar_one_or_none()
@@ -308,7 +340,7 @@ async def get_compute_node_stats(
     hostname = socket.gethostname()
     is_local = not n.host or n.host.strip() == "" or n.host.strip() == hostname
     mock_kw = dict(
-        allow_mock=settings.GPU_ALLOW_MOCK,
+        allow_mock=False,
         nvidia_smi_path=settings.NVIDIA_SMI_PATH or None,
     )
     if is_local:
@@ -319,8 +351,6 @@ async def get_compute_node_stats(
         "node_id": n.id,
         "available": info.get("available", False),
         "vendor": info.get("vendor", n.vendor),
-        "mock": info.get("mock", False),
-        "mock_reason": info.get("mock_reason"),
         "error": info.get("error"),
         "nvidia_smi": info.get("nvidia_smi"),
         "gpus": info.get("gpus", []),

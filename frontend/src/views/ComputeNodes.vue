@@ -1,7 +1,8 @@
 <template>
   <div class="compute-nodes-page">
     <div class="page-header">
-      <p class="page-desc">注册 GPU/昇腾节点，用于任务调度与资源分配；无真实显卡时展示 Mock 数据</p>
+      <p class="page-desc">注册 GPU/昇腾节点，用于任务调度与资源分配；这里优先展示真实服务器节点与真实设备状态</p>
+      <el-button v-if="userStore.hasPermission('compute_node:edit')" @click="syncRealNodes">同步真实节点</el-button>
       <el-button v-if="userStore.hasPermission('compute_node:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         添加节点
@@ -235,7 +236,6 @@
     <el-dialog v-model="showStats" title="设备状态" width="560px">
       <div v-if="statsLoading" class="stats-loading"><el-icon class="is-loading" :size="24"><Loading /></el-icon> 加载中...</div>
       <div v-else-if="nodeStats">
-        <p v-if="nodeStats.mock" class="mock-hint">当前为 Mock 数据（无真实显卡时自动生效）</p>
         <div v-for="g in (nodeStats.gpus || [])" :key="g.index" class="gpu-row">
           <span class="gpu-name">{{ g.name || `GPU ${g.index}` }}</span>
           <el-progress :percentage="Math.round(g.utilization_percent || 0)" :stroke-width="12" />
@@ -309,6 +309,19 @@ async function loadData() {
     })
     items.value = res.items || []
     total.value = res.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+async function syncRealNodes() {
+  loading.value = true
+  try {
+    const res = await computeNodesApi.syncReal()
+    ElMessage.success(`节点同步完成，检测到 ${res.device_count || 0} 张 GPU`)
+    await loadData()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '同步失败')
   } finally {
     loading.value = false
   }
