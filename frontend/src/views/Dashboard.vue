@@ -122,20 +122,34 @@
             <span>GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
           </template>
           <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
-          <p v-else-if="!gpuUsage.available && gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
-          <div v-if="gpuUsage.available && gpuUsage.gpus?.length" class="gpu-gauges">
+          <p v-else-if="gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
+          <div v-if="gpuUsage.gpus?.length" class="gpu-gauges">
             <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
-              <span class="gpu-label">GPU {{ g.index }}</span>
+              <div class="gpu-heading">
+                <span class="gpu-label">GPU {{ g.index }}</span>
+                <span class="gpu-utilization">{{ formatGpuUtilization(g) }}</span>
+              </div>
               <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
               <el-progress
                 :percentage="getGpuUtilization(g)"
                 :color="getGpuProgressColor(g)"
                 :stroke-width="14"
-                :show-text="true"
-                :format="(p) => `${p}%`"
+                :show-text="false"
               />
-              <div v-if="g.memory_total_mb != null" class="gpu-mem">
-                显存 {{ g.memory_used_mb != null ? Math.round(g.memory_used_mb) : 0 }} / {{ Math.round(g.memory_total_mb) }} MB
+              <div v-if="g.memory_total_mb != null" class="gpu-memory">
+                <div class="gpu-memory-heading">
+                  <span>显存使用率</span>
+                  <span>{{ getGpuMemoryUtilization(g) }}%</span>
+                </div>
+                <el-progress
+                  :percentage="getGpuMemoryUtilization(g)"
+                  color="#409eff"
+                  :stroke-width="10"
+                  :show-text="false"
+                />
+                <div class="gpu-mem">
+                  显存 {{ g.memory_used_mb != null ? Math.round(g.memory_used_mb) : 0 }} / {{ Math.round(g.memory_total_mb) }} MB
+                </div>
               </div>
             </div>
           </div>
@@ -168,9 +182,21 @@ const gpuUsage = ref({ available: false, gpus: [] })
 const trendChartRef = ref()
 
 function getGpuUtilization(gpu) {
-  const value = Number(gpu?.utilization_percent)
+  const raw = gpu?.utilization_percent ?? gpu?.utilization ?? gpu?.gpu_utilization
+  const value = typeof raw === 'string' ? Number.parseFloat(raw) : Number(raw)
   if (!Number.isFinite(value)) return 0
   return Math.max(0, Math.min(100, Math.round(value)))
+}
+
+function formatGpuUtilization(gpu) {
+  return `${getGpuUtilization(gpu)}%`
+}
+
+function getGpuMemoryUtilization(gpu) {
+  const total = Number(gpu?.memory_total_mb)
+  const used = Number(gpu?.memory_used_mb)
+  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
 }
 
 function getGpuProgressColor(gpu) {
@@ -188,7 +214,8 @@ async function loadData() {
   ])
   stats.value = { ...stats.value, ...s }
   taskTrend.value = t
-  gpuUsage.value = g
+  const gpus = Array.isArray(g?.gpus) ? g.gpus : []
+  gpuUsage.value = { ...g, available: Boolean(g?.available) || gpus.length > 0, gpus }
 }
 
 function initChart() {
@@ -250,9 +277,19 @@ onMounted(async () => {
   flex-direction: column;
   gap: 6px;
 }
+.gpu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .gpu-label {
   font-size: 13px;
   color: var(--text-secondary);
+}
+.gpu-utilization {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-color-success);
 }
 .gpu-name {
   font-size: 12px;
@@ -260,6 +297,17 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.gpu-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gpu-memory-heading {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .gpu-mem {
   font-size: 11px;
