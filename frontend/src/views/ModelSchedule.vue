@@ -14,13 +14,23 @@
             </el-select></el-form-item>
             <el-form-item label="关键词规则"><el-switch v-model="inferenceRules" /><span class="form-hint">启用后按规则限定候选池；规则中的模型列表用作候选，不顺序串接回答。</span></el-form-item>
             <el-form-item label="输入问题"><el-input v-model="inferenceText" type="textarea" :rows="4" maxlength="16000" /></el-form-item>
+            <el-form-item v-if="userStore.hasPermission('model:inference')" label="图片">
+              <label class="form-hint">可选，PNG / JPEG / WebP，最大 5 MiB
+                <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="inferenceLoading" @change="selectInferenceImage" />
+              </label>
+              <div v-if="inferenceImage" class="image-preview">
+                <img :src="inferenceImage" :alt="inferenceImageName" />
+                <el-button link :disabled="inferenceLoading" @click="clearInferenceImage">移除图片</el-button>
+              </div>
+              <div class="form-hint">带图时只转发已加载的视觉模型；纯文本可走任意已加载模型。</div>
+            </el-form-item>
             <el-form-item><el-button v-if="userStore.hasPermission('schedule:view') && userStore.hasPermission('model:inference')" type="primary" :loading="inferenceLoading" @click="runInference">调用模型</el-button></el-form-item>
           </el-form>
           <div v-if="inferenceResult">
             <el-descriptions :column="2" border><el-descriptions-item label="实际模型">{{ inferenceResult.routing?.model_uid }}</el-descriptions-item><el-descriptions-item label="尝试次数">{{ inferenceResult.routing?.attempts }}</el-descriptions-item></el-descriptions>
             <pre class="answer-text">{{ inferenceResult.choices?.[0]?.message?.content }}</pre>
           </div>
-          <p class="form-hint">接口：POST /api/schedule/chat/completions；model=auto，支持多轮消息、data URL 图片与 stream=true。需要登录及推理权限。</p>
+          <p class="form-hint">接口：POST /api/schedule/chat/completions；model=auto。需要登录及推理权限。不会自动部署模型。</p>
         </el-card>
         <el-card class="rules-card"><template #header><span>最近调用（不保存问题或回答正文）</span><el-button v-if="userStore.hasPermission('schedule:view')" link @click="loadRequests">刷新</el-button></template>
           <el-table :data="requestHistory"><el-table-column prop="model_uid" label="实际模型" min-width="180" /><el-table-column prop="status" label="结果" width="130" /><el-table-column prop="latency_ms" label="耗时 ms" width="130" /><el-table-column prop="request_id" label="请求 ID" min-width="160" /></el-table>
@@ -183,11 +193,38 @@ import { scheduleApi, semanticRouteApi, capabilitiesApi, scenariosApi, baseModel
 const userStore = useUserStore()
 const activeTab = ref('inference')
 const inferenceText = ref('')
+const inferenceImage = ref('')
+const inferenceImageName = ref('')
 const inferenceStrategy = ref('least_busy')
 const inferenceRules = ref(false)
 const inferenceLoading = ref(false)
 const inferenceResult = ref(null)
 const requestHistory = ref([])
+function clearInferenceImage() {
+  inferenceImage.value = ''
+  inferenceImageName.value = ''
+}
+async function selectInferenceImage(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('请选择不超过 5 MiB 的 PNG、JPEG 或 WebP 图片')
+    return
+  }
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })
+    inferenceImage.value = String(data)
+    inferenceImageName.value = file.name
+  } catch {
+    ElMessage.error('图片读取失败')
+  }
+}
 async function loadRequests() {
   try { requestHistory.value = (await scheduleApi.requests()).items || [] } catch { requestHistory.value = [] }
 }
@@ -196,7 +233,18 @@ async function runInference() {
   inferenceLoading.value = true
   inferenceResult.value = null
   try {
-    inferenceResult.value = await scheduleApi.chat({model:'auto',messages:[{role:'user',content:inferenceText.value.trim()}],strategy:inferenceStrategy.value,use_rules:inferenceRules.value})
+    const content = inferenceImage.value
+      ? [
+          { type: 'image_url', image_url: { url: inferenceImage.value } },
+          { type: 'text', text: inferenceText.value.trim() },
+        ]
+      : inferenceText.value.trim()
+    inferenceResult.value = await scheduleApi.chat({
+      model: 'auto',
+      messages: [{ role: 'user', content }],
+      strategy: inferenceStrategy.value,
+      use_rules: inferenceRules.value,
+    })
   } catch (e) { ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '调度调用失败') }
   finally { inferenceLoading.value = false; await loadRequests() }
 }
@@ -405,4 +453,6 @@ onMounted(async () => {
 .model-chain-editor { display: flex; flex-direction: column; gap: 8px; }
 .chain-row { display: flex; align-items: center; gap: 8px; }
 .form-hint { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; }
+.image-preview { margin-top: 8px; }
+.image-preview img { max-width: 100%; max-height: 180px; object-fit: contain; display: block; }
 </style>

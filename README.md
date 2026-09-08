@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | **业务场景** | 维护业务场景（如维修决策、调度指令、手册查询、电报解析）。 |
 | **基础/微调模型扩展** | 显存、量化、硬件类型、能力/场景标签、提示词模板。 |
 | **提示词模板** | 独立菜单维护 System 提示词；调度和部署推理都会注入。 |
-| **统一推理** | `POST /api/schedule/chat/completions`（`model=auto`）。实时探测已加载 UID、最少并发/轮询/优先级、跨进程并发上限、超时、熔断、失败切换（切换发生在尚未向用户输出内容时）。支持多轮文本和一张 data URL 图片。`stream=true` 返回 SSE；TinyLLaVA 的 Xinference 原生流式不可用，平台先完成非流式再转成 SSE。无匹配模型返回 503，并发占满返回 429；**不会自动部署或挤占训练 GPU**。需要 `schedule:view` + `model:inference`。 |
+| **统一推理** | `POST /api/schedule/chat/completions`（`model=auto`）。实时探测已加载 UID、最少并发/轮询/优先级、跨进程并发上限、超时、熔断、失败切换（切换发生在尚未向用户输出内容时）。页面可输入文本并可选上传一张 PNG/JPEG/WebP（最大 5 MiB）；带图只转发视觉模型。`stream=true` 返回 SSE；TinyLLaVA 的 Xinference 原生流式不可用，平台先完成非流式再转成 SSE。该转换只作用于调度入口，**不影响**模型页「推理测试」和评估（它们仍走非流式 `chat_completion`）。无匹配模型返回 503，并发占满返回 429；**不会自动部署或挤占训练 GPU**。需要 `schedule:view` + `model:inference`。 |
 | **能力调度** | 按能力、场景、来源筛选，展示健康状态、当前并发、熔断和 GPU 负载。 |
 | **关键词路由** | 关键词规则可限定候选池（规则中的模型列表是候选，不顺序串接回答）。规则增删改仍在本页。 |
 | **调用记录** | `GET /api/schedule/requests`：只记实际模型、结果、耗时、请求 ID，不保存问题或回答正文。 |
@@ -501,7 +501,7 @@ Factory 仅打了 `lora_recipe.py` 的 `peft_config` 兼容补丁（`training/ti
 
 - **P0–P4**：Ubuntu 双卡 4090 上完成 TinyLLaVA Factory 真实训练接入。独立 worker、图文/纯文本数据、GPU 租约、真实日志与 checkpoint、导出转换与逐 tensor 校验、独立模型版本、图文推理。P3 含验证集、早停、断点续训、双卡、3B；P4 含全量、连接器、8-bit QLoRA。多节点未做。操作说明见 `docs/tinyllava-p*-operations.md`。
 - **通知与短任务 checkpoint**：真实 worker 完成/失败会推送通知；训练结束若还没有对应 `checkpoint-{step}` 会补存一份，短跑任务也可下载。
-- **模型调度**：由推荐名单改为对已加载模型的真实转发。统一推理入口支持最少并发/轮询/优先级、并发上限、熔断、失败切换、调用记录；`stream=true` 在 TinyLLaVA 上游不支持流式时由平台转成 SSE。
+- **模型调度**：由推荐名单改为对已加载模型的真实转发。统一推理入口支持最少并发/轮询/优先级、并发上限、熔断、失败切换、调用记录，以及可选图片上传。`stream=true` 在 TinyLLaVA 上游不支持流式时由平台转成 SSE，不影响模型页推理测试和评估。
 
 ### 2026-09-04
 
