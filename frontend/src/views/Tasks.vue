@@ -18,6 +18,10 @@
           <el-option label="全部状态" value="" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
+          <el-option label="准备中" value="preparing" />
+          <el-option label="保存与校验中" value="finalizing" />
+          <el-option label="停止中" value="stopping" />
+          <el-option label="已取消" value="cancelled" />
           <el-option label="已完成" value="completed" />
           <el-option label="失败" value="failed" />
         </el-select>
@@ -85,7 +89,7 @@
         </el-table-column>
         <el-table-column prop="progress" label="进度" width="180" sortable="custom">
           <template #default="{ row }">
-            <el-progress :percentage="Math.round(row.progress)" :status="row.status === 'failed' ? 'exception' : undefined" />
+            <el-progress :percentage="Math.round(row.progress)" :status="['failed', 'cancelled'].includes(row.status) ? 'exception' : undefined" />
           </template>
         </el-table-column>
         <el-table-column prop="training_duration_display" label="训练时长" width="110">
@@ -102,10 +106,10 @@
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
             <el-button link type="primary" @click="openCommandDialog(row)">查看命令</el-button>
             <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="handleCopy(row)">复制</el-button>
-            <el-button v-if="userStore.hasPermission('task:create') && row.status === 'failed'" link type="success" :loading="retryingId === row.id" @click="handleRetry(row)">重试</el-button>
-            <el-button v-if="userStore.hasPermission('task:stop') && row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
+            <el-button v-if="userStore.hasPermission('task:create') && ['failed', 'cancelled'].includes(row.status)" link type="success" :loading="retryingId === row.id" @click="handleRetry(row)">重试</el-button>
+            <el-button v-if="userStore.hasPermission('task:stop') && (row.status === 'running' || (row.training_backend === 'tinyllava' && ['pending', 'preparing', 'finalizing'].includes(row.status)))" link type="warning" @click="handleStop(row)">停止</el-button>
             <el-popconfirm
-              v-if="userStore.hasPermission('task:delete') && ['pending','failed'].includes(row.status)"
+              v-if="userStore.hasPermission('task:delete') && row.training_backend !== 'tinyllava' && ['pending','failed'].includes(row.status)"
               title="确定要删除该任务吗？"
               confirm-button-text="删除"
               cancel-button-text="取消"
@@ -136,10 +140,11 @@
         <el-form-item label="任务名称" prop="name">
           <el-input v-model="createForm.name" placeholder="请输入任务名称" />
         </el-form-item>
+        <el-alert v-if="trainingBackend === 'tinyllava'" title="TinyLLaVA 0.5B 单卡 LoRA：请使用图文 ZIP。训练完成后保留原始产物，模型部署接入仍在后续阶段。" type="info" :closable="false" show-icon />
         <el-form-item label="训练源" prop="source_type">
           <el-radio-group v-model="createForm.source_type" @change="onSourceTypeChange">
             <el-radio label="base">基础模型</el-radio>
-            <el-radio label="finetuned">微调模型（继续微调）</el-radio>
+            <el-radio :disabled="trainingBackend === 'tinyllava'" label="finetuned">微调模型（继续微调）</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="createForm.source_type === 'base'" label="选择基础模型" prop="source_id">
@@ -169,12 +174,12 @@
               <el-icon class="label-tip"><QuestionFilled /></el-icon>
             </el-tooltip>
           </template>
-          <el-select v-model="createForm.val_dataset_id" placeholder="不指定（使用训练/验证划分）" clearable style="width: 100%">
+          <el-select v-model="createForm.val_dataset_id" :disabled="trainingBackend === 'tinyllava'" placeholder="不指定（使用训练/验证划分）" clearable style="width: 100%">
             <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" :disabled="d.id === createForm.dataset_id" />
           </el-select>
         </el-form-item>
         <el-form-item label="GPU 数量" prop="gpu_count">
-          <el-input-number v-model="createForm.gpu_count" :min="1" :max="8" @change="onGpuCountChange" />
+          <el-input-number v-model="createForm.gpu_count" :min="1" :max="trainingBackend === 'tinyllava' ? 1 : 8" @change="onGpuCountChange" />
         </el-form-item>
         <el-form-item label="算力节点">
           <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%" @change="onAssignedNodeChange">
@@ -337,6 +342,7 @@
           <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="实验分组">{{ detail.experiment_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="GPU 数量">{{ detail.gpu_count }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.run" label="真实训练批次">{{ detail.run.attempt }} · {{ detail.run.status }}</el-descriptions-item>
           <el-descriptions-item label="分配节点">{{ detail.assigned_node_name || '-' }}</el-descriptions-item>
           <el-descriptions-item label="分配 GPU">
             <span v-if="detail.assigned_gpu_indexes && detail.assigned_gpu_indexes.length">
@@ -483,6 +489,8 @@ const sortOrder = ref('desc')
 const showCreate = ref(false)
 const createFormRef = ref()
 const trainingParamsSpec = ref([])
+const trainingBackend = ref('simulated')
+const trainingDefaults = ref({})
 const trainingPresets = ref([])
 const trainingGroupLabels = ref({})
 const selectedPreset = ref('lora_default')
@@ -533,7 +541,7 @@ const checkpointEvalDatasets = ref([])
 const checkpointEvalSubmitting = ref(false)
 
 function statusType(s) {
-  const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger' }
+  const map = { pending: 'info', preparing: 'warning', running: 'warning', finalizing: 'warning', stopping: 'warning', cancelled: 'info', completed: 'success', failed: 'danger' }
   return map[s] || 'info'
 }
 
@@ -595,7 +603,7 @@ async function loadData() {
     const res = await tasksApi.list(params)
     items.value = res.items
     total.value = res.total
-    const hasRunning = (res.items || []).some((t) => t.status === 'running')
+    const hasRunning = (res.items || []).some((t) => ['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status))
     if (hasRunning) startListPoll()
     else stopListPoll()
   } finally {
@@ -620,6 +628,11 @@ async function loadOptions() {
     creatorOptions.value = Array.isArray(usersOpt) ? usersOpt : []
     experimentOptions.value = Array.isArray(expOpt) ? expOpt : []
     computeNodeOptions.value = Array.isArray(nodeOpt) ? nodeOpt : []
+    trainingBackend.value = specRes?.backend || 'simulated'
+    trainingDefaults.value = specRes?.defaults || {}
+    if (trainingBackend.value === 'tinyllava') {
+      baseModels.value = baseModels.value.filter((m) => (specRes.supported_base_model_ids || []).includes(m.id))
+    }
     trainingParamsSpec.value = specRes?.items || []
     trainingPresets.value = specRes?.presets || []
     trainingGroupLabels.value = specRes?.groups || { basic: '基础参数', lr: '学习率', lora: 'LoRA / QLoRA', eval_save: '评估与保存', advanced: '高级参数' }
@@ -683,7 +696,7 @@ async function fetchEstimate() {
 }
 
 function initTrainingConfigDefaults() {
-  const cfg = {}
+  const cfg = { ...trainingDefaults.value }
   for (const s of trainingParamsSpec.value) {
     cfg[s.key] = s.default
   }
@@ -927,7 +940,7 @@ async function startPollDetail() {
     await nextTick()
     drawLossChart()
     if (logBoxRef.value) logBoxRef.value.scrollTop = logBoxRef.value.scrollHeight
-    if (!['running', 'pending'].includes(detail.value.status)) stopPollDetail()
+    if (!['running', 'pending', 'preparing', 'finalizing', 'stopping'].includes(detail.value.status)) stopPollDetail()
   }
   await poll()
   detailPollTimer = setInterval(poll, 1500)
@@ -936,7 +949,7 @@ async function startPollDetail() {
 function startListPoll() {
   if (listPollTimer) return
   listPollTimer = setInterval(() => {
-    const hasRunning = items.value.some((t) => t.status === 'running')
+    const hasRunning = items.value.some((t) => ['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status))
     if (hasRunning) loadData()
   }, 3000)
 }

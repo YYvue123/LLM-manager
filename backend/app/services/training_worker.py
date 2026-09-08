@@ -1,0 +1,246 @@
+"""One durable worker per local server. Run under systemd KillMode=control-group."""
+import asyncio
+from contextlib import ExitStack
+from datetime import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import time
+import traceback
+from sqlalchemy import select, update
+from app.config import settings
+from app.database import async_session, init_db
+from app.models import Task, TrainingRun
+from app.services.tinyllava_data import inspect_zip
+from app.services.training_gpu import gpu_lease, free_gpus
+
+REPO = Path(__file__).resolve().parents[3]
+STOP = False
+CHILD = None
+
+def stopping(*_):
+    global STOP
+    STOP = True
+
+async def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    deadline = time.monotonic() + 15
+    while proc.poll() is None and time.monotonic() < deadline:
+        await asyncio.sleep(.25)
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait(timeout=10)
+
+async def finish(run_id, status, error='', code=None):
+    async with async_session() as db:
+        run = await db.get(TrainingRun, run_id)
+        task = await db.get(Task, run.task_id)
+        # A cancellation arriving just as the child exits must still win.
+        if run.cancel_requested:
+            status = 'cancelled'
+        run.status = task.status = status
+        run.exit_code = code
+        run.heartbeat = datetime.utcnow()
+        task.error_message = error[-500:]
+        if task.training_started_at:
+            task.training_duration_seconds = (datetime.utcnow()-task.training_started_at).total_seconds()
+        if status == 'completed':
+            task.progress = 100
+        await db.commit()
+
+async def refresh(run_id, output, log, offset, history):
+    metrics = {}
+    finalizing = False
+    events = output/'events.jsonl'
+    if events.exists():
+        with events.open() as stream:
+            stream.seek(offset)
+            for _ in range(1000):
+                start = stream.tell()
+                line = stream.readline()
+                if not line or not line.endswith('\n'):
+                    stream.seek(start)
+                    break
+                event = json.loads(line)
+                if 'loss' in event:
+                    history.append(event['loss'])
+                if event.get('stage') == 'finalizing':
+                    finalizing = True
+                if 'step' in event:
+                    metrics = event
+            offset = stream.tell()
+    async with async_session() as db:
+        run = await db.get(TrainingRun, run_id)
+        task = await db.get(Task, run.task_id)
+        run.heartbeat = datetime.utcnow()
+        task.loss_history = json.dumps(history[-10000:])
+        if finalizing and not run.cancel_requested:
+            run.status = task.status = 'finalizing'
+        if metrics and 'step' in metrics:
+            task.mlflow_metrics = json.dumps(metrics)
+            task.progress = min(99, 100 * metrics.get('step',0)/max(1,metrics.get('total_steps',1)))
+        if log.exists():
+            with log.open('rb') as stream:
+                stream.seek(max(0,log.stat().st_size-65536))
+                task.logs = stream.read().decode('utf-8',errors='replace')
+        task.checkpoint_steps = json.dumps(sorted(int(p.name.split('-')[-1])
+            for p in (output/'adapter').glob('checkpoint-*') if p.name.split('-')[-1].isdigit()))
+        cancel = run.cancel_requested
+        await db.commit()
+    return offset, cancel
+
+async def execute(run_id, gpu):
+    global CHILD
+    stage = 'preparing'
+    proc = None
+    try:
+        async with async_session() as db:
+            run = await db.get(TrainingRun, run_id)
+            if run.status != 'pending' or run.cancel_requested:
+                return
+            claimed = await db.execute(update(TrainingRun).where(
+                TrainingRun.id == run_id, TrainingRun.status == 'pending',
+                TrainingRun.cancel_requested == False).values(status='preparing'))
+            if claimed.rowcount != 1:
+                await db.rollback()
+                return
+            task = await db.get(Task, run.task_id)
+            task.status = 'preparing'
+            run.gpu_index = gpu
+            run.heartbeat = datetime.utcnow()
+            task.assigned_gpu_indexes = json.dumps([gpu])
+            task.training_started_at = datetime.utcnow()
+            spec = json.loads(run.config_json)
+            folder = Path(run.output_path)
+            await db.commit()
+        # A restart cannot overwrite any previous attempt's output.
+        folder.mkdir(parents=True, exist_ok=False)
+        source_bytes = sum(p.stat().st_size for p in Path(spec['source']).rglob('*') if p.is_file())
+        if shutil.disk_usage(folder).free < source_bytes * 8 + 4 * 1024**3:
+            raise RuntimeError('Insufficient space for checkpoints and merged artifacts')
+        archive = folder/'dataset.zip'
+        await asyncio.to_thread(shutil.copyfile, spec['dataset'], archive)
+        digest = hashlib.sha256()
+        with archive.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024*1024), b''):
+                digest.update(block)
+        await asyncio.to_thread(inspect_zip, archive, folder/'dataset')
+        spec.update(dataset_sha256=digest.hexdigest(), dataset_dir=str(folder/'dataset'),
+                    output=str(folder/'output'), gpu=gpu, run_id=run_id)
+        installation = json.loads((REPO/'training/tinyllava/installation.json').read_text())
+        (folder/'manifest.json').write_text(json.dumps({'configuration':spec,'installation':installation},indent=2))
+        config_path = folder/'config.json'
+        config_path.write_text(json.dumps(spec,indent=2))
+        command = [settings.TINYLLAVA_TRAIN_PYTHON, '-m', 'torch.distributed.run',
+            '--standalone','--nproc_per_node=1',str(REPO/'training/tinyllava/train_entry.py'),
+            '--config',str(config_path)]
+        env = dict(os.environ)
+        cache = folder/'cache'; cache.mkdir()
+        for key in ('TMPDIR','HF_HOME','TORCH_EXTENSIONS_DIR','XDG_CACHE_HOME'):
+            target=cache/key.lower(); target.mkdir(); env[key]=str(target)
+        env.update(CUDA_VISIBLE_DEVICES=str(gpu), NCCL_P2P_DISABLE='1', NCCL_IB_DISABLE='1',
+            HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONUNBUFFERED='1', WANDB_DISABLED='true')
+        stage = 'training'
+        log = folder/'stdout.log'
+        async with async_session() as db:
+            run=await db.get(TrainingRun,run_id)
+            if run.cancel_requested or STOP:
+                await finish(run_id,'cancelled')
+                return
+        with log.open('wb') as stream:
+            proc = subprocess.Popen(command, cwd=REPO, env=env, stdout=stream,
+                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+            CHILD = proc
+            async with async_session() as db:
+                run=await db.get(TrainingRun,run_id); task=await db.get(Task,run.task_id)
+                run.pid=proc.pid
+                run.process_started=Path(f'/proc/{proc.pid}/stat').read_text().split(') ')[1].split()[19]
+                run.status=task.status='running'
+                task.script_command=__import__('shlex').join(command)
+                await db.commit()
+            offset=0; history=[]
+            while proc.poll() is None:
+                offset,cancel=await refresh(run_id,folder/'output',log,offset,history)
+                if cancel or STOP:
+                    await kill_group(proc)
+                    break
+                await asyncio.sleep(2)
+            await refresh(run_id,folder/'output',log,offset,history)
+        if STOP:
+            raise RuntimeError('Worker interrupted; retry creates a new attempt')
+        if proc.returncode != 0:
+            raise RuntimeError(f'Training exited with code {proc.returncode}; see task log')
+        stage='artifact_validation'
+        report=json.loads((folder/'output/report.json').read_text())
+        if report.get('status') != 'passed' or not report.get('native_reload_matches'):
+            raise RuntimeError('Native artifact verification failed')
+        await finish(run_id,'completed',code=0)
+    except Exception as exc:
+        if proc is not None:
+            await kill_group(proc)
+        traceback.print_exc()
+        async with async_session() as db:
+            run=await db.get(TrainingRun,run_id)
+            run.failure_stage=stage
+            await db.commit()
+        await finish(run_id,'failed',str(exc),proc.returncode if proc else None)
+    finally:
+        CHILD=None
+
+async def main():
+    import fcntl
+    root=Path(settings.TRAINING_RUNS_ROOT); root.mkdir(parents=True,exist_ok=True)
+    with (root/'worker.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        await init_db()
+        # systemd kills the whole service cgroup before restart. For manual runs,
+        # refuse recovery if a recorded process with the same identity is alive.
+        async with async_session() as db:
+            stale=(await db.scalars(select(TrainingRun).where(TrainingRun.status.in_(('preparing','running','finalizing','stopping'))))).all()
+            for run in stale:
+                stat_path=Path(f'/proc/{run.pid}/stat') if run.pid else None
+                if stat_path and stat_path.exists() and stat_path.read_text().split(') ')[1].split()[19] == run.process_started:
+                    raise RuntimeError('Recorded child still alive; start worker through systemd after cgroup cleanup')
+                run.status='failed'; run.failure_stage='worker_restart'
+                task=await db.get(Task,run.task_id)
+                task.status='failed'; task.error_message='Worker restarted; prior attempt retained'
+            await db.commit()
+        while not STOP:
+            try:
+                async with async_session() as db:
+                    pending=(await db.scalars(select(TrainingRun).where(TrainingRun.status=='pending',TrainingRun.cancel_requested==False).order_by(TrainingRun.id))).all()
+                ran=False
+                for run in pending:
+                    requested=json.loads(run.config_json).get('requested_gpu')
+                    for gpu in free_gpus():
+                        if requested is not None and requested != gpu:
+                            continue
+                        with ExitStack() as stack:
+                            try:
+                                stack.enter_context(gpu_lease(gpu))
+                            except RuntimeError:
+                                continue
+                            if gpu not in free_gpus():
+                                continue
+                            await execute(run.id,gpu)
+                            ran=True
+                        break
+                    if ran or STOP:
+                        break
+            except Exception:
+                traceback.print_exc()
+            await asyncio.sleep(3)
+
+if __name__=='__main__':
+    signal.signal(signal.SIGTERM,stopping)
+    signal.signal(signal.SIGINT,stopping)
+    asyncio.run(main())

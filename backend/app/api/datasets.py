@@ -131,6 +131,9 @@ def _count_samples(file_path: str, ext: str) -> int:
 def _read_preview_samples(file_path: str, limit: int) -> list:
     """从数据集文件中读取前 limit 条样本"""
     ext = Path(file_path).suffix.lower()
+    if ext == '.zip':
+        from app.services.tinyllava_data import inspect_zip
+        return inspect_zip(Path(file_path))[:limit]
     samples = []
     try:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -258,20 +261,33 @@ async def upload_dataset(
     current: User = Depends(require_permission("dataset:create")),
 ):
     fname = file.filename or "dataset.jsonl"
-    ext = os.path.splitext(fname)[1]
-    if ext not in [".jsonl", ".json", ".csv", ".txt"]:
-        raise HTTPException(400, "仅支持 .jsonl .json .csv .txt 格式")
-    
-    path = os.path.join(settings.UPLOAD_DIR, f"{uuid.uuid4().hex}{ext}")
-    content = await file.read()
-    with open(path, "wb") as f:
-        f.write(content)
-    size = len(content)
-    # 解析文件统计真实样本数/行数
-    sample_count = _count_samples(path, ext)
-    if sample_count <= 0:
-        sample_count = max(1, size // 200)  # 解析失败时回退为估算，至少为 1
-    
+    ext = Path(fname).suffix.lower()
+    if ext not in ['.jsonl', '.json', '.csv', '.txt', '.zip']:
+        raise HTTPException(400, 'Supported formats: .jsonl .json .csv .txt .zip')
+    from app.services.tinyllava_data import inspect_zip, MAX_ARCHIVE_BYTES
+    import zipfile
+    import asyncio
+    root = Path(settings.TRAINING_DATA_ROOT if ext == '.zip' else settings.UPLOAD_DIR)
+    root.mkdir(parents=True, exist_ok=True)
+    path = str(root / f'{uuid.uuid4().hex}{ext}')
+    size = 0
+    try:
+        with open(path, 'xb') as stream:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_ARCHIVE_BYTES:
+                    raise ValueError('Upload exceeds 512 MiB')
+                stream.write(chunk)
+        if ext == '.zip':
+            sample_count = len(await asyncio.to_thread(inspect_zip, Path(path)))
+        else:
+            sample_count = _count_samples(path, ext)
+            if sample_count <= 0:
+                raise ValueError('No readable samples found')
+    except (ValueError, OSError, zipfile.BadZipFile, KeyError) as exc:
+        Path(path).unlink(missing_ok=True)
+        raise HTTPException(400, str(exc)) from exc
+
     ds = Dataset(
         name=name or fname,
         description=description,

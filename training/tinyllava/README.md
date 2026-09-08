@@ -53,3 +53,7 @@ See `p0-report.json` for measured results. Peak training memory was approximatel
 overwritten. Outputs and failed attempts remain under `/data/HxProject/training/runs/`.
 The merged model references local component assets in its run directory; archive
 that complete run until portable artifact packaging is implemented.
+
+## P1 平台接入
+
+真实任务 worker 与运行说明见 [P1 操作说明](../../docs/tinyllava-p1-operations.md)，验收数据见 `p1-report.json`。

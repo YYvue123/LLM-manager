@@ -1,16 +1,16 @@
 # TinyLLaVA Factory 真实训练接入计划
 
-日期：2026-09-08。状态：P0 已通过，进入 P1 实施。实测结果和复现命令见 `training/tinyllava/README.md`。
+日期：2026-09-08。状态：P0 已通过，P1 已部署并通过真实任务验收。当前范围与运行说明见 `docs/tinyllava-p1-operations.md`；P2–P4 仍待实施。P0 实测与复现命令见 `training/tinyllava/README.md`。
 
 ## 1. 推荐方案与范围
 
 在 `/data/HxProject/TinyLLaVA_Factory` 部署独立训练环境，由 LLM 管理平台的独立 worker 调用训练进程。复用现有数据集、任务、算力节点、模型版本与推理模块，补齐图文数据准备、真实执行、日志指标、checkpoint、导出转换和部署验证。
 
-第一阶段以已有 **TinyLLaVA-Qwen2-0.5B-SigLIP 的自定义 LoRA 微调** 为验收对象，成功后验证 Qwen2.5-3B。默认沿用此前单台 Ubuntu、双 RTX 4090 的环境假设，实施时必须现场核实。第一版支持单机、单任务使用一张或两张 GPU；GPU 按任务独占租约管理。
+第一阶段以已有 **TinyLLaVA-Qwen2-0.5B-SigLIP 的自定义 LoRA 微调** 为验收对象，成功后验证 Qwen2.5-3B。默认沿用此前单台 Ubuntu、双 RTX 4090 的环境假设，实施时必须现场核实。当前 P1 支持单机单卡；双卡在 P3 实测通过后开放。GPU 按任务独占租约管理。
 
 基础模型的连接器预训练、视觉塔训练、全量微调、QLoRA、多机分布式作为后续能力逐项开放。平台已有 Qwen3 等推理模型不因此自动成为 TinyLLaVA 可训练模型，应按架构和实测白名单过滤。
 
-## 2. 已核实的现状
+## 2. 计划编写时的基线（P0/P1 实施前）
 
 | 位置 | 当前行为 | 接入要求 |
 |---|---|---|

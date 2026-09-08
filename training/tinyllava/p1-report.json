@@ -1,0 +1,64 @@
+{
+  "date": "2026-09-08",
+  "phase": "P1",
+  "status": "passed",
+  "unit_tests": 8,
+  "frontend_build": "passed; existing bundle-size warnings",
+  "permissions_collection": "passed; existing permission codes reused",
+  "real_api_task_id": 9,
+  "run_id": 6,
+  "backend": "tinyllava",
+  "steps": 2,
+  "losses": [
+    0.6768,
+    0.6768
+  ],
+  "max_weight_delta": 2.0265579223632812e-05,
+  "native_reload_matches": true,
+  "max_gpu_memory_bytes": 4211488256,
+  "checkpoint_download": "ZIP header verified over HTTP",
+  "incremental_logs": "verified over HTTP",
+  "unsupported_qlora": "HTTP 400",
+  "cancellation_retry": {
+    "task_id": 6,
+    "runs": [
+      {
+        "id": 3,
+        "attempt": 2,
+        "status": "cancelled",
+        "gpu_index": null,
+        "failure_stage": "",
+        "exit_code": null,
+        "heartbeat": null
+      },
+      {
+        "id": 2,
+        "attempt": 1,
+        "status": "cancelled",
+        "gpu_index": 0,
+        "failure_stage": "training",
+        "exit_code": 1,
+        "heartbeat": "2026-09-08T10:43:38.583533"
+      }
+    ],
+    "permission_denied": 401
+  },
+  "worker_sigkill_recovery": {
+    "task_id": 8,
+    "runs": [
+      {
+        "id": 5,
+        "attempt": 1,
+        "status": "failed",
+        "gpu_index": 0,
+        "failure_stage": "worker_restart",
+        "exit_code": null,
+        "heartbeat": "2026-09-08T10:48:50.719801"
+      }
+    ]
+  },
+  "backend_restart": "Training task 6 continued in the same worker attempt during backend restart",
+  "dataset": "synthetic color images; pipeline validation only, not business evaluation",
+  "remaining": "P2 serving registration/export retry/multimodal UI; P3 and P4 capabilities",
+  "output_path": "/data/HxProject/training/platform/9/1"
+}

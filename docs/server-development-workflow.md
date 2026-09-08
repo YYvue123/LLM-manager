@@ -9,7 +9,7 @@ Do not run automatic background commits, force-push, or stage all runtime files.
 - GitHub: https://github.com/YYvue123/LLM-manager
 - Current baseline: `1de8811` on `main` (2026-09-08).
 - Git metadata: `/data/HxProject/git/llm-manager.git`; `/opt/llm-manager/.git` points there to save root disk space.
-- HTTPS fetch; repository-specific SSH deploy key for push.
+- Fetch and push both use the repository-specific SSH deploy key (host alias `github-llm-manager`). HTTPS fetch required interactive credentials, so both directions now use the verified deploy key.
 - Deploy key and SSH configuration live outside this repository under `/data/HxProject/.ssh/`.
 - The `yunhao` account belongs to the existing `llm` group; reconnect to refresh group membership.
 
@@ -63,6 +63,7 @@ rules do not untrack those files, so inspect staged paths rather than using
 - Cache and temporary files: `/data/HxProject/cache/`, `/data/HxProject/tmp/`
 - The older training environment and existing inference environment are preserved.
 
-Installation validation and exact dependency versions are recorded separately
-when the new environment passes its checks. This setup does not yet replace the
-platform's training simulator or start a training job.
+Installation validation and exact dependency versions are recorded in `training/tinyllava/`.
+The server now runs the P1 real training worker; see `docs/tinyllava-p1-operations.md`
+for supported configurations, deployment and acceptance results. Historical simulator
+tasks remain marked separately.

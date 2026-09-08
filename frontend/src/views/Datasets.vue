@@ -135,10 +135,11 @@
             :auto-upload="false"
             :limit="1"
             :on-change="onFileChange"
-            accept=".jsonl,.json,.csv,.txt"
+            accept=".jsonl,.json,.csv,.txt,.zip"
           >
             <el-button type="primary">选择文件</el-button>
           </el-upload>
+          <div>图文训练：上传 ZIP，根目录包含 train.json 和 images/，最大 512 MiB。</div>
         </el-form-item>
         <div v-if="uploading" class="upload-progress">
           <el-progress :percentage="uploadProgress" :status="uploadProgress === 100 ? 'success' : undefined" />

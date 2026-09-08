@@ -321,6 +321,18 @@ def _runner_script() -> str:
 
 
 def deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
+    if settings.TRAINING_BACKEND == 'tinyllava':
+        from app.services.training_gpu import gpu_lease
+        from fastapi import HTTPException
+        try:
+            with gpu_lease(int(model_config.get('gpu_idx', 0))):
+                return _deploy_model_via_runner(model_config)
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    return _deploy_model_via_runner(model_config)
+
+
+def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
     config = load_runner_config()
     temp = {"server": config.get("server", {}), "models": [dict(model_config, enabled=True)]}
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:

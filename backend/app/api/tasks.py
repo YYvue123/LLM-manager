@@ -16,6 +16,7 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
+from app.services import tinyllava_runner as real_training
 from app.services.compute_scheduler import find_node_for_task, assign_task_to_node
 from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
 from app.training_script import generate_training_script
@@ -80,9 +81,29 @@ GROUP_LABELS = {"basic": "基础参数", "lr": "学习率", "lora": "LoRA / QLoR
 
 @router.get("/training-params-spec")
 async def get_training_params_spec(
+    db: AsyncSession = Depends(get_db),
     _: User = Depends(require_permission("task:create")),
 ):
     """获取训练参数规格：分组、高级折叠、预设"""
+    if settings.TRAINING_BACKEND == 'tinyllava':
+        bases = (await db.scalars(select(BaseModelRecord))).all()
+        supported_ids = [b.id for b in bases if real_training.supported_source(b.source_path)]
+        items = []
+        for item in TRAINING_PARAMS_SPEC:
+            if item['key'] in real_training.FIXED:
+                continue
+            entry = dict(item, default=real_training.DEFAULTS[item['key']])
+            if item['key'] in real_training.BOUNDS:
+                lo, hi = real_training.BOUNDS[item['key']]
+                entry.update(min=lo, max=hi)
+                if 'options' in entry:
+                    entry['options'] = [o for o in entry['options'] if lo <= o['value'] <= hi]
+            items.append(entry)
+        return {'items': items, 'groups': GROUP_LABELS, 'defaults': real_training.DEFAULTS,
+                'backend': 'tinyllava', 'supported_base_model_ids': supported_ids, 'presets': [{'id': 'lora_default',
+                'label': 'TinyLLaVA 0.5B 单卡 LoRA',
+                'desc': 'BF16、Batch 1、长度 1024、冻结视觉塔；上传包含 train.json 与 images/ 的 ZIP。验证集、早停、多卡和 QLoRA 尚未开放。',
+                'config': real_training.DEFAULTS}]}
     presets = [
         {"id": k, "label": v["label"], "desc": v["desc"], "config": v["config"]}
         for k, v in TRAINING_PRESETS.items()
@@ -341,6 +362,10 @@ async def list_tasks(
     q = q.offset((page - 1) * page_size).limit(page_size).order_by(_parse_task_sort(sort_by, sort_order))
     result = await db.execute(q)
     items = result.scalars().all()
+    from app.models import TrainingRun
+    real_task_ids = set((await db.scalars(select(TrainingRun.task_id).where(
+        TrainingRun.task_id.in_([t.id for t in items])))).all()) if items else set()
+
     creator_ids = {getattr(t, "created_by", None) for t in items if getattr(t, "created_by", None)}
     creator_map = {}
     if creator_ids:
@@ -374,6 +399,7 @@ async def list_tasks(
     return {
         "items": [
             {
+                'training_backend': 'tinyllava' if t.id in real_task_ids else 'simulated',
                 "id": t.id, "name": t.name, "source_name": t.source_name,
                 "dataset_id": t.dataset_id, "dataset_name": dataset_map.get(t.dataset_id, "-"),
                 "val_dataset_id": getattr(t, "val_dataset_id", None),
@@ -468,7 +494,12 @@ async def get_task(
     except Exception:
         pass
 
+    real_run = await real_training.latest_run(db, task_id)
     return {
+        'training_backend': 'tinyllava' if real_run else 'simulated',
+        'run': {'id': real_run.id, 'attempt': real_run.attempt, 'status': real_run.status,
+                'output_path': real_run.output_path, 'failure_stage': real_run.failure_stage,
+                'exit_code': real_run.exit_code} if real_run else None,
         "id": t.id, "name": t.name, "source_name": t.source_name,
         "base_model_id": t.base_model_id, "parent_model_id": t.parent_model_id,
         "dataset_id": t.dataset_id, "dataset_name": dataset_name,
@@ -533,6 +564,32 @@ async def download_task_checkpoint(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(t, "created_by", None) != current.id:
         raise HTTPException(404, "任务不存在")
+    real_run = await real_training.latest_run(db, task_id)
+    if real_run:
+        from pathlib import Path
+        import tempfile
+        import asyncio
+        from fastapi.responses import FileResponse
+        from starlette.background import BackgroundTask
+        checkpoint = Path(real_run.output_path) / 'output' / 'adapter' / f'checkpoint-{step}'
+        if step < 0 or not checkpoint.is_dir():
+            raise HTTPException(404, 'Checkpoint not found')
+        if real_run.status in real_training.ACTIVE:
+            raise HTTPException(409, 'Wait until the attempt ends before downloading checkpoints')
+        handle, archive = tempfile.mkstemp(suffix='.zip', dir=settings.TRAINING_RUNS_ROOT)
+        os.close(handle)
+        def pack():
+            with zipfile.ZipFile(archive, 'w', zipfile.ZIP_STORED) as z:
+                for path in checkpoint.rglob('*'):
+                    if path.is_file():
+                        z.write(path, str(path.relative_to(checkpoint.parent)))
+        try:
+            await asyncio.to_thread(pack)
+        except Exception:
+            os.unlink(archive)
+            raise
+        return FileResponse(archive, filename=f'checkpoint-{step}.zip',
+                            background=BackgroundTask(os.unlink, archive))
     checkpoint_dir = os.path.join(settings.MODELS_DIR, f"task_{task_id}", f"checkpoint-{step}")
     if not os.path.isdir(checkpoint_dir):
         raise HTTPException(404, f"checkpoint-{step} 不存在")
@@ -558,6 +615,14 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("task:create")),
 ):
+    if settings.TRAINING_BACKEND == 'tinyllava':
+        task = await real_training.enqueue(db, data, current)
+        await log_audit(db, 'task', 'create', user_id=current.id, username=current.username,
+                        target_id=task.id, detail=task.name, ip=get_client_ip(request))
+        await db.commit()
+        return {'id': task.id, 'name': task.name, 'status': task.status,
+                'assigned_node_id': task.assigned_node_id,
+                'assigned_gpu_indexes': _parse_int_list(task.assigned_gpu_indexes)}
     if data.source_type not in ("base", "finetuned"):
         raise HTTPException(400, "source_type 必须为 base 或 finetuned")
     source_name = ""
@@ -701,6 +766,12 @@ async def stop_task(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(t, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    run = await real_training.latest_run(db, task_id)
+    if run:
+        await log_audit(db, 'task', 'stop', user_id=current.id, username=current.username,
+                        target_id=task_id, detail=t.name, ip=get_client_ip(request))
+        await real_training.request_stop(db, t, run)
+        return {'message': 'Stop requested', 'status': t.status}
     if t.status != "running":
         raise HTTPException(400, "只能停止运行中的任务")
     await log_audit(db, "task", "stop", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=t.name, ip=get_client_ip(request))
@@ -724,6 +795,12 @@ async def retry_task(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(t, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    run = await real_training.latest_run(db, task_id)
+    if run:
+        await log_audit(db, 'task', 'retry', user_id=current.id, username=current.username,
+                        target_id=task_id, detail=t.name, ip=get_client_ip(request))
+        await real_training.retry(db, t, run)
+        return {'message': 'New attempt queued', 'status': t.status}
     if t.status != "failed":
         raise HTTPException(400, "只能重试失败状态的任务")
     await db.execute(
@@ -763,6 +840,9 @@ async def delete_task(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(t, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    run = await real_training.latest_run(db, task_id)
+    if run:
+        raise HTTPException(400, 'Real training attempts are retained for audit; cancel an active task instead')
     if t.status not in ("pending", "failed"):
         raise HTTPException(400, "只能删除 pending 或 failed 状态的任务")
     name = t.name
@@ -770,3 +850,40 @@ async def delete_task(
     await log_audit(db, "task", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=task_id, detail=name, ip=get_client_ip(request))
     await db.commit()
     return {"message": "删除成功"}
+
+
+@router.get('/{task_id}/runs')
+async def list_training_runs(task_id: int, db: AsyncSession = Depends(get_db),
+                             current: User = Depends(require_permission('task:view'))):
+    from app.models import TrainingRun
+    task = await db.get(Task, task_id)
+    scope = await get_user_data_scope(db, current)
+    if not task or (scope == 'own' and task.created_by != current.id):
+        raise HTTPException(404, 'Task not found')
+    runs = (await db.scalars(select(TrainingRun).where(TrainingRun.task_id == task_id)
+                            .order_by(TrainingRun.attempt.desc()))).all()
+    return [{'id': run.id, 'attempt': run.attempt, 'status': run.status,
+             'gpu_index': run.gpu_index, 'failure_stage': run.failure_stage,
+             'exit_code': run.exit_code, 'heartbeat': run.heartbeat} for run in runs]
+
+
+@router.get('/{task_id}/runs/{run_id}/logs')
+async def get_training_logs(task_id: int, run_id: int, offset: int = Query(0, ge=0),
+                            db: AsyncSession = Depends(get_db),
+                            current: User = Depends(require_permission('task:view'))):
+    from pathlib import Path
+    from app.models import TrainingRun
+    task = await db.get(Task, task_id)
+    scope = await get_user_data_scope(db, current)
+    if not task or (scope == 'own' and task.created_by != current.id):
+        raise HTTPException(404, 'Task not found')
+    run = await db.get(TrainingRun, run_id)
+    if not run or run.task_id != task_id:
+        raise HTTPException(404, 'Run not found')
+    path = Path(run.output_path) / 'stdout.log'
+    if not path.exists():
+        return {'text': '', 'next_offset': offset}
+    with path.open('rb') as stream:
+        stream.seek(offset)
+        chunk = stream.read(65536)
+        return {'text': chunk.decode('utf-8', errors='replace'), 'next_offset': stream.tell()}

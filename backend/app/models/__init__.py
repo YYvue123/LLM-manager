@@ -53,3 +53,5 @@ __all__ = [
     "EvalHumanReview",
     "EvalSummary",
 ]
+
+from app.models.training_run import TrainingRun

@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     GPU_ALLOW_MOCK: bool = False
     # 可选：显式指定 nvidia-smi 路径（systemd 下 PATH 不含 /usr/bin 时可设 /usr/bin/nvidia-smi）
     NVIDIA_SMI_PATH: str = ""
+    TRAINING_BACKEND: str = "simulated"
+    TRAINING_RUNS_ROOT: str = "/data/HxProject/training/platform"
+    TRAINING_DATA_ROOT: str = "/data/HxProject/training/uploads"
+    TRAINING_NODE_HOST: str = "yunhao"
+    TINYLLAVA_TRAIN_PYTHON: str = "/data/HxProject/envs/tinyllava_factory/bin/python"
     HXPROJECT_ROOT: str = "/data/HxProject"
     HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.json"
     HXPROJECT_XINFERENCE_ENDPOINT: str = ""

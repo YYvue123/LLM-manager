@@ -1,0 +1,23 @@
+[Unit]
+Description=LLM Manager TinyLLaVA Training Worker
+After=network.target llm-backend.service
+
+[Service]
+Type=simple
+User=llm
+Group=llm
+WorkingDirectory=/opt/llm-manager/backend
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/opt/llm-manager/backend/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TMPDIR=/data/HxProject/training/platform/tmp
+ExecStart=/opt/llm-manager/backend/.venv/bin/python -m app.services.training_worker
+KillMode=control-group
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=5
+UMask=0007
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
