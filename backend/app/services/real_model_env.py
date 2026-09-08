@@ -327,7 +327,16 @@ def apply_system_prompt(messages: list[dict[str, Any]], system_prompt: str = "")
     return result
 
 
-async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "", image_data_url: str | None = None) -> dict[str, Any]:
+async def chat_completion(
+    model_uid: str,
+    prompt: str,
+    system_prompt: str = "",
+    image_data_url: str | None = None,
+    *,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    top_p: float | None = None,
+) -> dict[str, Any]:
     content = prompt if image_data_url is None else [
         {'type': 'image_url', 'image_url': {'url': image_data_url}},
         {'type': 'text', 'text': prompt}]
@@ -335,6 +344,12 @@ async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "", 
     payload = {"model": model_uid, "messages": messages}
     if model_uid.startswith("tinyllava-qwen2-task-"):
         payload.update(temperature=0.0, max_tokens=256)
+    if temperature is not None:
+        payload["temperature"] = temperature
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    if top_p is not None:
+        payload["top_p"] = top_p
     async with httpx.AsyncClient(timeout=180.0) as client:
         resp = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)
         resp.raise_for_status()

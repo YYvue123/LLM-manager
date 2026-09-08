@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.comparative_eval import EvalSample, EvalOutput, EvalMetric, EvalJudgement, EvalHumanReview
+from app.models.comparative_eval import EvalTask, EvalSample, EvalOutput, EvalMetric, EvalJudgement, EvalHumanReview
 from app.services.comparative_eval_service import (
     BASELINE,
     FINETUNED,
@@ -158,6 +158,24 @@ def _gt_text(gt: dict) -> str:
     return str(gt.get("text") or "")
 
 
+def _as_opt_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_opt_int(val: Any) -> int | None:
+    if val is None:
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return None
+
+
 def _mock_baseline_preds(samples: list[dict], config: dict) -> list[str]:
     rng = random.Random(int(config.get("seed", 42)))
     preds = []
@@ -186,17 +204,8 @@ def _mock_finetuned_preds(samples: list[dict], config: dict) -> list[str]:
     return preds
 
 
-def _output_json_multimodal(gt: dict, pred_text: str, role: str) -> dict[str, Any]:
-    out = {
-        "text": pred_text,
-        "image": gt.get("image"),
-        "audio": gt.get("audio"),
-        "video": gt.get("video"),
-    }
-    _rng = random.Random(abs(hash(pred_text)) % (2**31))
-    if role == "baseline" and _rng.random() < 0.3:
-        out["image"] = None
-    return out
+def _output_json_text(pred_text: str) -> dict[str, Any]:
+    return {"text": pred_text}
 
 
 def _per_sample_metrics(ref: str, pred: str, metrics_enabled: list[str]) -> list[tuple[str, float]]:
@@ -300,7 +309,27 @@ async def ingest_dataset_into_task(
         "strip_target": True,
         "seed": int(ingest.get("seed", 42)),
         "finetuned_seed": int(ingest.get("finetuned_seed", 43)),
+        "max_new_tokens": ingest.get("max_new_tokens", 512),
+        "temperature": ingest.get("temperature", 0.2),
+        "top_p": ingest.get("top_p", 0.9),
     }
+
+    generate_outputs = bool(run_mock_inference)
+    inference_mode = "none"
+    plan = None
+    if generate_outputs:
+        tr = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
+        task = tr.scalar_one_or_none()
+        if task is not None:
+            from app.services.eval_inference import resolve_task_inference_plan
+
+            plan = await resolve_task_inference_plan(db, task)
+            if plan.get("use_real"):
+                if plan.get("error"):
+                    return {"ok": False, "error": plan["error"], "sample_count": 0}
+                inference_mode = "real"
+            else:
+                inference_mode = "mock"
 
     sample_subq = select(EvalSample.id).where(EvalSample.task_id == task_id)
     output_subq = select(EvalOutput.id).where(EvalOutput.sample_id.in_(sample_subq))
@@ -311,38 +340,69 @@ async def ingest_dataset_into_task(
     await db.execute(delete(EvalSample).where(EvalSample.task_id == task_id))
     await db.flush()
 
-    baseline_preds: list[str] = []
-    finetuned_preds: list[str] = []
-    if run_mock_inference:
-        baseline_preds = _mock_baseline_preds(eval_rows, eval_cfg)
-        finetuned_preds = _mock_finetuned_preds(eval_rows, eval_cfg)
-
-    created = 0
+    prepared: list[tuple[str, dict, dict, dict]] = []
     for i, raw in enumerate(rows_raw):
         sid = f"{task_id}-ds-{i+1:05d}"
         inp, gt = row_to_input_and_gt(raw, ingest, dataset_id)
-        s = EvalSample(
-            id=sid,
-            task_id=task_id,
-            input_json=json.dumps(inp, ensure_ascii=False),
-            ground_truth_json=json.dumps(gt, ensure_ascii=False),
+        db.add(
+            EvalSample(
+                id=sid,
+                task_id=task_id,
+                input_json=json.dumps(inp, ensure_ascii=False),
+                ground_truth_json=json.dumps(gt, ensure_ascii=False),
+            )
         )
-        db.add(s)
-        if run_mock_inference and i < len(baseline_preds) and i < len(finetuned_preds):
+        prepared.append((sid, inp, gt, eval_rows[i] if i < len(eval_rows) else {"instruction": inp.get("text", ""), "output": ""}))
+    await db.flush()
+
+    baseline_preds: list[str] = []
+    finetuned_preds: list[str] = []
+    baseline_meta: list[dict[str, Any]] = []
+    finetuned_meta: list[dict[str, Any]] = []
+    if inference_mode == "mock":
+        baseline_preds = _mock_baseline_preds(eval_rows, eval_cfg)
+        finetuned_preds = _mock_finetuned_preds(eval_rows, eval_cfg)
+        baseline_meta = [{"latency": 0.3 + i * 0.001, "tokens": 80 + i} for i in range(len(prepared))]
+        finetuned_meta = [{"latency": 0.35 + i * 0.001, "tokens": 90 + i} for i in range(len(prepared))]
+    elif inference_mode == "real":
+        from app.services.eval_inference import (
+            complete_platform,
+            complete_remote,
+            dataset_image_to_data_url,
+        )
+
+        for sid, inp, gt, row in prepared:
+            prompt = str(inp.get("text") or "")
+            image = dataset_image_to_data_url(inp.get("image"))
+            if plan.get("baseline_platform"):
+                bres = await complete_platform(plan["baseline_platform"], prompt, eval_cfg, image_data_url=image)
+            else:
+                bres = await complete_remote(plan["baseline_remote"], prompt, eval_cfg, image_data_url=image)
+            fres = await complete_platform(plan["finetuned"], prompt, eval_cfg, image_data_url=image)
+            baseline_preds.append(bres.get("text") or "")
+            finetuned_preds.append(fres.get("text") or "")
+            baseline_meta.append({"latency": bres.get("latency"), "tokens": bres.get("tokens")})
+            finetuned_meta.append({"latency": fres.get("latency"), "tokens": fres.get("tokens")})
+
+    created = len(prepared)
+    if inference_mode in ("mock", "real"):
+        for i, (sid, inp, gt, _row) in enumerate(prepared):
+            if i >= len(baseline_preds) or i >= len(finetuned_preds):
+                continue
             ref = _gt_text(gt)
             pb, pf = baseline_preds[i], finetuned_preds[i]
             oid_b = str(uuid.uuid4())
             oid_f = str(uuid.uuid4())
-            ob_json = _output_json_multimodal(gt, pb, "baseline")
-            of_json = _output_json_multimodal(gt, pf, "finetuned")
+            bm = baseline_meta[i] if i < len(baseline_meta) else {}
+            fm = finetuned_meta[i] if i < len(finetuned_meta) else {}
             db.add(
                 EvalOutput(
                     id=oid_b,
                     sample_id=sid,
                     model_name=BASELINE,
-                    output_json=json.dumps(ob_json, ensure_ascii=False),
-                    latency=0.3 + i * 0.001,
-                    tokens=80 + i,
+                    output_json=json.dumps(_output_json_text(pb), ensure_ascii=False),
+                    latency=_as_opt_float(bm.get("latency")),
+                    tokens=_as_opt_int(bm.get("tokens")),
                 )
             )
             db.add(
@@ -350,21 +410,17 @@ async def ingest_dataset_into_task(
                     id=oid_f,
                     sample_id=sid,
                     model_name=FINETUNED,
-                    output_json=json.dumps(of_json, ensure_ascii=False),
-                    latency=0.35 + i * 0.001,
-                    tokens=90 + i,
+                    output_json=json.dumps(_output_json_text(pf), ensure_ascii=False),
+                    latency=_as_opt_float(fm.get("latency")),
+                    tokens=_as_opt_int(fm.get("tokens")),
                 )
             )
             for name, val in _per_sample_metrics(ref, pb, metrics_enabled):
                 db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_b, metric_name=name, value=val))
             for name, val in _per_sample_metrics(ref, pf, metrics_enabled):
                 db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_f, metric_name=name, value=val))
-        created += 1
-
-    await db.flush()
-
-    if run_mock_inference:
-        sids = [f"{task_id}-ds-{i+1:05d}" for i in range(created)]
+        await db.flush()
+        sids = [sid for sid, *_ in prepared]
         for sid in sids:
             srow = await db.execute(select(EvalSample).where(EvalSample.id == sid))
             sample = srow.scalar_one_or_none()
@@ -387,4 +443,9 @@ async def ingest_dataset_into_task(
         await db.flush()
 
     await recompute_summary(db, task_id)
-    return {"ok": True, "sample_count": created, "mock_inference": run_mock_inference}
+    return {
+        "ok": True,
+        "sample_count": created,
+        "mock_inference": inference_mode == "mock",
+        "inference_mode": inference_mode,
+    }

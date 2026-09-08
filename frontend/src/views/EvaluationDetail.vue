@@ -23,6 +23,10 @@
             <span v-else>{{ detail.status === 'completed' ? '100%' : '-' }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.report?.inference_mode" label="推理来源">
+            {{ detail.report.inference_mode === 'real' ? '真实模型' : '模拟输出' }}
+            <span v-if="detail.report.serving_name">（{{ detail.report.serving_name }}）</span>
+          </el-descriptions-item>
           <el-descriptions-item v-if="detail.error_message" label="错误信息" :span="2">
             <span class="error-msg">{{ detail.error_message }}</span>
           </el-descriptions-item>
@@ -32,10 +36,10 @@
           <el-button type="warning" @click="handleStop">停止评估</el-button>
         </div>
 
-        <template v-if="detail.report && typeof detail.report === 'object' && !Array.isArray(detail.report) && Object.keys(detail.report).length">
+        <template v-if="Object.keys(numericReport).length">
           <h3 class="section-title">汇总指标</h3>
           <div class="report-cards">
-            <el-card v-for="(val, key) in detail.report" :key="key" shadow="hover" class="metric-card">
+            <el-card v-for="(val, key) in numericReport" :key="key" shadow="hover" class="metric-card">
               <template #header>
                 <span class="metric-label">{{ formatMetricLabel(key) }}</span>
               </template>
@@ -60,7 +64,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
@@ -70,6 +74,11 @@ const route = useRoute()
 const router = useRouter()
 const loading = ref(true)
 const detail = ref(null)
+const numericReport = computed(() => {
+  const r = detail.value?.report
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return {}
+  return Object.fromEntries(Object.entries(r).filter(([, v]) => typeof v === 'number'))
+})
 let pollTimer = null
 
 function statusType(s) {

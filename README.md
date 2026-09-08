@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 系统监控 | psutil（跨平台）、nvidia-smi（GPU）；**无显卡时自动 Mock** |
 | **算力节点** | **注册 GPU/昇腾节点、标签、状态；任务创建时自动或指定分配节点；设备状态真实/Mock 自动切换** |
 | 训练 | Mock 模拟器（异步后台任务） |
-| **评估** | **单模型离线评估**：Mock 执行器（BLEU·ROUGE 等）；**多模型对比评估**：同输入双路输出（baseline/微调）、数据集灌入、Mock 推理与三路 LLM 裁判轴、人工评审、报告与任务状态 |
+| **评估** | **单模型离线评估**：已部署微调模型走真实 Xinference 推理（BLEU·ROUGE 等）；**多模型对比评估**：同输入双路输出（已部署模型/远程配置优先真实推理，否则 Mock）、三路 LLM 裁判轴、人工评审、报告与任务状态 |
 | 追踪 | Mock MLflow（模拟） |
 | 异常 | 统一异常处理（HTTPException / 422 校验 / 500 兜底） |
 | 日志 | 请求日志中间件、控制台详细输出 |
@@ -44,8 +44,8 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
 | 微调模型 | 同步真实微调产物和可部署的基础模型；版本连续、lineage 溯源、训练参数与 Metrics 展示；**真实 Xinference/vLLM 一键部署/停止与在线推理**；部署可选节点、GPU、提示词模板；列表与详情同时展示内网/外网 OpenAI 兼容 Endpoint，并可分别复制 |
 | **提示词模板管理** | **System 提示词** CRUD（分类、模型族、启用/停用）；预置通用对话/指令问答/RAG 等模板；**一键部署**与**元数据编辑**时可绑定；用户侧消息由推理调用方传入，不在模板中配置；需 `prompt_template:list` 等权限 |
-| **模型评估** | **在微调模型或任务 Checkpoint 上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；当前为模拟推理与模拟指标，结构兼容后续接入真实模型与数据集 |
-| **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本（图/音/视频，`/api/datasets/.../media` 鉴权加载）；**Mock 双路输出**与**三路裁判轴**（基线↔微调、微调↔GT、基线↔GT）；人工评审与报告（样本等权聚合）；基线展示名优先**已选远程配置**（配置名与 API model 去重）。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
+| **模型评估** | **在已部署微调模型上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；调用真实 Xinference 推理；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；Checkpoint 需先部署为微调模型后再评估 |
+| **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本；**已部署模型/远程配置走真实双路推理**，未绑定则 Mock；三路裁判轴与人工评审、报告。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
 | **系统监控** | **CPU、内存、磁盘、网络、NVIDIA GPU、传感器**（温度/风扇）；Windows/Ubuntu 兼容；**无 nvidia-smi 时 GPU 数据自动 Mock**；自动刷新 |
 | **算力节点** | 支持「同步真实节点」：从服务器 `nvidia-smi` 读取实际节点与 GPU 信息并写入节点表；当前双卡 4090 服务器会识别为 2 张 NVIDIA GPU。任务创建与模型部署可选节点和具体 GPU；列表/详情展示 GPU 占用、当前任务与绑定模型。节点同步与设备状态不会伪造 GPU 数据 |
 | **个人中心** | **头像、昵称、手机、邮箱、修改密码**（**密码强度展示**，须**字母+数字组合、大于6位**）；Header 头像下拉（个人设置、退出登录）；**登录用户均可访问，不纳入权限管理** |

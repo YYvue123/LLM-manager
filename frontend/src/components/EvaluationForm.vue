@@ -9,9 +9,22 @@
       </el-form-item>
       <el-form-item v-if="form.target_type === 'model'" label="选择模型" prop="model_id">
         <el-select v-model="form.model_id" placeholder="选择微调模型" filterable style="width: 100%">
-          <el-option v-for="m in modelOptions" :key="m.id" :label="`${m.name} (${m.version})`" :value="m.id" />
+          <el-option
+            v-for="m in modelOptions"
+            :key="m.id"
+            :label="`${m.name} (${m.version})${m.deployed ? ' · 已部署' : ' · 未部署'}`"
+            :value="m.id"
+          />
         </el-select>
       </el-form-item>
+      <el-alert
+        v-if="form.target_type === 'checkpoint'"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="真实推理暂不支持直接加载 Checkpoint。请部署该任务产出的微调模型后，以「微调模型」为目标评估。"
+        style="margin-bottom: 12px"
+      />
       <template v-if="form.target_type === 'checkpoint'">
         <el-form-item label="任务" prop="task_id">
           <el-select v-model="form.task_id" placeholder="选择任务" filterable style="width: 100%" @change="onTaskChange">
@@ -41,6 +54,14 @@
           </template>
         </span>
       </el-form-item>
+      <el-alert
+        v-if="initialTarget.target_type === 'checkpoint'"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="真实推理暂不支持直接加载 Checkpoint。请部署该任务产出的微调模型后，以「微调模型」为目标评估。"
+        style="margin-bottom: 12px"
+      />
     </template>
 
     <el-form-item label="评估集" prop="dataset_id">

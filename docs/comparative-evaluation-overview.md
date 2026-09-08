@@ -9,8 +9,8 @@
 ### 1.1 离线单模型评估（原有）
 
 - **入口**：侧栏「模型评估」→ `/evaluations`。
-- **对象**：单个**微调模型**或某训练任务的 **Checkpoint** + 平台内**数据集**（`datasets` 表，对应上传文件）。
-- **能力**：异步跑一轮评估（当前为 **Mock 推理 + 启发式指标**），产出 `report`、逐条 `sample_results`；可停止任务。
+- **对象**：单个**已部署的微调模型** + 平台内**数据集**（`datasets` 表，对应上传文件）。Checkpoint 需先部署为微调模型后再评估。
+- **能力**：异步跑一轮评估（**已部署模型调用真实 Xinference 推理**，指标为 BLEU/ROUGE 等启发式实现），产出 `report`、逐条 `sample_results`；可停止任务。未部署模型会在创建时拒绝。
 - **主要 API**：`/api/evaluations`（创建、列表、详情、停止）。
 - **权限**：`model:evaluate`。
 - **设计参考**：`docs/model-evaluation-design.md`。
@@ -22,7 +22,7 @@
 - **能力摘要**：
   - 与平台 **数据集**、**微调模型记录**（`finetuned_models`）**打通**：`finetuned_model_id` 绑定待评估模型；基线为远程时可绑定 **`remote_llm_config_id`**（OpenAI 兼容配置表），并保留 **`remote_reference_label` / `remote_reference_config_json`** 作展示与扩展；支持对已有任务 **重新从数据集灌入**。
   - 多模态输入/输出与 **Ground Truth** 以 **JSON** 存放（如 `text`、`image`、`audio`、`video` 及 `_eval_meta` 分类信息）；媒体路径可解析为 **`GET /api/datasets/{id}/media/{相对 UPLOAD_DIR 路径}`**（鉴权同数据集查看，防路径穿越）。
-  - **Mock 双路推理** + 逐条 **自动指标**（规则型 BLEU/ROUGE 等，按条写入 `eval_metrics`）。
+  - **双路推理**：绑定**已部署微调模型**与**远程配置**（或另一条已部署平台模型）时调用真实推理写入 `eval_outputs`；未绑定真实后端时回退 Mock。逐条 **自动指标**（规则型 BLEU/ROUGE 等，按条写入 `eval_metrics`）。
   - **Mock LLM 裁判**：每条样本可有多条 **pairwise**，按 **`eval_judgements.axis`** 区分维度（见下文）；支持一键重算。
   - **人工评审**：工作台始终展示「已有的人工评审」区块；无记录时红色空态提示「还未提交评审」。
   - **报告**：核心指标（**微调胜率仅统计「基线 vs 待评估微调」主轴**）、按类别分布、Bad cases；支持 **JSON 导出**。
@@ -84,7 +84,7 @@
 - 创建任务时若指定 **`dataset_id`**，后端会读取该数据集在磁盘上的文件（与数据集模块一致：支持 **`.jsonl` / `.json` / `.csv` / `.txt`**）。
 - 通过 **`ingest`** 配置解析字段（默认 `prompt_field=instruction`，`target_field=output`），可选 **`image_field`**；灌入逻辑可将 `input_image` / `input_audio` / `input_video` 及多模态 `output` 解析为带 **`/api/datasets/{id}/media/...`** 的 URL；字段值为 **`http(s)` 绝对地址** 时 **原样保留**（便于无本地文件时的可播视频 URL）（见 `comparative_eval_ingest.py`）。
 - **`max_samples`**：最多灌入条数（1–500），防止超大文件拖垮单次请求。
-- **`run_mock_inference`**：为 `true` 时，在灌入后为每条样本生成 **baseline / finetuned 两路 Mock 输出**、逐条指标，并生成 **三路 Mock pairwise 裁判**（含微调↔GT）；为 `false` 时只写入样本，便于后续接真实推理服务。
+- **`run_mock_inference`**：为 `true` 时生成双路输出。若任务绑定了已部署微调模型与远程配置（或平台基线模型），则调用真实推理；否则回退 Mock。为 `false` 时只写入样本。
 
 灌入逻辑见：`backend/app/services/comparative_eval_ingest.py`。
 
@@ -95,7 +95,7 @@
 - **`finetuned_model_id`**：可选，指向待评估的 **`finetuned_models.id`**；接入真实推理时据此解析 `path` 或 `endpoint`。
 - **`baseline_model_id`**：可选；**仅当**基线也采用平台内某条微调记录时填写。若为空，则表示基线为 **远程大模型**，展示名来自 **`remote_reference_label`** 或所选 **`remote_llm_config`** 名称。
 - **`remote_llm_config_id`**：可选，指向 **`remote_llm_configs`**；列表/工作台可 **CRUD + 测试连通**（`POST /remote-llm-configs/{id}/test`）。
-- Mock 阶段：双路输出仍为规则模拟；远程侧不调用真实 API，但表结构与 UI 已按「远程 vs 微调」区分。
+- Mock 阶段：仅当未绑定已部署模型与远程配置时，双路输出仍为规则模拟。绑定真实后端后写入真实 `eval_outputs`，人工评审与报告结构不变。
 
 ### 2.6 演示数据
 
@@ -196,7 +196,7 @@ API 封装：`frontend/src/api/index.js` 中的 `comparativeEvalApi`、`datasets
 
 ## 7. 后续接入建议（真实生产）
 
-1. **推理**：在灌入或独立 Job 中，根据 `baseline_model_id` / `finetuned_model_id` / `remote_llm_config` 调用真实推理，写入 `eval_outputs`（JSON 结构保持不变）。
+1. **推理（已接入）**：灌入时若绑定已部署微调模型与远程配置（或平台基线模型），调用真实推理写入 `eval_outputs`；单模型评估对已部署模型调用 Xinference。
 2. **裁判**：将 `mock-llm-judge` 替换为调用多模态 Judge API，按 **`axis`** 写入多条 `eval_judgements`（至少保留主轴；微调↔GT 建议独立调用或同一 Prompt 多判）。
 3. **指标**：将 `comparative_eval_ingest` 内逐条 `compute_metrics` 替换为 sacreBLEU、rouge-score、CLIP 等库或外部服务。
 4. **任务队列**：大数据集时改为异步 Worker（Celery / K8s Job），与单模型评估的扩展思路一致。

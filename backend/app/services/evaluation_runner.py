@@ -1,8 +1,5 @@
 """
-模型评估执行器：支持模拟运行，并预留真实模型/数据接入点。
-
-- 当前：无真实模型与数据集时，使用假数据 + 模拟推理 + 模拟指标。
-- 后续：可替换 load_eval_samples / run_inference / compute_metrics 为真实实现。
+模型评估执行器：已部署模型走真实 Xinference 推理；未提供 serving 目标时回退模拟。
 """
 from __future__ import annotations
 
@@ -128,10 +125,7 @@ def run_inference(
     model_path: str | None,
     target_type: str,
 ) -> list[str]:
-    """
-    对每条样本生成模型预测。当前为模拟：根据 reference 加噪声/截断生成假预测。
-    后续可改为：加载 model_path 的模型，按 config 中的生成参数做 batch 推理，返回 list[str]。
-    """
+    """无真实 serving 时的模拟预测，仅用于未绑定已部署模型的演示路径。"""
     rng = random.Random(int(config.get("seed") or 42))
     predictions: list[str] = []
     for s in samples:
@@ -222,6 +216,27 @@ def compute_metrics(
     return report
 
 
+async def run_real_predictions(
+    samples: list[dict],
+    config: dict,
+    inference_target: dict,
+    db_update_callback,
+    evaluation_id: int,
+) -> list[str]:
+    from app.services.eval_inference import complete_platform, dataset_image_to_data_url, sample_image_ref
+
+    predictions: list[str] = []
+    total = len(samples)
+    for i, sample in enumerate(samples):
+        prompt, _ = _get_prompt_and_target(sample, config)
+        image = dataset_image_to_data_url(sample_image_ref(sample))
+        result = await complete_platform(inference_target, prompt, config, image_data_url=image)
+        predictions.append(result.get("text") or "")
+        progress = min(99, int((i + 1) / total * 100))
+        await db_update_callback(evaluation_id, {"progress": float(progress)})
+    return predictions
+
+
 async def run_evaluation(
     evaluation_id: int,
     eval_config: dict,
@@ -231,10 +246,11 @@ async def run_evaluation(
     db_update_callback,
     *,
     sim_sleep_per_batch: float = 0.15,
+    inference_target: dict | None = None,
 ) -> None:
     """
     执行一次评估：加载样本 → 推理 → 计算指标 → 写回 DB。
-    使用上述 load_eval_samples / run_inference / compute_metrics，便于后续替换为真实实现。
+    提供 inference_target（已部署 serving）时调用真实模型；否则走模拟。
     """
     try:
         config = {**DEFAULT_EVAL_CONFIG, **eval_config}
@@ -249,6 +265,7 @@ async def run_evaluation(
             return
         total = len(samples)
         batch_size = max(1, int(config.get("batch_size") or 8))
+        use_real = bool(inference_target and inference_target.get("serving_name"))
 
         await db_update_callback(evaluation_id, {
             "status": "running",
@@ -256,18 +273,26 @@ async def run_evaluation(
             "started_at": datetime.utcnow(),
         })
 
-        # 分批模拟推理（便于展示 progress；真实实现可在此调用 run_inference 一次）
         all_predictions: list[str] = []
-        for start in range(0, total, batch_size):
-            await asyncio.sleep(sim_sleep_per_batch)
-            batch = samples[start : start + batch_size]
-            preds = run_inference(batch, config, model_path, target_type)
-            all_predictions.extend(preds)
-            progress = min(99, int((start + len(batch)) / total * 100))
-            await db_update_callback(evaluation_id, {"progress": float(progress)})
+        if use_real:
+            all_predictions = await run_real_predictions(
+                samples, config, inference_target, db_update_callback, evaluation_id
+            )
+        else:
+            for start in range(0, total, batch_size):
+                await asyncio.sleep(sim_sleep_per_batch)
+                batch = samples[start : start + batch_size]
+                preds = run_inference(batch, config, model_path, target_type)
+                all_predictions.extend(preds)
+                progress = min(99, int((start + len(batch)) / total * 100))
+                await db_update_callback(evaluation_id, {"progress": float(progress)})
 
         references = [_get_prompt_and_target(s, config)[1] for s in samples]
         report = compute_metrics(references, all_predictions, config)
+        report["inference_mode"] = "real" if use_real else "mock"
+        if use_real:
+            report["serving_name"] = inference_target.get("serving_name")
+            report["evaluated_model"] = inference_target.get("name") or ""
 
         sample_results = None
         if config.get("save_predictions", True):

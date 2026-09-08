@@ -216,6 +216,11 @@ async def run_comparative_eval_ingest_job(
             if result.get("ok"):
                 t.status = TASK_STATUS_READY
                 t.status_message = None
+                mode = result.get("inference_mode")
+                if mode:
+                    cfg = parse_json_field(t.ingest_config_json, {})
+                    cfg["inference_mode"] = mode
+                    t.ingest_config_json = json.dumps(cfg, ensure_ascii=False)
             else:
                 t.status = TASK_STATUS_FAILED
                 t.status_message = str(result.get("error") or "灌入失败")[:2000]
@@ -501,7 +506,7 @@ async def create_task(
         await _assert_model_readable(db, body.finetuned_model_id, current)
         ic = body.ingest or IngestConfigBody()
         ingest_full = ic.model_dump()
-        run_mock = bool(ingest_full.pop("run_mock_inference", True))
+        run_mock = bool(ingest_full.get("run_mock_inference", True))
         ingest_dump = ingest_full
 
     rr_label = (body.remote_reference_label or "").strip()
@@ -598,7 +603,7 @@ async def ingest_task_from_dataset(
 
     ic = body.ingest or IngestConfigBody()
     ingest_full = ic.model_dump()
-    run_mock = bool(ingest_full.pop("run_mock_inference", True))
+    run_mock = bool(ingest_full.get("run_mock_inference", True))
 
     t.dataset_id = body.dataset_id
     t.baseline_model_id = body.baseline_model_id
@@ -628,6 +633,10 @@ async def ingest_task_from_dataset(
 
     t.status = TASK_STATUS_READY
     t.status_message = None
+    mode = ingest_result.get("inference_mode")
+    if mode:
+        ingest_full["inference_mode"] = mode
+        t.ingest_config_json = json.dumps(ingest_full, ensure_ascii=False)
     await db.flush()
 
     cnt = await db.execute(select(func.count()).select_from(EvalSample).where(EvalSample.task_id == task_id))

@@ -25,8 +25,8 @@
     </div>
     <el-card>
       <p class="hint">
-        典型对比：<strong>远程强模型（API，如 GPT-4o）</strong> 对 <strong>平台内待评估的微调模型</strong>。
-        可选绑定<strong>数据集</strong>：创建后将在<strong>后台</strong>灌入样本并执行 Mock 双路推理，列表中状态为「灌入/推理中」时请稍候并点击刷新；基线也可改为「平台内另一条微调模型」做消融。
+        典型对比：<strong>远程强模型（API，如 GPT-4o）</strong> 对 <strong>平台内已部署的待评估微调模型</strong>。
+        绑定数据集后将在后台灌入样本；若已选择已部署模型与远程配置，则调用真实推理，否则回退模拟输出。列表中状态为「灌入/推理中」时请稍候并点击刷新；基线也可改为「平台内另一条微调模型」做消融。
         列表与详情中的「基线」对应接口角色名 <code>baseline</code>，「微调侧」对应 <code>finetuned</code>。
       </p>
       <div v-if="userStore.hasPermission('model:comparative_eval')" class="list-toolbar">
@@ -191,7 +191,7 @@
             v-model="createForm.finetuned_model_id"
             clearable
             filterable
-            placeholder="可选，绑定血缘；Mock 阶段不加载权重"
+            placeholder="可选，需已部署才会调用真实推理"
             style="width: 100%"
             :loading="optionsLoading"
           >
@@ -211,9 +211,9 @@
           <el-form-item label="图片 URL 字段">
             <el-input v-model="createForm.image_field" clearable placeholder="可选，多模态 JSON 用" />
           </el-form-item>
-          <el-form-item label="Mock 双路推理">
+          <el-form-item label="生成模型输出">
             <el-switch v-model="createForm.run_mock_inference" />
-            <span class="form-tip">关闭则只灌入样本，无输出与自动裁判（可后续接真实 Runner）。</span>
+            <span class="form-tip">开启后优先调用已部署模型 / 远程配置；两者都不可用时才使用模拟输出。关闭则只灌入样本。</span>
           </el-form-item>
         </template>
       </el-form>

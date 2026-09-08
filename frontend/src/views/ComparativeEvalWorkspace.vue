@@ -6,6 +6,7 @@
         <h2 class="page-title">{{ task?.name || '对比评估' }}</h2>
         <p v-if="task?.description" class="sub">{{ task.description }}</p>
         <div v-if="taskLinksLine" class="task-links">{{ taskLinksLine }}</div>
+        <el-tag v-if="inferenceModeTag" size="small" :type="inferenceModeTag.type" class="mode-tag">{{ inferenceModeTag.label }}</el-tag>
       </div>
       <div class="actions">
         <el-button
@@ -48,7 +49,7 @@
       type="info"
       :closable="false"
       class="ce-task-alert"
-      title="正在后台灌入样本并执行 Mock 双路推理，请稍候；完成后本页将自动刷新样本列表。"
+      title="正在后台灌入样本并执行推理（已部署模型/远程配置走真实调用，否则为模拟），请稍候；完成后本页将自动刷新样本列表。"
     />
     <el-alert
       v-else-if="task?.status === 'failed'"
@@ -448,8 +449,9 @@
         <el-form-item label="答案字段">
           <el-input v-model="ingestForm.target_field" />
         </el-form-item>
-        <el-form-item label="Mock 双路推理">
+        <el-form-item label="生成模型输出">
           <el-switch v-model="ingestForm.run_mock_inference" />
+          <span class="form-tip">开启后优先真实推理；未绑定已部署模型与远程配置时使用模拟输出。</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -534,6 +536,13 @@ const taskLinksLine = computed(() => {
   parts.push(`基线: ${t.baseline_display_name || '—'}`)
   if (t.finetuned_model_name) parts.push(`待评估: ${t.finetuned_model_name}`)
   return parts.join(' · ')
+})
+
+const inferenceModeTag = computed(() => {
+  const mode = task.value?.ingest_config?.inference_mode
+  if (mode === 'real') return { type: 'success', label: '真实模型输出' }
+  if (mode === 'mock') return { type: 'warning', label: '模拟输出' }
+  return null
 })
 
 const baselineColumnTitle = computed(() => {
@@ -988,7 +997,14 @@ onUnmounted(() => {
   margin-top: 6px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  line-height: 1.4;
+}
+.mode-tag {
+  margin-top: 8px;
+}
+.form-tip {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .report-metric-note {
   margin: 8px 0 0;

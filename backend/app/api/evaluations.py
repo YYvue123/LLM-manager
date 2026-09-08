@@ -13,7 +13,8 @@ from app.api.deps import require_permission
 from app.services.rbac import get_user_data_scope, dataset_visible_under_data_scope
 from app.services.audit import log_audit, get_client_ip
 from app.config import settings
-from app.services.evaluation_runner import run_evaluation, EvaluationRunner
+from app.services.evaluation_runner import EvaluationRunner
+from app.services.eval_inference import inference_target_ready, resolve_platform_inference_target
 
 router = APIRouter()
 
@@ -151,6 +152,15 @@ async def create_evaluation(
     dataset_path = ds.file_path if (ds and os.path.isfile(getattr(ds, "file_path", ""))) else None
     name = body.name or f"{target_label} @ {ds.name} {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}"
 
+    if body.target_type == "checkpoint":
+        raise HTTPException(
+            400,
+            "真实推理评估暂不支持直接加载 Checkpoint 权重。请先部署该任务产出的微调模型，再以「微调模型」为目标发起评估。",
+        )
+    inference_target = await resolve_platform_inference_target(db, body.model_id)
+    if not inference_target_ready(inference_target):
+        raise HTTPException(400, "模型未部署或缺少 serving 名称，无法进行真实评估。请先在微调模型页部署该模型。")
+
     ev = ModelEvaluation(
         created_by=current.id,
         name=name,
@@ -175,6 +185,7 @@ async def create_evaluation(
         dataset_path=dataset_path,
         model_path=model_path,
         target_type=body.target_type,
+        inference_target=inference_target,
     )
     await log_audit(db, "model_evaluation", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=evaluation_id, detail=name, ip=get_client_ip(request))
     await db.commit()
