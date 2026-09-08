@@ -29,13 +29,17 @@
           <el-icon><VideoPlay /></el-icon>
           <span>训练任务管理</span>
         </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('task:list')" index="/experiments">
-          <el-icon><Grid /></el-icon>
-          <span>实验对比管理</span>
-        </el-menu-item>
         <el-menu-item index="/models">
           <el-icon><Box /></el-icon>
           <span>微调完成的模型</span>
+        </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('prompt_template:list')" index="/prompt-templates">
+          <el-icon><Document /></el-icon>
+          <span>提示词模板管理</span>
+        </el-menu-item>
+        <el-menu-item v-if="userStore.hasPermission('task:list')" index="/experiments">
+          <el-icon><Grid /></el-icon>
+          <span>实验对比管理</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('model:evaluate')" index="/evaluations">
           <el-icon><DataLine /></el-icon>
@@ -44,10 +48,6 @@
         <el-menu-item v-if="userStore.hasPermission('model:comparative_eval')" index="/comparative-eval">
           <el-icon><Histogram /></el-icon>
           <span>人工模型评估</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('prompt_template:list')" index="/prompt-templates">
-          <el-icon><Document /></el-icon>
-          <span>提示词模板管理</span>
         </el-menu-item>
         <el-menu-item v-if="userStore.hasPermission('capability:list')" index="/capabilities">
           <el-icon><CollectionTag /></el-icon>
