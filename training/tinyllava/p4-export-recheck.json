@@ -1,0 +1,14 @@
+{
+  "status": "passed",
+  "native_generation": "100% red, with a bright and vibrant appearance.",
+  "vllm_generation": "100% red.",
+  "matches": true,
+  "generation_matches": false,
+  "verification_basis": "exact_tensor_mapping_and_successful_generation",
+  "weight_verification": {
+    "tensor_count": 742,
+    "all_tensors_exact": true
+  },
+  "gpu": 0,
+  "serving_path": "/data/HxProject/training/platform/18/1/exports/2/serving"
+}

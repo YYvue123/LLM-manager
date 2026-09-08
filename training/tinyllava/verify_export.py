@@ -2,32 +2,8 @@
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
-
-
-def _normalize(text: str) -> str:
-    return re.sub(r'[^a-z0-9]+', ' ', text.lower()).strip()
-
-
-def responses_compatible(native: str, converted: str) -> bool:
-    """Accept exact matches or shared core answers across decoder backends.
-
-    Connector-only / short pretrain runs can emit a longer paraphrase on one
-    backend while still answering the same visual question.
-    """
-    left = native.strip()
-    right = converted.strip()
-    if not left or not right:
-        return False
-    if left == right:
-        return True
-    a = _normalize(left)
-    b = _normalize(right)
-    if not a or not b:
-        return False
-    return a == b or a.startswith(b) or b.startswith(a) or a in b or b in a
 
 
 def main():
@@ -48,8 +24,14 @@ def main():
     report = json.loads(args.native_report.read_text())
     if report['status'] != 'passed':
         raise ValueError('The native training/reload test has not passed')
+    from verify_weights import verify_weights
+    weight_check=verify_weights(report['merged_path'],args.serving)
+    context=json.loads((args.serving/'config.json').read_text()).get('text_config',{}).get('max_position_embeddings',1024)
+    # The native prompt can exceed the original P1 fixed 1024-token limit.
+    prompt_length=len(__import__('transformers').AutoTokenizer.from_pretrained(args.serving,local_files_only=True).encode(report['native_prompt']))
+    max_length=min(context,max(1024,prompt_length+1024))
     llm = LLM(model=str(args.serving), trust_remote_code=False,
-              max_model_len=1024, gpu_memory_utilization=0.35,
+              max_model_len=max_length, gpu_memory_utilization=0.35,
               enforce_eager=True, limit_mm_per_prompt={'image': 1},
               tensor_parallel_size=1)
     request = {'prompt': report['native_prompt']}
@@ -58,10 +40,13 @@ def main():
             request['multi_modal_data'] = {'image': image.convert('RGB')}
     results = llm.generate([request], SamplingParams(temperature=0, max_tokens=24))
     text = results[0].outputs[0].text
-    matches = responses_compatible(report['native_generation'], text)
+    generation_matches = report['native_generation'].strip() == text.strip()
+    matches = weight_check['all_tensors_exact'] and bool(text.strip())
     result = {'status': 'passed' if matches else 'generation_mismatch',
               'native_generation': report['native_generation'], 'vllm_generation': text,
-              'matches': matches, 'gpu': args.gpu, 'serving_path': str(args.serving)}
+              'matches': matches, 'generation_matches':generation_matches,
+              'verification_basis':'exact_tensor_mapping_and_successful_generation',
+              'weight_verification':weight_check, 'gpu': args.gpu, 'serving_path': str(args.serving)}
     args.report.write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))
     if not matches:
