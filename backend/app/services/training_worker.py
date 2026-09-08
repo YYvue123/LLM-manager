@@ -14,7 +14,8 @@ import traceback
 from sqlalchemy import select, update
 from app.config import settings
 from app.database import async_session, init_db
-from app.models import Task, TrainingRun
+from app.models import Task, TrainingRun, TrainingExport
+from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
 from app.services.tinyllava_data import inspect_zip
 from app.services.training_gpu import gpu_lease, free_gpus
 
@@ -55,6 +56,7 @@ async def finish(run_id, status, error='', code=None):
             task.training_duration_seconds = (datetime.utcnow()-task.training_started_at).total_seconds()
         if status == 'completed':
             task.progress = 100
+            await enqueue_export(db, run)
         await db.commit()
 
 async def refresh(run_id, output, log, offset, history):
@@ -214,13 +216,17 @@ async def main():
                 task=await db.get(Task,run.task_id)
                 task.status='failed'; task.error_message='Worker restarted; prior attempt retained'
             await db.commit()
+            await recover_exports(db)
         while not STOP:
             try:
                 async with async_session() as db:
                     pending=(await db.scalars(select(TrainingRun).where(TrainingRun.status=='pending',TrainingRun.cancel_requested==False).order_by(TrainingRun.id))).all()
+                async with async_session() as db:
+                    exports=(await db.scalars(select(TrainingExport).where(TrainingExport.status=='pending',
+                        TrainingExport.cancel_requested==False).order_by(TrainingExport.id))).all()
                 ran=False
-                for run in pending:
-                    requested=json.loads(run.config_json).get('requested_gpu')
+                for run, is_export in [(e, True) for e in exports] + [(t, False) for t in pending]:
+                    requested=run.gpu_index if is_export else json.loads(run.config_json).get('requested_gpu')
                     for gpu in free_gpus():
                         if requested is not None and requested != gpu:
                             continue
@@ -231,7 +237,10 @@ async def main():
                                 continue
                             if gpu not in free_gpus():
                                 continue
-                            await execute(run.id,gpu)
+                            if is_export:
+                                await execute_export(run.id,gpu,lambda: STOP)
+                            else:
+                                await execute(run.id,gpu)
                             ran=True
                         break
                     if ran or STOP:

@@ -17,6 +17,7 @@ from app.services.rbac import get_user_data_scope
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
 from app.services import tinyllava_runner as real_training
+from app.services import training_artifacts
 from app.services.compute_scheduler import find_node_for_task, assign_task_to_node
 from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFIG, TRAINING_PRESETS
 from app.training_script import generate_training_script
@@ -366,6 +367,14 @@ async def list_tasks(
     real_task_ids = set((await db.scalars(select(TrainingRun.task_id).where(
         TrainingRun.task_id.in_([t.id for t in items])))).all()) if items else set()
 
+    from app.models import TrainingExport
+    export_map = {}
+    if items:
+        rows = (await db.execute(select(TrainingExport, TrainingRun.task_id).join(
+            TrainingRun, TrainingExport.run_id == TrainingRun.id).where(
+            TrainingRun.task_id.in_([t.id for t in items])).order_by(TrainingExport.id.desc()))).all()
+        for export, tid in rows:
+            export_map.setdefault(tid, {'id': export.id, 'status': export.status, 'model_id': export.model_id})
     creator_ids = {getattr(t, "created_by", None) for t in items if getattr(t, "created_by", None)}
     creator_map = {}
     if creator_ids:
@@ -399,6 +408,7 @@ async def list_tasks(
     return {
         "items": [
             {
+                'export': export_map.get(t.id),
                 'training_backend': 'tinyllava' if t.id in real_task_ids else 'simulated',
                 "id": t.id, "name": t.name, "source_name": t.source_name,
                 "dataset_id": t.dataset_id, "dataset_name": dataset_map.get(t.dataset_id, "-"),
@@ -495,7 +505,12 @@ async def get_task(
         pass
 
     real_run = await real_training.latest_run(db, task_id)
+    serving_export = await training_artifacts.latest_export(db, real_run.id) if real_run else None
     return {
+        'export': {'id': serving_export.id, 'attempt': serving_export.attempt,
+                   'status': serving_export.status, 'model_id': serving_export.model_id,
+                   'error_message': serving_export.error_message,
+                   'failure_stage': serving_export.failure_stage} if serving_export else None,
         'training_backend': 'tinyllava' if real_run else 'simulated',
         'run': {'id': real_run.id, 'attempt': real_run.attempt, 'status': real_run.status,
                 'output_path': real_run.output_path, 'failure_stage': real_run.failure_stage,
@@ -887,3 +902,70 @@ async def get_training_logs(task_id: int, run_id: int, offset: int = Query(0, ge
         stream.seek(offset)
         chunk = stream.read(65536)
         return {'text': chunk.decode('utf-8', errors='replace'), 'next_offset': stream.tell()}
+
+
+async def _owned_training_task(db, current, task_id):
+    task = await db.get(Task, task_id)
+    scope = await get_user_data_scope(db, current)
+    if not task or (scope == 'own' and task.created_by != current.id):
+        raise HTTPException(404, 'Task not found')
+    return task
+
+
+@router.post('/{task_id}/export')
+async def export_training_model(task_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                                 current: User = Depends(require_permission('task:create'))):
+    await _owned_training_task(db, current, task_id)
+    run = await real_training.latest_run(db, task_id)
+    if not run:
+        raise HTTPException(400, 'Only real training artifacts can be exported')
+    export = await training_artifacts.enqueue_export(db, run)
+    await log_audit(db, 'task', 'export', user_id=current.id, username=current.username,
+                    target_id=task_id, detail=f'Export attempt {export.attempt}', ip=get_client_ip(request))
+    await db.commit()
+    return {'id': export.id, 'attempt': export.attempt, 'status': export.status, 'model_id': export.model_id}
+
+
+@router.get('/{task_id}/exports')
+async def list_model_exports(task_id: int, db: AsyncSession = Depends(get_db),
+                             current: User = Depends(require_permission('task:view'))):
+    from app.models import TrainingRun, TrainingExport
+    await _owned_training_task(db,current,task_id)
+    exports=(await db.scalars(select(TrainingExport).join(TrainingRun,TrainingExport.run_id==TrainingRun.id)
+        .where(TrainingRun.task_id==task_id).order_by(TrainingExport.id.desc()))).all()
+    return [{'id':e.id,'run_id':e.run_id,'attempt':e.attempt,'status':e.status,
+             'model_id':e.model_id,'error_message':e.error_message,'failure_stage':e.failure_stage} for e in exports]
+
+
+@router.post('/{task_id}/exports/{export_id}/stop')
+async def stop_model_export(task_id: int, export_id: int, request: Request,
+                             db: AsyncSession = Depends(get_db),
+                             current: User = Depends(require_permission('task:stop'))):
+    from app.models import TrainingRun, TrainingExport
+    await _owned_training_task(db,current,task_id)
+    export=await db.get(TrainingExport,export_id)
+    run=await db.get(TrainingRun,export.run_id) if export else None
+    if not run or run.task_id != task_id:
+        raise HTTPException(404,'Export not found')
+    await log_audit(db,'task','stop',user_id=current.id,username=current.username,
+                    target_id=task_id,detail=f'Stop export {export_id}',ip=get_client_ip(request))
+    await training_artifacts.cancel_export(db,export)
+    return {'message':'Export cancellation requested'}
+
+
+@router.get('/{task_id}/exports/{export_id}/logs')
+async def get_export_logs(task_id: int, export_id: int, offset: int = Query(0,ge=0),
+                           db: AsyncSession = Depends(get_db),
+                           current: User = Depends(require_permission('task:view'))):
+    from pathlib import Path
+    from app.models import TrainingRun, TrainingExport
+    await _owned_training_task(db,current,task_id)
+    export=await db.get(TrainingExport,export_id)
+    run=await db.get(TrainingRun,export.run_id) if export else None
+    if not run or run.task_id != task_id:
+        raise HTTPException(404,'Export not found')
+    path=Path(export.output_path)/'stdout.log'
+    if not path.exists(): return {'text':'','next_offset':offset}
+    with path.open('rb') as stream:
+        stream.seek(offset); chunk=stream.read(65536)
+        return {'text':chunk.decode('utf-8',errors='replace'),'next_offset':stream.tell()}

@@ -55,3 +55,4 @@ __all__ = [
 ]
 
 from app.models.training_run import TrainingRun
+from app.models.training_export import TrainingExport

@@ -92,6 +92,13 @@
             <el-progress :percentage="Math.round(row.progress)" :status="['failed', 'cancelled'].includes(row.status) ? 'exception' : undefined" />
           </template>
         </el-table-column>
+        <el-table-column label="推理模型" width="140">
+          <template #default="{ row }">
+            <span v-if="row.export?.model_id">模型 #{{ row.export.model_id }}</span>
+            <span v-else-if="row.export">{{ row.export.status }}</span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="training_duration_display" label="训练时长" width="110">
           <template #default="{ row }">{{ row.training_duration_display || '-' }}</template>
         </el-table-column>
@@ -140,7 +147,7 @@
         <el-form-item label="任务名称" prop="name">
           <el-input v-model="createForm.name" placeholder="请输入任务名称" />
         </el-form-item>
-        <el-alert v-if="trainingBackend === 'tinyllava'" title="TinyLLaVA 0.5B 单卡 LoRA：请使用图文 ZIP。训练完成后保留原始产物，模型部署接入仍在后续阶段。" type="info" :closable="false" show-icon />
+        <el-alert v-if="trainingBackend === 'tinyllava'" title="TinyLLaVA 0.5B 单卡 LoRA：请使用图文 ZIP。训练完成后自动导出并验证模型，验证通过后可在模型管理中部署。" type="info" :closable="false" show-icon />
         <el-form-item label="训练源" prop="source_type">
           <el-radio-group v-model="createForm.source_type" @change="onSourceTypeChange">
             <el-radio label="base">基础模型</el-radio>
@@ -353,6 +360,16 @@
           <el-descriptions-item label="训练时长">{{ detail.training_duration_display || '-' }}</el-descriptions-item>
           <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         </el-descriptions>
+        <div v-if="detail.training_backend === 'tinyllava'" class="detail-section">
+          <h4>推理模型导出</h4>
+          <p>状态：{{ detail.export?.status || '未导出' }} <span v-if="detail.export"> · 第 {{ detail.export.attempt }} 次导出</span></p>
+          <p v-if="detail.export?.model_id">已注册模型 #{{ detail.export.model_id }}，可在模型管理中部署。</p>
+          <el-alert v-if="detail.export?.error_message" :title="detail.export.error_message" type="error" :closable="false" />
+          <el-button v-if="userStore.hasPermission('task:create') && detail.status === 'completed' && (!detail.export || ['failed', 'cancelled'].includes(detail.export.status))" @click="exportTaskModel">{{ detail.export ? '重试导出（不重新训练）' : '导出推理模型' }}</el-button>
+          <el-button v-if="userStore.hasPermission('task:stop') && ['pending', 'converting', 'verifying'].includes(detail.export?.status)" @click="cancelTaskExport">取消导出</el-button>
+          <el-button v-if="userStore.hasPermission('task:view') && detail.export" @click="readExportLogs">查看导出日志</el-button>
+          <pre v-if="exportLogText" class="log-box" style="max-height: 260px; overflow: auto; white-space: pre-wrap">{{ exportLogText }}</pre>
+        </div>
         <div v-if="detail.training_config && Object.keys(detail.training_config).length" class="detail-section">
           <h4>训练参数</h4>
           <el-descriptions :column="2" border size="small">
@@ -489,6 +506,7 @@ const sortOrder = ref('desc')
 const showCreate = ref(false)
 const createFormRef = ref()
 const trainingParamsSpec = ref([])
+const exportLogText = ref('')
 const trainingBackend = ref('simulated')
 const trainingDefaults = ref({})
 const trainingPresets = ref([])
@@ -603,7 +621,7 @@ async function loadData() {
     const res = await tasksApi.list(params)
     items.value = res.items
     total.value = res.total
-    const hasRunning = (res.items || []).some((t) => ['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status))
+    const hasRunning = (res.items || []).some((t) => (['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status) || ['pending', 'converting', 'verifying'].includes(t.export?.status)))
     if (hasRunning) startListPoll()
     else stopListPoll()
   } finally {
@@ -664,6 +682,27 @@ const orderedGroups = computed(() => {
 
 function isLoraParam(key) {
   return ['lora_r', 'lora_alpha', 'lora_dropout', 'quantization_bits'].includes(key)
+}
+
+async function exportTaskModel() {
+  try {
+    await tasksApi.exportModel(detail.value.id)
+    exportLogText.value = ''
+    await openDetail(detail.value.id)
+    ElMessage.success('导出已入队')
+  } catch (e) { ElMessage.error(e?.response?.data?.message || '导出失败') }
+}
+async function cancelTaskExport() {
+  try {
+    await tasksApi.stopExport(detail.value.id, detail.value.export.id)
+    ElMessage.success('已请求取消导出')
+  } catch (e) { ElMessage.error(e?.response?.data?.message || '取消失败') }
+}
+async function readExportLogs() {
+  try {
+    const res = await tasksApi.exportLogs(detail.value.id, detail.value.export.id)
+    exportLogText.value = res.text || '暂无日志'
+  } catch (e) { ElMessage.error(e?.response?.data?.message || '读取日志失败') }
 }
 
 async function fetchEstimate() {
@@ -837,6 +876,7 @@ async function submitCreate() {
 }
 
 async function openDetail(id) {
+  exportLogText.value = ''
   detail.value = await tasksApi.get(id)
   showDetail.value = true
 }
@@ -940,7 +980,7 @@ async function startPollDetail() {
     await nextTick()
     drawLossChart()
     if (logBoxRef.value) logBoxRef.value.scrollTop = logBoxRef.value.scrollHeight
-    if (!['running', 'pending', 'preparing', 'finalizing', 'stopping'].includes(detail.value.status)) stopPollDetail()
+    if (!['running', 'pending', 'preparing', 'finalizing', 'stopping'].includes(detail.value.status) && !['pending', 'converting', 'verifying'].includes(detail.value.export?.status)) stopPollDetail()
   }
   await poll()
   detailPollTimer = setInterval(poll, 1500)
@@ -949,7 +989,7 @@ async function startPollDetail() {
 function startListPoll() {
   if (listPollTimer) return
   listPollTimer = setInterval(() => {
-    const hasRunning = items.value.some((t) => ['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status))
+    const hasRunning = items.value.some((t) => (['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(t.status) || ['pending', 'converting', 'verifying'].includes(t.export?.status)))
     if (hasRunning) loadData()
   }, 3000)
 }

@@ -61,6 +61,9 @@ export const tasksApi = {
   create: (data) => request.post('/tasks', data),
   stop: (id) => request.post(`/tasks/${id}/stop`),
   retry: (id) => request.post(`/tasks/${id}/retry`),
+  exportModel: (id) => request.post(`/tasks/${id}/export`),
+  stopExport: (id, exportId) => request.post(`/tasks/${id}/exports/${exportId}/stop`),
+  exportLogs: (id, exportId, offset = 0) => request.get(`/tasks/${id}/exports/${exportId}/logs`, { params: { offset } }),
   delete: (id) => request.delete(`/tasks/${id}`),
   downloadCheckpoint: (taskId, step) =>
     request.get(`/tasks/${taskId}/checkpoint/${step}/download`, { responseType: 'blob' }),
@@ -117,8 +120,8 @@ export const modelsApi = {
   get: (id) => request.get(`/models/${id}`),
   listFiles: (id) => request.get(`/models/${id}/files`),
   downloadFile: (id, file) => request.get(`/models/${id}/download`, { params: { file }, responseType: 'blob' }),
-  chat: (id, data) => request.post(`/models/${id}/chat`, data),
-  deploy: (id, data) => request.post(`/models/${id}/deploy`, data || {}),
+  chat: (id, data) => request.post(`/models/${id}/chat`, data, { timeout: 180000 }),
+  deploy: (id, data) => request.post(`/models/${id}/deploy`, data || {}, { timeout: 360000 }),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),
   updateMetadata: (id, data) => request.patch(`/models/${id}/metadata`, data),
   delete: (id) => request.delete(`/models/${id}`)

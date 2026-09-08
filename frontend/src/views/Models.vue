@@ -275,6 +275,15 @@
           placeholder="输入 prompt 测试模型回复..."
           class="inference-prompt"
         />
+        <div v-if="userStore.hasPermission('model:inference')" style="margin: 12px 0">
+          <label>可选图片（PNG / JPEG / WebP，最大 5 MiB）
+            <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="inferenceLoading" @change="selectInferenceImage" />
+          </label>
+          <div v-if="inferenceImage" style="margin-top: 8px">
+            <img :src="inferenceImage" :alt="inferenceImageName" style="max-width: 100%; max-height: 180px; object-fit: contain" />
+            <el-button link :disabled="inferenceLoading" @click="inferenceImage = ''; inferenceImageName = ''">移除图片</el-button>
+          </div>
+        </div>
         <div v-if="inferenceResult" class="inference-result">
           <div class="inference-result-label">模型回复：</div>
           <div class="inference-result-content">{{ inferenceResult }}</div>
@@ -422,6 +431,8 @@ const deleting = ref(false)
 const showInference = ref(false)
 const inferenceModel = ref(null)
 const inferencePrompt = ref('')
+const inferenceImage = ref('')
+const inferenceImageName = ref('')
 const inferenceResult = ref('')
 const inferenceRoutedNode = ref('')
 const inferenceTemplate = ref('')
@@ -629,6 +640,8 @@ function openInference(row) {
   }
   inferenceModel.value = row
   inferencePrompt.value = ''
+  inferenceImage.value = ''
+  inferenceImageName.value = ''
   inferenceResult.value = ''
   inferenceRoutedNode.value = ''
   inferenceTemplate.value = row.prompt_template_name || ''
@@ -662,6 +675,28 @@ async function onEvalSubmit(payload) {
   }
 }
 
+async function selectInferenceImage(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('请选择不超过 5 MiB 的 PNG、JPEG 或 WebP 图片')
+    return
+  }
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })
+    inferenceImage.value = String(data)
+    inferenceImageName.value = file.name
+  } catch {
+    ElMessage.error('图片读取失败')
+  }
+}
+
 async function runInference() {
   if (!inferenceModel.value || !inferencePrompt.value.trim()) {
     ElMessage.warning('请输入 prompt')
@@ -671,7 +706,7 @@ async function runInference() {
   inferenceResult.value = ''
   inferenceRoutedNode.value = ''
   try {
-    const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim() })
+    const res = await modelsApi.chat(inferenceModel.value.id, { prompt: inferencePrompt.value.trim(), image_data_url: inferenceImage.value || null })
     inferenceResult.value = res.content || '(无回复)'
     inferenceRoutedNode.value = res.routed_node_name || ''
     inferenceTemplate.value = res.applied_prompt_template || inferenceTemplate.value

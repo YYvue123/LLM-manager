@@ -299,13 +299,23 @@ def apply_system_prompt(messages: list[dict[str, Any]], system_prompt: str = "")
             result.append(item)
             result.extend(dict(rest) for rest in messages[index + 1:] if rest.get("role") != "system")
             return result
+        if item.get('role') == 'user' and isinstance(item.get('content'), list):
+            item['content'] = [{'type': 'text', 'text': f'请严格遵循以下系统指令：\n{system_prompt}\n\n用户请求：\n'}] + [dict(part) for part in item['content']]
+            result.append(item)
+            result.extend(dict(rest) for rest in messages[index + 1:] if rest.get('role') != 'system')
+            return result
         result.append(item)
     return result
 
 
-async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:
-    messages = apply_system_prompt([{"role": "user", "content": prompt}], system_prompt)
+async def chat_completion(model_uid: str, prompt: str, system_prompt: str = "", image_data_url: str | None = None) -> dict[str, Any]:
+    content = prompt if image_data_url is None else [
+        {'type': 'image_url', 'image_url': {'url': image_data_url}},
+        {'type': 'text', 'text': prompt}]
+    messages = apply_system_prompt([{"role": "user", "content": content}], system_prompt)
     payload = {"model": model_uid, "messages": messages}
+    if model_uid.startswith("tinyllava-qwen2-task-"):
+        payload.update(temperature=0.0, max_tokens=256)
     async with httpx.AsyncClient(timeout=180.0) as client:
         resp = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)
         resp.raise_for_status()
@@ -340,12 +350,18 @@ def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
         temp_path = f.name
     try:
         cmd = [_runner_python(), _runner_script(), "--config", temp_path]
+        if str(model_config.get('model_uid', '')).startswith('tinyllava-qwen2-task-'):
+            script = Path(__file__).resolve().parents[3] / 'training/tinyllava/deploy_serving.py'
+            cmd = [_runner_python(), str(script), '--config', temp_path,
+                   '--runtime-root', str(Path(settings.TRAINING_RUNS_ROOT) / 'serving-cache'),
+                   '--serving-user', settings.TRAINING_SERVING_USER]
         proc = subprocess.run(
             cmd,
             cwd=str(tinyllava_root()),
             capture_output=True,
             text=True,
             check=True,
+            timeout=330,
         )
         return {"stdout": proc.stdout, "stderr": proc.stderr, "endpoint": xinference_endpoint()}
     finally:

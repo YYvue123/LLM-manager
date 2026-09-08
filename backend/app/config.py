@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     TRAINING_BACKEND: str = "simulated"
     TRAINING_RUNS_ROOT: str = "/data/HxProject/training/platform"
     TRAINING_DATA_ROOT: str = "/data/HxProject/training/uploads"
+    TRAINING_SERVING_USER: str = "yunhao"
     TRAINING_NODE_HOST: str = "yunhao"
     TINYLLAVA_TRAIN_PYTHON: str = "/data/HxProject/envs/tinyllava_factory/bin/python"
     HXPROJECT_ROOT: str = "/data/HxProject"

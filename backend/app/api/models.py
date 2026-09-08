@@ -4,7 +4,7 @@ import os
 import subprocess
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
@@ -527,7 +527,8 @@ async def download_model_file(
 
 
 class ChatRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(max_length=16000)
+    image_data_url: str | None = Field(default=None, max_length=7*1024*1024)
 
 
 class DeployRequest(BaseModel):
@@ -605,6 +606,11 @@ async def chat_inference(
         raise HTTPException(400, "请输入 prompt")
     if not m.deployed:
         raise HTTPException(400, "模型未部署，请先部署后再进行推理测试")
+    from app.services.inference_image import validate_image_data_url
+    try:
+        image_data_url = validate_image_data_url(body.image_data_url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     routed_node_id = None
     routed_node_name = None
     if getattr(m, "deployed_node_id", None):
@@ -617,7 +623,7 @@ async def chat_inference(
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid") or m.name
     pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     try:
-        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""))
+        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""), image_data_url=image_data_url)
         content = completion["choices"][0]["message"]["content"]
     except Exception as exc:
         raise HTTPException(502, f"真实推理调用失败: {exc}") from exc
@@ -678,6 +684,19 @@ async def deploy_model(
     elif gpu_indexes:
         raise HTTPException(400, "未指定算力节点时不可选择 GPU")
     deploy_config = _parse_json_obj(getattr(m, "deploy_config_json", None))
+    if m.task_id:
+        from app.models import TrainingRun, TrainingExport
+        real_run = await db.scalar(select(TrainingRun).where(TrainingRun.task_id == m.task_id).limit(1))
+        if real_run:
+            export = await db.scalar(select(TrainingExport).where(TrainingExport.model_id == m.id,
+                                                                   TrainingExport.status == 'completed'))
+            if not export:
+                raise HTTPException(409, 'The training artifact has no verified serving export')
+            from pathlib import Path
+            artifact = json.loads((Path(export.output_path) / 'artifact.json').read_text())
+            expected = artifact['deploy_config']
+            if {k:v for k,v in deploy_config.items() if k != 'gpu_idx'} != {k:v for k,v in expected.items() if k != 'gpu_idx'}:
+                raise HTTPException(409, 'Serving configuration no longer matches the verified artifact')
     if not deploy_config:
         deploy_config = infer_deploy_config_for_path(m.path, fallback_name=m.name)
     if gpu_indexes:
@@ -685,7 +704,8 @@ async def deploy_model(
     elif node_id and body and body.gpu_indexes == []:
         deploy_config["gpu_idx"] = 0
     try:
-        deploy_result = deploy_model_via_runner(deploy_config)
+        import asyncio
+        deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
     except subprocess.CalledProcessError as exc:
         raise HTTPException(500, exc.stderr or exc.stdout or "真实部署失败") from exc
     m.deployed = 1
@@ -783,6 +803,18 @@ async def delete_model(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
+    if m.deployed:
+        raise HTTPException(409, 'Undeploy the model before deleting its record')
+    from app.models import TrainingExport
+    export = await db.scalar(select(TrainingExport).where(TrainingExport.model_id == model_id))
+    if export:
+        export.model_id = None
+        export.status = 'failed'
+        export.failure_stage = 'model_record_deleted'
+        export.error_message = f'Model record {model_id} was deleted; the training artifacts remain available for export'
+        task = await db.get(Task, m.task_id)
+        if task and task.created_model_id == model_id:
+            task.created_model_id = None
     name = m.name
     await db.delete(m)
     await log_audit(db, "model", "delete", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=name, ip=get_client_ip(request))
