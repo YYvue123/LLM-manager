@@ -147,11 +147,11 @@
         <el-form-item label="任务名称" prop="name">
           <el-input v-model="createForm.name" placeholder="请输入任务名称" />
         </el-form-item>
-        <el-alert v-if="trainingBackend === 'tinyllava'" title="TinyLLaVA 0.5B 单卡 LoRA：请使用图文 ZIP。训练完成后自动导出并验证模型，验证通过后可在模型管理中部署。" type="info" :closable="false" show-icon />
+        <el-alert v-if="trainingBackend === 'tinyllava'" title="TinyLLaVA Factory：按模型架构接入，支持图文 ZIP 与纯文本监督数据。训练完成后自动导出，验证通过后可部署。" type="info" :closable="false" show-icon />
         <el-form-item label="训练源" prop="source_type">
           <el-radio-group v-model="createForm.source_type" @change="onSourceTypeChange">
             <el-radio label="base">基础模型</el-radio>
-            <el-radio :disabled="trainingBackend === 'tinyllava'" label="finetuned">微调模型（继续微调）</el-radio>
+            <el-radio label="finetuned">微调模型（继续微调）</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="createForm.source_type === 'base'" label="选择基础模型" prop="source_id">
@@ -181,12 +181,12 @@
               <el-icon class="label-tip"><QuestionFilled /></el-icon>
             </el-tooltip>
           </template>
-          <el-select v-model="createForm.val_dataset_id" :disabled="trainingBackend === 'tinyllava'" placeholder="不指定（使用训练/验证划分）" clearable style="width: 100%">
+          <el-select v-model="createForm.val_dataset_id" placeholder="不指定验证集" clearable style="width: 100%">
             <el-option v-for="d in datasets" :key="d.id" :label="d.name" :value="d.id" :disabled="d.id === createForm.dataset_id" />
           </el-select>
         </el-form-item>
         <el-form-item label="GPU 数量" prop="gpu_count">
-          <el-input-number v-model="createForm.gpu_count" :min="1" :max="trainingBackend === 'tinyllava' ? 1 : 8" @change="onGpuCountChange" />
+          <el-input-number v-model="createForm.gpu_count" :min="1" :max="trainingBackend === 'tinyllava' ? 2 : 8" @change="onGpuCountChange" />
         </el-form-item>
         <el-form-item label="算力节点">
           <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%" @change="onAssignedNodeChange">
@@ -226,13 +226,13 @@
             <el-row :gutter="16">
               <el-col v-for="spec in paramsByGroup[g.key]" :key="spec.key" :span="12">
                 <el-form-item :label="spec.label" :prop="'training_config.' + spec.key">
-                  <template v-if="isLoraParam(spec.key) && !createForm.training_config.use_lora">
+                  <template v-if="isLoraParam(spec.key) && (trainingBackend === 'tinyllava' ? !['lora','qlora_int8'].includes(createForm.training_config.training_recipe) : !createForm.training_config.use_lora)">
                     <span class="disabled-hint">（关闭 LoRA 时无效）</span>
                   </template>
                   <template v-else-if="spec.key === 'train_split_ratio' && createForm.val_dataset_id">
                     <span class="disabled-hint">（已按文件指定验证集时无效）</span>
                   </template>
-                  <template v-else-if="spec.key === 'eval_steps' && createForm.training_config.eval_strategy === 'no'">
+                  <template v-else-if="spec.key === 'eval_steps' && (createForm.training_config.evaluation_strategy || createForm.training_config.eval_strategy) === 'no'">
                     <span class="disabled-hint">（不评估时无效）</span>
                   </template>
                   <template v-else>
@@ -257,6 +257,7 @@
                       v-model="createForm.training_config[spec.key]"
                       :min="spec.min"
                       :max="spec.max"
+                      :step="spec.step || 1"
                       style="width: 100%"
                     />
                     <el-switch v-else-if="spec.control === 'switch'" v-model="createForm.training_config[spec.key]" />
@@ -397,6 +398,7 @@
               size="small"
               class="checkpoint-tag"
             >
+              <el-button v-if="userStore.hasPermission('task:create') && resumableSteps.includes(s)" link type="success" @click="resumeCheckpoint(detail.id, s)">从此处续训</el-button>
               Step {{ s }}{{ s === detail.best_checkpoint_step ? '（最佳 eval）' : '' }}
               <el-button
                 v-if="userStore.hasPermission('task:view')"
@@ -538,6 +540,7 @@ const datasets = ref([])
 const computeNodeOptions = ref([])
 const creating = ref(false)
 const retryingId = ref(null)
+const resumableSteps = ref([])
 const estimateResult = ref(null)
 const showSaveTemplate = ref(false)
 const saveTplFormRef = ref(null)
@@ -649,6 +652,7 @@ async function loadOptions() {
     trainingBackend.value = specRes?.backend || 'simulated'
     trainingDefaults.value = specRes?.defaults || {}
     if (trainingBackend.value === 'tinyllava') {
+      finetunedModels.value = finetunedModels.value.filter((m) => (specRes.supported_finetuned_model_ids || []).includes(m.id))
       baseModels.value = baseModels.value.filter((m) => (specRes.supported_base_model_ids || []).includes(m.id))
     }
     trainingParamsSpec.value = specRes?.items || []
@@ -722,8 +726,8 @@ async function fetchEstimate() {
       batch_size: cfg.per_device_train_batch_size ?? 4,
       grad_accum: cfg.gradient_accumulation_steps ?? 4,
       epochs: cfg.num_train_epochs ?? 3,
-      max_seq_length: cfg.max_seq_length ?? 512,
-      use_lora: cfg.use_lora ?? true,
+      max_seq_length: cfg.model_max_length ?? cfg.max_seq_length ?? 512,
+      use_lora: trainingBackend.value === 'tinyllava' ? cfg.training_recipe !== 'common' : (cfg.use_lora ?? true),
       quantization_bits: cfg.quantization_bits ?? 0,
       gpu_count: createForm.gpu_count ?? 1,
       gradient_checkpointing: cfg.gradient_checkpointing ?? false
@@ -875,9 +879,18 @@ async function submitCreate() {
   }
 }
 
+async function resumeCheckpoint(id, step) {
+  try {
+    await tasksApi.resume(id, step)
+    ElMessage.success('断点续训已入队')
+    await openDetail(id)
+  } catch (e) { ElMessage.error(e?.response?.data?.message || '无法恢复该 checkpoint') }
+}
+
 async function openDetail(id) {
   exportLogText.value = ''
   detail.value = await tasksApi.get(id)
+  resumableSteps.value = (await tasksApi.getCheckpoints(id)).resumable_steps || []
   showDetail.value = true
 }
 

@@ -60,6 +60,7 @@ export const tasksApi = {
   estimate: (params) => request.get('/tasks/estimate', { params }),
   create: (data) => request.post('/tasks', data),
   stop: (id) => request.post(`/tasks/${id}/stop`),
+  resume: (id, step) => request.post(`/tasks/${id}/resume/${step}`),
   retry: (id) => request.post(`/tasks/${id}/retry`),
   exportModel: (id) => request.post(`/tasks/${id}/export`),
   stopExport: (id, exportId) => request.post(`/tasks/${id}/exports/${exportId}/stop`),

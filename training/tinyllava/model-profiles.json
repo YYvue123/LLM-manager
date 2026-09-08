@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "aliases": {
+    "vllm_models/tinyllava-qwen2-0.5b-llava-vllm": "TinyLLaVA-Qwen2-0.5B-SigLIP",
+    "vllm_models/tinyllava-qwen2.5-3b-llava-vllm": "TinyLLaVA-Qwen2.5-3B-SigLIP"
+  },
+  "architectures": {
+    "qwen2:siglip_vision_model": {
+      "conv_version": "qwen2_base",
+      "processor": "Tinyllava_vllm/vllm_models/tinyllava-qwen2-0.5b-llava-vllm/processor_config.json"
+    }
+  }
+}

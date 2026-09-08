@@ -52,10 +52,10 @@ def main():
     client=RESTfulClient(base_url)
     client.launch_model(model_name=model['model_name'],model_uid=uid,
         model_type='LLM',model_engine='vLLM',model_format='pytorch',
-        model_size_in_billions='0_5',quantization='none',n_gpu=1,
+        model_size_in_billions=model['size_in_billions'],quantization='none',n_gpu=1,
         gpu_idx=[int(model['gpu_idx'])],trust_remote_code=False,
         model_path=model['model_path'],enable_virtual_env=False,
-        envs=envs,wait_ready=True,max_model_len=1024,
+        envs=envs,wait_ready=True,max_model_len=model['context_length'],
         gpu_memory_utilization=model['gpu_memory_utilization'],
         limit_mm_per_prompt={'image':1},enforce_eager=True)
     runner.wait_model_loaded(base_url,uid,300)

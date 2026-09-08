@@ -16,7 +16,7 @@ from app.config import settings
 from app.database import async_session, init_db
 from app.models import Task, TrainingRun, TrainingExport
 from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
-from app.services.tinyllava_data import inspect_zip
+from app.services.tinyllava_data import inspect_dataset
 from app.services.training_gpu import gpu_lease, free_gpus
 
 REPO = Path(__file__).resolve().parents[3]
@@ -88,7 +88,10 @@ async def refresh(run_id, output, log, offset, history):
         if finalizing and not run.cancel_requested:
             run.status = task.status = 'finalizing'
         if metrics and 'step' in metrics:
-            task.mlflow_metrics = json.dumps(metrics)
+            previous=json.loads(task.mlflow_metrics or '{}')
+            task.mlflow_metrics = json.dumps({**previous,**metrics})
+            if metrics.get('best_checkpoint_step') is not None:
+                task.best_checkpoint_step=metrics['best_checkpoint_step']
             task.progress = min(99, 100 * metrics.get('step',0)/max(1,metrics.get('total_steps',1)))
         if log.exists():
             with log.open('rb') as stream:
@@ -100,7 +103,8 @@ async def refresh(run_id, output, log, offset, history):
         await db.commit()
     return offset, cancel
 
-async def execute(run_id, gpu):
+async def execute(run_id, gpus):
+    gpu=gpus[0]
     global CHILD
     stage = 'preparing'
     proc = None
@@ -119,9 +123,11 @@ async def execute(run_id, gpu):
             task.status = 'preparing'
             run.gpu_index = gpu
             run.heartbeat = datetime.utcnow()
-            task.assigned_gpu_indexes = json.dumps([gpu])
+            task.assigned_gpu_indexes = json.dumps(gpus)
             task.training_started_at = datetime.utcnow()
             spec = json.loads(run.config_json)
+            from app.services.tinyllava_parameters import upgrade_legacy
+            spec['training'] = upgrade_legacy(spec['training'])
             folder = Path(run.output_path)
             await db.commit()
         # A restart cannot overwrite any previous attempt's output.
@@ -129,27 +135,35 @@ async def execute(run_id, gpu):
         source_bytes = sum(p.stat().st_size for p in Path(spec['source']).rglob('*') if p.is_file())
         if shutil.disk_usage(folder).free < source_bytes * 8 + 4 * 1024**3:
             raise RuntimeError('Insufficient space for checkpoints and merged artifacts')
-        archive = folder/'dataset.zip'
+        archive = folder/('dataset' + Path(spec['dataset']).suffix.lower())
         await asyncio.to_thread(shutil.copyfile, spec['dataset'], archive)
         digest = hashlib.sha256()
         with archive.open('rb') as stream:
             for block in iter(lambda: stream.read(1024*1024), b''):
                 digest.update(block)
-        await asyncio.to_thread(inspect_zip, archive, folder/'dataset')
+        if spec.get('resume_dataset_sha256') and digest.hexdigest()!=spec['resume_dataset_sha256']:
+            raise ValueError('Resume dataset snapshot hash changed')
+        await asyncio.to_thread(inspect_dataset, archive, folder/'dataset')
+        if spec.get('validation'):
+            val_archive=folder/('validation'+Path(spec['validation']).suffix.lower())
+            await asyncio.to_thread(shutil.copyfile,spec['validation'],val_archive)
+            await asyncio.to_thread(inspect_dataset,val_archive,folder/'validation')
+            spec['validation_dir']=str(folder/'validation')
+            spec['validation_sha256']=hashlib.sha256(val_archive.read_bytes()).hexdigest()
         spec.update(dataset_sha256=digest.hexdigest(), dataset_dir=str(folder/'dataset'),
-                    output=str(folder/'output'), gpu=gpu, run_id=run_id)
+                    output=str(folder/'output'), gpu=gpu, gpus=gpus, run_id=run_id)
         installation = json.loads((REPO/'training/tinyllava/installation.json').read_text())
         (folder/'manifest.json').write_text(json.dumps({'configuration':spec,'installation':installation},indent=2))
         config_path = folder/'config.json'
         config_path.write_text(json.dumps(spec,indent=2))
         command = [settings.TINYLLAVA_TRAIN_PYTHON, '-m', 'torch.distributed.run',
-            '--standalone','--nproc_per_node=1',str(REPO/'training/tinyllava/train_entry.py'),
+            '--standalone',f'--nproc_per_node={len(gpus)}',str(REPO/'training/tinyllava/train_entry.py'),
             '--config',str(config_path)]
         env = dict(os.environ)
         cache = folder/'cache'; cache.mkdir()
         for key in ('TMPDIR','HF_HOME','TORCH_EXTENSIONS_DIR','XDG_CACHE_HOME'):
             target=cache/key.lower(); target.mkdir(); env[key]=str(target)
-        env.update(CUDA_VISIBLE_DEVICES=str(gpu), NCCL_P2P_DISABLE='1', NCCL_IB_DISABLE='1',
+        env.update(CUDA_VISIBLE_DEVICES=','.join(map(str,gpus)), NCCL_P2P_DISABLE='1', NCCL_IB_DISABLE='1',
             HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONUNBUFFERED='1', WANDB_DISABLED='true')
         stage = 'training'
         log = folder/'stdout.log'
@@ -226,23 +240,22 @@ async def main():
                         TrainingExport.cancel_requested==False).order_by(TrainingExport.id))).all()
                 ran=False
                 for run, is_export in [(e, True) for e in exports] + [(t, False) for t in pending]:
-                    requested=run.gpu_index if is_export else json.loads(run.config_json).get('requested_gpu')
-                    for gpu in free_gpus():
-                        if requested is not None and requested != gpu:
+                    spec={} if is_export else json.loads(run.config_json)
+                    requested=([run.gpu_index] if run.gpu_index is not None else []) if is_export else spec.get('requested_gpus', [spec['requested_gpu']] if spec.get('requested_gpu') is not None else [])
+                    count=1 if is_export else spec.get('gpu_count',1)
+                    available=free_gpus()
+                    selected=requested or available[:count]
+                    if len(selected)!=count or not set(selected).issubset(available):
+                        continue
+                    with ExitStack() as stack:
+                        try:
+                            for gpu in sorted(selected): stack.enter_context(gpu_lease(gpu))
+                        except RuntimeError:
                             continue
-                        with ExitStack() as stack:
-                            try:
-                                stack.enter_context(gpu_lease(gpu))
-                            except RuntimeError:
-                                continue
-                            if gpu not in free_gpus():
-                                continue
-                            if is_export:
-                                await execute_export(run.id,gpu,lambda: STOP)
-                            else:
-                                await execute(run.id,gpu)
-                            ran=True
-                        break
+                        if not set(selected).issubset(free_gpus()): continue
+                        if is_export: await execute_export(run.id,selected[0],lambda: STOP)
+                        else: await execute(run.id,selected)
+                        ran=True
                     if ran or STOP:
                         break
             except Exception:

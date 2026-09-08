@@ -89,22 +89,15 @@ async def get_training_params_spec(
     if settings.TRAINING_BACKEND == 'tinyllava':
         bases = (await db.scalars(select(BaseModelRecord))).all()
         supported_ids = [b.id for b in bases if real_training.supported_source(b.source_path)]
-        items = []
-        for item in TRAINING_PARAMS_SPEC:
-            if item['key'] in real_training.FIXED:
-                continue
-            entry = dict(item, default=real_training.DEFAULTS[item['key']])
-            if item['key'] in real_training.BOUNDS:
-                lo, hi = real_training.BOUNDS[item['key']]
-                entry.update(min=lo, max=hi)
-                if 'options' in entry:
-                    entry['options'] = [o for o in entry['options'] if lo <= o['value'] <= hi]
-            items.append(entry)
-        return {'items': items, 'groups': GROUP_LABELS, 'defaults': real_training.DEFAULTS,
-                'backend': 'tinyllava', 'supported_base_model_ids': supported_ids, 'presets': [{'id': 'lora_default',
-                'label': 'TinyLLaVA 0.5B 单卡 LoRA',
-                'desc': 'BF16、Batch 1、长度 1024、冻结视觉塔；上传包含 train.json 与 images/ 的 ZIP。验证集、早停、多卡和 QLoRA 尚未开放。',
-                'config': real_training.DEFAULTS}]}
+        from app.models import FinetunedModel
+        fine_models=(await db.scalars(select(FinetunedModel))).all()
+        fine_ids=[m.id for m in fine_models if real_training.supported_source(m.path)]
+        from app.services.tinyllava_parameters import items, GROUPS, DEFAULTS
+        return {'items': items(), 'groups': GROUPS, 'defaults': DEFAULTS,
+                'backend': 'tinyllava', 'supported_base_model_ids': supported_ids, 'supported_finetuned_model_ids':fine_ids,
+                'presets': [{'id': 'lora_default', 'label': 'Factory LoRA',
+                'desc': 'Factory 原生参数；可使用图文 ZIP 或纯文本监督对话数据。',
+                'config': DEFAULTS}]}
     presets = [
         {"id": k, "label": v["label"], "desc": v["desc"], "config": v["config"]}
         for k, v in TRAINING_PRESETS.items()
@@ -558,7 +551,9 @@ async def get_task_checkpoints(
         steps = json.loads(getattr(t, "checkpoint_steps", None) or "[]")
     except Exception:
         steps = []
+    run=await real_training.latest_run(db,task_id)
     return {
+        'resumable_steps':real_training.resumable_checkpoints(run) if run else [],
         "checkpoint_steps": steps,
         "best_checkpoint_step": getattr(t, "best_checkpoint_step", None),
     }
@@ -969,3 +964,19 @@ async def get_export_logs(task_id: int, export_id: int, offset: int = Query(0,ge
     with path.open('rb') as stream:
         stream.seek(offset); chunk=stream.read(65536)
         return {'text':chunk.decode('utf-8',errors='replace'),'next_offset':stream.tell()}
+
+
+@router.post('/{task_id}/resume/{step}')
+async def resume_task(task_id: int, step: int, request: Request,
+                      db: AsyncSession=Depends(get_db),
+                      current: User=Depends(require_permission('task:create'))):
+    task=await db.get(Task,task_id)
+    scope=await get_user_data_scope(db,current)
+    if not task or (scope=='own' and task.created_by!=current.id):
+        raise HTTPException(404,'Task not found')
+    run=await real_training.latest_run(db,task_id)
+    if not run: raise HTTPException(400,'Only real training supports checkpoint resume')
+    await log_audit(db,'task','resume',user_id=current.id,username=current.username,
+                    target_id=task_id,detail=f'checkpoint {step}',ip=get_client_ip(request))
+    await real_training.resume(db,task,run,step)
+    return {'message':'Checkpoint resume queued'}

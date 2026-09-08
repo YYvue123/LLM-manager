@@ -1,6 +1,6 @@
 # TinyLLaVA Factory 真实训练接入计划
 
-日期：2026-09-08。状态：P0 已通过，P1、P2 已部署并通过真实任务验收。运行说明见 `docs/tinyllava-p1-operations.md` 和 `docs/tinyllava-p2-operations.md`；P3–P4 仍待实施。P0 实测与复现命令见 `training/tinyllava/README.md`。
+日期：2026-09-08。状态：P0–P4（单机）已在 Ubuntu 验收通过；多节点留待后续。运行说明见 `docs/tinyllava-p1-operations.md` / `docs/tinyllava-p2-operations.md`；阶段报告见 `training/tinyllava/p0-report.json`～`p4-report.json`。
 
 ## 1. 推荐方案与范围
 

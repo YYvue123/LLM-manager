@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     TRAINING_DATA_ROOT: str = "/data/HxProject/training/uploads"
     TRAINING_SERVING_USER: str = "yunhao"
     TRAINING_NODE_HOST: str = "yunhao"
+    TINYLLAVA_MODEL_PROFILES: str = str(_BACKEND_DIR.parent / "training/tinyllava/model-profiles.json")
     TINYLLAVA_TRAIN_PYTHON: str = "/data/HxProject/envs/tinyllava_factory/bin/python"
     HXPROJECT_ROOT: str = "/data/HxProject"
     HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.json"

@@ -1,0 +1,17 @@
+{
+  "phase": "P3",
+  "date": "2026-09-08",
+  "status": "completed",
+  "acceptance": {
+    "supervised_text": {"task_id": 11, "model_id": 6, "result": "passed"},
+    "real_validation": {"task_id": 12, "model_id": 7, "result": "passed"},
+    "qwen25_3b": {"task_id": 13, "model_id": 8, "result": "passed", "peak_vram_gb": 9.5},
+    "dual_gpu_lora": {"task_id": 14, "model_id": 9, "gpus": [0, 1], "result": "passed"},
+    "checkpoint_resume": {"task_id": 19, "model_id": 14, "result": "passed", "notes": "attempt1 cancelled after checkpoint-5; attempt2 resumed"},
+    "early_stop": {"task_id": 20, "model_id": 13, "result": "passed", "early_stopped_at_step": 2}
+  },
+  "parameter_redesign": {
+    "factory_fields": ["training_recipe", "tune_type_llm", "tune_type_vision_tower", "tune_type_connector", "model_max_length", "conv_version", "evaluation_strategy", "early_stopping_patience"],
+    "model_profiles": "/opt/llm-manager/training/tinyllava/model-profiles.json"
+  }
+}

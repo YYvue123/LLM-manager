@@ -1,0 +1,18 @@
+{
+  "phase": "P4",
+  "date": "2026-09-08",
+  "status": "completed_single_host",
+  "scope": "Single Ubuntu host with 2x RTX 4090; multi-node deferred by operator request",
+  "acceptance": {
+    "full_finetune": {"task_id": 15, "model_id": 10, "result": "passed"},
+    "connector_only": {"task_id": 16, "model_id": 11, "result": "passed"},
+    "qlora_int8": {"task_id": 17, "model_id": 12, "result": "passed", "notes": "8-bit train then BF16 merge/export"},
+    "pretrain_connector": {
+      "task_id": 18,
+      "model_id": 15,
+      "result": "passed",
+      "notes": "First export failed exact-string verify; retry passed after compatible-response check"
+    }
+  },
+  "deferred": ["multi_node_training"]
+}

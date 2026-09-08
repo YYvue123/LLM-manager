@@ -53,8 +53,12 @@ def deploy_manifest(export, run, spec):
     folder=Path(export.output_path)
     register=json.loads((Path(settings.HXPROJECT_ROOT)/
         'Tinyllava_vllm/xinference_models/tinyllava-qwen2-0.5b-vllm.json').read_text())
+    native_report=json.loads((Path(run.output_path)/'output/report.json').read_text())
+    model_size=str(round(native_report.get('language_parameters', 500000000)/1e9,1)).replace('.', '_')
+    context=spec['training'].get('model_max_length',1024)
+    register['model_specs'][0]['model_size_in_billions']=model_size
     register['model_name']=uid
-    register['context_length']=1024
+    register['context_length']=context
     register['model_description']=f'TinyLLaVA trained task {run.task_id}, run {run.id}'
     # Match the validated qwen2_base template, including its initial instruction.
     register['chat_template'] = (
@@ -69,8 +73,8 @@ def deploy_manifest(export, run, spec):
     (folder/'register.json').write_text(json.dumps(register,indent=2))
     deploy=dict(source='local',alias=uid,model_name=uid,model_uid=uid,
         model_path=str(folder/'serving'),register_file=str(folder/'register.json'),
-        gpu_idx=export.gpu_index or 0,size_in_billions='0_5',model_format='pytorch',
-        quantization='none',context_length=1024,gpu_memory_utilization=.35,
+        gpu_idx=export.gpu_index or 0,size_in_billions=model_size,model_format='pytorch',
+        quantization='none',context_length=context,gpu_memory_utilization=.7,
         limit_mm_per_prompt={'image':1},enforce_eager=True,trust_remote_code=False,
         generation={'temperature':0.0,'top_p':1.0,'max_tokens':256})
     manifest=dict(status='verified',run_id=run.id,export_id=export.id,
@@ -146,7 +150,7 @@ async def execute_export(export_id,gpu,should_stop):
         spec=json.loads((run_folder/'config.json').read_text())
         if not json.loads(report.read_text()).get('native_reload_matches'):
             raise RuntimeError('Native artifact verification has not passed')
-        image=json.loads((run_folder/'dataset/train.json').read_text())[0]['image']
+        image=json.loads((run_folder/'dataset/train.json').read_text())[0].get('image')
         python=Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/.venv/bin/python'
         env=dict(os.environ)
         cache=folder/'cache'; cache.mkdir()
@@ -158,7 +162,7 @@ async def execute_export(export_id,gpu,should_stop):
             '--source',str(native),'--output',str(folder/'serving')]),
             ('verifying',[str(python),str(REPO/'training/tinyllava/verify_export.py'),
             '--native-report',str(report),'--serving',str(folder/'serving'),
-            '--image',str(run_folder/'dataset'/image),'--report',str(folder/'verification.json'),'--gpu',str(gpu)])]
+            *(['--image',str(run_folder/'dataset'/image)] if image else []),'--report',str(folder/'verification.json'),'--gpu',str(gpu)])]
         with (folder/'stdout.log').open('wb') as log:
             for stage,command in commands:
                 async with async_session() as db:

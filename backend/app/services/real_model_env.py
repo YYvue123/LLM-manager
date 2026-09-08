@@ -166,6 +166,25 @@ def scan_base_model_candidates() -> list[dict[str, Any]]:
             "exists": (repo_path(model_path).exists() if model.get("source", "local") == "local" else True),
             "enabled": bool(model.get("enabled", True)),
         })
+    # Training checkpoints are discovered by native architecture, independent of serving presets.
+    from app.services.tinyllava_sources import resolve_source
+    known=set()
+    for item in items:
+        try: known.add(resolve_source(item['source_path'])['source'])
+        except (ValueError,OSError,KeyError,TypeError): pass
+    root=hxproject_root()
+    if root.is_dir():
+        for entry in sorted(root.iterdir()):
+            if not entry.is_dir() or not (entry/'config.json').is_file(): continue
+            try: source=resolve_source(str(entry))['source']
+            except (ValueError,OSError,KeyError,TypeError): continue
+            if source in known: continue
+            known.add(source)
+            size=_sum_weight_size_gb(source)
+            items.append(dict(name=entry.name,display_name=entry.name,source_path=source,
+                version='v1.0',size_gb=size,description='Native TinyLLaVA training checkpoint',
+                vram_gb=_default_vram_gb(size,'none'),quantization_type='',hardware_type='nvidia',
+                serving_name='',deploy_config={},exists=True,enabled=True))
     return items
 
 

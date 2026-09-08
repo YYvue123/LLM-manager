@@ -139,7 +139,7 @@
           >
             <el-button type="primary">选择文件</el-button>
           </el-upload>
-          <div>图文训练：上传 ZIP，根目录包含 train.json 和 images/，最大 512 MiB。</div>
+          <div>图文训练：ZIP 内包含 train.json 和 images/，最大 512 MiB。纯文本训练：JSON/JSONL 的 conversations、prompt/response 或 instruction/output；CSV 使用对应列；TXT 使用 JSONL 问答记录（最大 20 MiB）。</div>
         </el-form-item>
         <div v-if="uploading" class="upload-progress">
           <el-progress :percentage="uploadProgress" :status="uploadProgress === 100 ? 'success' : undefined" />

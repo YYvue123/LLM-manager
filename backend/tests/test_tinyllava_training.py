@@ -11,7 +11,7 @@ TEMP = tempfile.TemporaryDirectory(dir='/data/HxProject/training/platform/tmp')
 os.environ['DATABASE_URL'] = 'sqlite+aiosqlite:///' + str(Path(TEMP.name)/'test.db')
 os.environ['TRAINING_RUNS_ROOT'] = TEMP.name
 from app.services.tinyllava_runner import validate_config, DEFAULTS, latest_run, request_stop, retry
-from app.services.tinyllava_data import inspect_zip
+from app.services.tinyllava_data import inspect_zip, inspect_dataset
 from app.services.training_gpu import gpu_lease
 from app.database import init_db, async_session
 from app.models import Task, TrainingRun
@@ -40,9 +40,54 @@ class DatasetValidation(unittest.TestCase):
     def test_config_rejects_unsupported_and_nonfinite(self):
         self.assertEqual(validate_config({}),DEFAULTS)
         for raw in ({'quantization_bits':4},{'learning_rate':float('nan')},
-                    {'eval_strategy':'steps'},{'per_device_train_batch_size':4},
+                    {'eval_strategy':'steps'},{'per_device_train_batch_size':0},
                     {'max_steps':0},{'seed':1.5},{'arbitrary_shell':'bad'}):
             with self.subTest(raw=raw), self.assertRaises(ValueError): validate_config(raw)
+    def test_text_normalization_and_rejection(self):
+        for extension, text in (
+            ('.json', json.dumps([{'instruction':'Question','input':'Context','output':'Answer'}])),
+            ('.jsonl', json.dumps({'prompt':'Question','response':'Answer'})),
+            ('.txt', json.dumps({'prompt':'Question','response':'Answer'})),
+            ('.csv', 'prompt,response\nQuestion,Answer\n')):
+            path=Path(TEMP.name)/('text'+extension); path.write_text(text)
+            samples=inspect_dataset(path)
+            self.assertNotIn('image',samples[0])
+            self.assertEqual(samples[0]['conversations'][1]['value'],'Answer')
+        for row in ({'prompt':'Question'}, {'prompt':'<image>','response':'Answer'},
+                    {'prompt':'Question','response':'Answer','image':'/etc/passwd'}):
+            path=Path(TEMP.name)/'bad.json'; path.write_text(json.dumps([row]))
+            with self.assertRaises(ValueError): inspect_dataset(path)
+        path=Path(TEMP.name)/'plain.txt'; path.write_text('Unlabeled prose')
+        with self.assertRaises(ValueError): inspect_dataset(path)
+
+    def test_factory_recipe_combinations(self):
+        for recipe,tune in [('common','full'),('common','frozen'),('qlora_int8','qlora')]:
+            self.assertEqual(validate_config({'training_recipe':recipe,'tune_type_llm':tune})['training_recipe'],recipe)
+        for cfg in ({'training_recipe':'common'}, {'training_recipe':'qlora_int8'},
+                    {'load_best_model_at_end':True}, {'early_stopping_patience':1},
+                    {'conv_version':'pretrain'}, {'lora_r':True},
+                    {'training_recipe':'common','tune_type_llm':'frozen','tune_type_connector':'frozen'}):
+            with self.subTest(cfg=cfg),self.assertRaises(ValueError): validate_config(cfg)
+
+    def test_model_resolution_is_architecture_not_size(self):
+        from unittest.mock import patch
+        from app.services.tinyllava_sources import resolve_source, supported_source
+        from app.config import settings
+        root=Path(TEMP.name)/'models'; root.mkdir(exist_ok=True)
+        native=root/'future-custom-7b'; native.mkdir(exist_ok=True)
+        config={'model_type':'tinyllava','text_config':{'model_type':'qwen2'},
+                'vision_config':{'model_type':'siglip_vision_model','image_size':384}}
+        (native/'config.json').write_text(json.dumps(config))
+        (native/'model.safetensors').write_bytes(b'test fixture')
+        (native/'preprocessor_config.json').write_text(json.dumps({'size':{'height':384,'width':384}}))
+        profiles=root/'profiles.json'; profiles.write_text(json.dumps({'architectures':{
+            'qwen2:siglip_vision_model':{'conv_version':'qwen2_base'}}}))
+        with patch.object(settings,'HXPROJECT_ROOT',str(root)),patch.object(settings,'TINYLLAVA_MODEL_PROFILES',str(profiles)):
+            self.assertEqual(resolve_source(str(native))['source'],str(native))
+            config['text_config']['model_type']='unsupported'
+            (native/'config.json').write_text(json.dumps(config))
+            self.assertFalse(supported_source(str(native)))
+
     def test_gpu_lock_conflict(self):
         with gpu_lease(0):
             with self.assertRaises(RuntimeError):

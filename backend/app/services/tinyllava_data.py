@@ -40,10 +40,11 @@ def inspect_zip(path, destination=None):
                 raise ValueError('Sample IDs must be nonempty unique strings')
             ids.add(sid)
             image = sample.get('image')
-            if not isinstance(image, str) or str(safe_name(image)) not in names:
-                raise ValueError(f'Missing image for {sid}')
-            if not image.startswith('images/') or z.getinfo(image).file_size > 20 * 1024 * 1024:
-                raise ValueError('Images must be inside images/ and at most 20 MiB each')
+            if image is not None:
+                if not isinstance(image, str) or str(safe_name(image)) not in names:
+                    raise ValueError(f'Missing image for {sid}')
+                if not image.startswith('images/') or z.getinfo(image).file_size > 20 * 1024 * 1024:
+                    raise ValueError('Images must be inside images/ and at most 20 MiB each')
             turns = sample.get('conversations')
             if not isinstance(turns, list) or len(turns) < 2 or len(turns) % 2:
                 raise ValueError('Conversations must contain human/gpt pairs')
@@ -52,8 +53,8 @@ def inspect_zip(path, destination=None):
                     raise ValueError('Conversation roles must alternate human/gpt')
                 if not isinstance(turn.get('value'), str) or not turn['value'].strip():
                     raise ValueError('Conversation text must be nonempty')
-            if turns[0]['value'].count('<image>') != 1 or any('<image>' in t['value'] for t in turns[1:]):
-                raise ValueError('Exactly one <image> is required in the first human turn')
+            if turns[0]['value'].count('<image>') != (1 if image is not None else 0) or any('<image>' in t['value'] for t in turns[1:]):
+                raise ValueError('Image samples require one first-turn <image>; text samples must not contain <image>')
         if destination is not None:
             destination.mkdir(parents=True, exist_ok=False)
             for entry in entries:
@@ -66,3 +67,58 @@ def inspect_zip(path, destination=None):
                         import shutil
                         shutil.copyfileobj(src, dst, 1024 * 1024)
         return samples
+
+
+def inspect_dataset(path, destination=None):
+    """Normalize supervised JSON/JSONL/CSV/TXT; plain unlabeled prose is rejected."""
+    import csv
+    import io
+    if path.suffix.lower() == '.zip':
+        return inspect_zip(path, destination)
+    if path.stat().st_size > 20 * 1024 * 1024:
+        raise ValueError('Text training data exceeds 20 MiB')
+    text = path.read_text(encoding='utf-8-sig')
+    try:
+        if path.suffix.lower() == '.json':
+            rows = json.loads(text)
+        elif path.suffix.lower() in ('.jsonl', '.txt'):
+            rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+        elif path.suffix.lower() == '.csv':
+            rows = list(csv.DictReader(io.StringIO(text)))
+        else:
+            raise ValueError('Use ZIP, JSON, JSONL, CSV or TXT containing JSONL records')
+    except (json.JSONDecodeError, UnicodeError) as exc:
+        raise ValueError('Supervised text requires conversations, prompt/response or instruction/output records; TXT must contain JSONL') from exc
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 10000:
+        raise ValueError('Training data must contain 1..10000 records')
+    samples = []
+    ids = set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or row.get('image') is not None:
+            raise ValueError('Text records must be objects without images; upload images in ZIP')
+        sid = str(row.get('id', index + 1))
+        if not sid or sid in ids:
+            raise ValueError('Sample IDs must be nonempty and unique')
+        ids.add(sid)
+        turns = row.get('conversations')
+        if turns is None:
+            prompt = row.get('prompt', row.get('instruction'))
+            answer = row.get('response', row.get('output'))
+            context = row.get('input', '')
+            if not isinstance(context, str):
+                raise ValueError('Instruction input must be text')
+            if context and isinstance(prompt, str):
+                prompt += '\n' + context
+            turns = [{'from': 'human', 'value': prompt}, {'from': 'gpt', 'value': answer}]
+        if not isinstance(turns, list) or len(turns) < 2 or len(turns) % 2:
+            raise ValueError('Conversations require human/gpt pairs')
+        for n, turn in enumerate(turns):
+            if (not isinstance(turn, dict) or turn.get('from') != ('human' if n % 2 == 0 else 'gpt')
+                or not isinstance(turn.get('value'), str) or not turn['value'].strip()
+                or '<image>' in turn['value']):
+                raise ValueError('Invalid supervised text conversation or image placeholder')
+        samples.append({'id': sid, 'conversations': turns})
+    if destination is not None:
+        destination.mkdir(parents=True, exist_ok=False)
+        (destination / 'train.json').write_text(json.dumps(samples, ensure_ascii=False), encoding='utf-8')
+    return samples
