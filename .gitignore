@@ -29,6 +29,16 @@ frontend/test-results/
 *.db
 *.sqlite
 *.sqlite3
+# SQLite runtime journals and sidecar files
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 backend/uploads/
 backend/models/
 llm_platform.db
