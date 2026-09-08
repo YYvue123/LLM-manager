@@ -422,7 +422,7 @@
               </el-button>
             </el-tag>
           </div>
-          <p v-else class="checkpoint-empty">本任务未保存 checkpoint（或 save_steps 大于实际训练步数）。</p>
+          <p v-else class="checkpoint-empty">本任务未找到可下载的 checkpoint。若实际训练步数小于「保存间隔步数」，旧版本可能不会生成中间目录；新版本会在训练结束时额外保存最终 checkpoint。</p>
         </div>
         <div class="detail-section">
           <h4>训练日志</h4>

@@ -184,6 +184,12 @@ def main():
         restore_trainable(spec["resume_from_checkpoint"])
     trainer.train(resume_from_checkpoint=spec.get("resume_from_checkpoint"))
     global_step=trainer.state.global_step
+    # Intermediate saves only fire at save_steps. Short runs (e.g. continued
+    # finetune on a tiny set) often finish before the first interval, so always
+    # materialize a final checkpoint-* the platform can list and download.
+    final_ckpt = Path(training_args.output_dir) / f'checkpoint-{global_step}'
+    if training_args.should_save and global_step > 0 and not final_ckpt.is_dir():
+        trainer._save_checkpoint(model, trial=None)
     barrier()
     if rank != 0:
         barrier()

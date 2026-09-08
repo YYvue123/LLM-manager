@@ -14,7 +14,7 @@ import traceback
 from sqlalchemy import select, update
 from app.config import settings
 from app.database import async_session, init_db
-from app.models import Task, TrainingRun, TrainingExport
+from app.models import Task, TrainingRun, TrainingExport, Notification
 from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
 from app.services.tinyllava_data import inspect_dataset
 from app.services.training_gpu import gpu_lease, free_gpus
@@ -26,6 +26,11 @@ CHILD = None
 def stopping(*_):
     global STOP
     STOP = True
+
+def list_checkpoint_steps(output: Path):
+    return sorted(int(p.name.split('-')[-1])
+                  for p in (output / 'adapter').glob('checkpoint-*')
+                  if p.name.split('-')[-1].isdigit())
 
 async def kill_group(proc):
     try:
@@ -54,9 +59,21 @@ async def finish(run_id, status, error='', code=None):
         task.error_message = error[-500:]
         if task.training_started_at:
             task.training_duration_seconds = (datetime.utcnow()-task.training_started_at).total_seconds()
+        output = Path(run.output_path) / 'output'
+        if output.exists():
+            task.checkpoint_steps = json.dumps(list_checkpoint_steps(output))
         if status == 'completed':
             task.progress = 100
             await enqueue_export(db, run)
+        if status in ('completed', 'failed') and task.created_by:
+            title = '训练任务完成' if status == 'completed' else '训练任务失败'
+            message = task.name if status == 'completed' else f'{task.name}\n原因: {error[-500:]}'
+            db.add(Notification(
+                user_id=task.created_by,
+                title=title,
+                message=message,
+                type='success' if status == 'completed' else 'error',
+            ))
         await db.commit()
 
 async def refresh(run_id, output, log, offset, history):
@@ -97,8 +114,7 @@ async def refresh(run_id, output, log, offset, history):
             with log.open('rb') as stream:
                 stream.seek(max(0,log.stat().st_size-65536))
                 task.logs = stream.read().decode('utf-8',errors='replace')
-        task.checkpoint_steps = json.dumps(sorted(int(p.name.split('-')[-1])
-            for p in (output/'adapter').glob('checkpoint-*') if p.name.split('-')[-1].isdigit()))
+        task.checkpoint_steps = json.dumps(list_checkpoint_steps(output))
         cancel = run.cancel_requested
         await db.commit()
     return offset, cancel
@@ -229,6 +245,13 @@ async def main():
                 run.status='failed'; run.failure_stage='worker_restart'
                 task=await db.get(Task,run.task_id)
                 task.status='failed'; task.error_message='Worker restarted; prior attempt retained'
+                if task.created_by:
+                    db.add(Notification(
+                        user_id=task.created_by,
+                        title='训练任务失败',
+                        message=f'{task.name}\n原因: Worker restarted; prior attempt retained',
+                        type='error',
+                    ))
             await db.commit()
             await recover_exports(db)
         while not STOP:

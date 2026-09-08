@@ -114,6 +114,14 @@ async def register_model(db, export, run, deploy):
     db.add(model); await db.flush()
     export.model_id=model.id; export.status='completed'; export.heartbeat=datetime.utcnow()
     task.created_model_id=model.id
+    if task.created_by:
+        from app.models import Notification
+        db.add(Notification(
+            user_id=task.created_by,
+            title='训练产物已导出',
+            message=f'{task.name} 已注册为模型 #{model.id}，可在微调模型中部署',
+            type='success',
+        ))
     await db.commit()
     return model.id
 
