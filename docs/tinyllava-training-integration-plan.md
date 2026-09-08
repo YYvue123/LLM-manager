@@ -1,6 +1,6 @@
 # TinyLLaVA Factory 真实训练接入计划
 
-日期：2026-09-08。状态：设计方案，尚未在 Ubuntu 安装或运行训练。
+日期：2026-09-08。状态：P0 已通过，进入 P1 实施。实测结果和复现命令见 `training/tinyllava/README.md`。
 
 ## 1. 推荐方案与范围
 
@@ -249,4 +249,4 @@ P0 必须先于大规模平台改造，尤其要验证 Qwen 模型加载与 LoRA
 
 用户提供的中文站点本次未能通过浏览工具读取，已以 TinyLLaVA 官方 GitHub 的 README、依赖声明、custom finetune、dataset、arguments 和 recipe 源码核对。网页读取于 2026-09-08，正式部署仍需锁定具体 commit。
 
-本计划结合当前 `E:/llm-manager` 和 `E:/HxProject` 的只读检查形成。未连接 Ubuntu，未安装依赖，未启动训练，也未证明某个模型/显卡配置已经通过实际验收。
+本计划结合当前 `E:/llm-manager` 和 `E:/HxProject` 的只读检查形成。以上是编写计划时的验证边界；后续实测结果以 `training/tinyllava/p0-report.json` 和阶段实施记录为准。

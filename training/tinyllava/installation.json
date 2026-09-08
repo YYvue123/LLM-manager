@@ -1,0 +1,18 @@
+{
+  "factory_commit": "1abc6ac5e76a68d0fd087a071b56da968e69ca9b",
+  "factory_root": "/data/HxProject/TinyLLaVA_Factory",
+  "python": "/data/HxProject/envs/tinyllava_factory/bin/python",
+  "python_version": "Python 3.10.21",
+  "torch": "2.0.1+cu117",
+  "cuda_runtime": "11.7",
+  "system_cuda_toolkit": "12.4",
+  "flash_attention": "2.5.7+cu118torch2.0cxx11abiFALSE",
+  "deepspeed": "0.14.0",
+  "gpu": "2 x RTX 4090",
+  "driver": "580.173.02",
+  "pip_check": "passed",
+  "both_gpu_flash_forward_backward": "passed",
+  "requires_training_job_validation": false,
+  "p0": "passed",
+  "factory_patch": "factory-compat.patch"
+}

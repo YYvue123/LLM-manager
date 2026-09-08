@@ -1,0 +1,4 @@
+# Compatibility constraints for the pinned Factory/Pydantic 1 environment.
+wandb==0.16.6
+setuptools==69.5.1
+huggingface-hub==0.23.5

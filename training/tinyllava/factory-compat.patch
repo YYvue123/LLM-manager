@@ -1,0 +1,7 @@
+diff --git a/tinyllava/training_recipe/lora_recipe.py b/tinyllava/training_recipe/lora_recipe.py
+index 96509f1..7a431f3 100644
+--- a/tinyllava/training_recipe/lora_recipe.py
++++ b/tinyllava/training_recipe/lora_recipe.py
+@@ -46 +46 @@ class LoRATrainingRecipe(BaseTrainingRecipe):
+-        if model.peft_config is None:
++        if getattr(model, "peft_config", None) is None:
