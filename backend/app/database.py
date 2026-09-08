@@ -44,6 +44,9 @@ async def init_db():
         EvalJudgement,
         EvalHumanReview,
         EvalSummary,
+        RoutingState,
+        RoutingLease,
+        RoutingAttempt,
     )
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

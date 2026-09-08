@@ -1,10 +1,31 @@
 <template>
   <div class="schedule-page">
     <div class="page-header">
-      <p class="page-desc">能力匹配 + 负载感知调度；根据输入文本进行语义路由与多模型协作链</p>
+      <p class="page-desc">按实时可用状态和请求并发选择模型，提供统一推理入口、故障切换与调用记录。</p>
     </div>
 
     <el-tabs v-model="activeTab">
+      <el-tab-pane label="统一推理" name="inference">
+        <el-card>
+          <el-alert title="只向已加载且可访问的模型转发。无匹配模型返回 503，并发已满返回 429；不会自动挤占训练 GPU 或部署模型。" type="info" :closable="false" />
+          <el-form label-width="110px" class="result-table">
+            <el-form-item label="选择策略"><el-select v-model="inferenceStrategy">
+              <el-option label="最少并发" value="least_busy" /><el-option label="轮询" value="round_robin" /><el-option label="固定优先级" value="priority" />
+            </el-select></el-form-item>
+            <el-form-item label="关键词规则"><el-switch v-model="inferenceRules" /><span class="form-hint">启用后按规则限定候选池；规则中的模型列表用作候选，不顺序串接回答。</span></el-form-item>
+            <el-form-item label="输入问题"><el-input v-model="inferenceText" type="textarea" :rows="4" maxlength="16000" /></el-form-item>
+            <el-form-item><el-button v-if="userStore.hasPermission('schedule:view') && userStore.hasPermission('model:inference')" type="primary" :loading="inferenceLoading" @click="runInference">调用模型</el-button></el-form-item>
+          </el-form>
+          <div v-if="inferenceResult">
+            <el-descriptions :column="2" border><el-descriptions-item label="实际模型">{{ inferenceResult.routing?.model_uid }}</el-descriptions-item><el-descriptions-item label="尝试次数">{{ inferenceResult.routing?.attempts }}</el-descriptions-item></el-descriptions>
+            <pre class="answer-text">{{ inferenceResult.choices?.[0]?.message?.content }}</pre>
+          </div>
+          <p class="form-hint">接口：POST /api/schedule/chat/completions；model=auto，支持多轮消息、data URL 图片与 stream=true。需要登录及推理权限。</p>
+        </el-card>
+        <el-card class="rules-card"><template #header><span>最近调用（不保存问题或回答正文）</span><el-button v-if="userStore.hasPermission('schedule:view')" link @click="loadRequests">刷新</el-button></template>
+          <el-table :data="requestHistory"><el-table-column prop="model_uid" label="实际模型" min-width="180" /><el-table-column prop="status" label="结果" width="130" /><el-table-column prop="latency_ms" label="耗时 ms" width="130" /><el-table-column prop="request_id" label="请求 ID" min-width="160" /></el-table>
+        </el-card>
+      </el-tab-pane>
       <!-- 能力调度 -->
       <el-tab-pane label="能力调度" name="schedule">
         <el-card>
@@ -21,10 +42,10 @@
               <el-option label="仅微调模型" value="finetuned" />
             </el-select>
             <el-input-number v-model="scheduleForm.max_vram_gb" placeholder="最大显存GB" :min="0" clearable style="width: 140px" />
-            <el-button type="primary" :loading="scheduleLoading" @click="runSchedule">调度</el-button>
+            <el-button v-if="userStore.hasPermission('schedule:view')" type="primary" :loading="scheduleLoading" @click="runSchedule">调度</el-button>
           </div>
           <div v-if="gpuLoad != null" class="gpu-load">
-            当前 GPU：平均利用率 <strong>{{ gpuLoad.avg_utilization }}%</strong>，共 {{ gpuLoad.gpu_count }} 张卡
+            <template v-if="gpuLoad.available">当前 GPU：平均利用率 <strong>{{ gpuLoad.avg_utilization }}%</strong>，共 {{ gpuLoad.gpu_count }} 张卡</template><span v-else>GPU 监控暂不可用</span>
           </div>
           <el-table v-if="scheduleResult" :data="scheduleResult.candidates" stripe class="result-table">
             <el-table-column prop="model_type" label="类型" width="100">
@@ -33,6 +54,7 @@
             <el-table-column prop="name" label="名称" min-width="160" />
             <el-table-column prop="version" label="版本" width="90" />
             <el-table-column prop="vram_gb" label="显存(GB)" width="100" />
+            <el-table-column prop="inflight" label="当前并发" width="100" /><el-table-column prop="latency_ms" label="平均耗时 ms" width="120" /><el-table-column prop="health" label="服务状态" width="120" /><el-table-column label="熔断" width="90"><template #default="{ row }">{{ row.circuit_open ? '冷却中' : '正常' }}</template></el-table-column>
             <el-table-column prop="deployed" label="已部署" width="90">
               <template #default="{ row }">{{ row.deployed ? '是' : '否' }}</template>
             </el-table-column>
@@ -47,8 +69,8 @@
         </el-card>
       </el-tab-pane>
 
-      <!-- 语义路由 -->
-      <el-tab-pane label="语义路由" name="route">
+      <!-- 关键词路由 -->
+      <el-tab-pane label="关键词路由" name="route">
         <el-card>
           <el-form label-width="90px">
             <el-form-item label="输入文本">
@@ -78,10 +100,10 @@
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 语义路由规则管理（仅在有权限时显示） -->
+    <!-- 关键词路由规则管理（仅在有权限时显示） -->
     <el-card v-if="userStore.hasPermission('capability:list')" class="rules-card">
       <template #header>
-        <span>语义路由规则</span>
+        <span>关键词路由规则</span>
         <el-button v-if="userStore.hasPermission('capability:create')" type="primary" size="small" @click="openRuleForm()">添加规则</el-button>
       </template>
       <el-table :data="routeRules" stripe size="small">
@@ -159,7 +181,25 @@ import { useUserStore } from '@/stores/user'
 import { scheduleApi, semanticRouteApi, capabilitiesApi, scenariosApi, baseModelsApi, modelsApi } from '@/api'
 
 const userStore = useUserStore()
-const activeTab = ref('schedule')
+const activeTab = ref('inference')
+const inferenceText = ref('')
+const inferenceStrategy = ref('least_busy')
+const inferenceRules = ref(false)
+const inferenceLoading = ref(false)
+const inferenceResult = ref(null)
+const requestHistory = ref([])
+async function loadRequests() {
+  try { requestHistory.value = (await scheduleApi.requests()).items || [] } catch { requestHistory.value = [] }
+}
+async function runInference() {
+  if (!inferenceText.value.trim()) return ElMessage.warning('请输入问题')
+  inferenceLoading.value = true
+  inferenceResult.value = null
+  try {
+    inferenceResult.value = await scheduleApi.chat({model:'auto',messages:[{role:'user',content:inferenceText.value.trim()}],strategy:inferenceStrategy.value,use_rules:inferenceRules.value})
+  } catch (e) { ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '调度调用失败') }
+  finally { inferenceLoading.value = false; await loadRequests() }
+}
 const capabilityOptions = ref([])
 const scenarioOptions = ref([])
 const scheduleForm = reactive({
@@ -335,6 +375,7 @@ async function deleteRule(id) {
 }
 
 onMounted(async () => {
+  await loadRequests()
   await loadOptions()
   await loadGpuLoad()
   await loadRouteRules()
@@ -349,6 +390,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.answer-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .page-header { margin-bottom: 16px; }
 .page-title { margin: 0 0 4px 0; font-size: 18px; }
 .page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; }

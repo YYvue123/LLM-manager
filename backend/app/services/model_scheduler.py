@@ -1,148 +1,85 @@
-"""
-模型调度服务：能力匹配 + 负载感知排序
-- 按能力/场景标签筛选基础模型与微调模型
-- 结合显存、部署状态与系统 GPU 负载排序候选
-"""
-from __future__ import annotations
-
+"""Live serving discovery, access-scoped capability filtering and request-load ranking."""
 import json
-from typing import Any
-
+import httpx
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from app.models import BaseModel as BaseModelRecord, FinetunedModel, ComputeNode
+from app.services.rbac import get_user_data_scope
+from app.services.real_model_env import xinference_endpoint
+from app.services.routing_runtime import snapshot
+from app.config import settings
 
-from app.models import BaseModel as BaseModelRecord, FinetunedModel
 
-
-def _parse_tags(s: str | None) -> list[str]:
-    if not s:
-        return []
+def _parse_tags(value):
     try:
-        out = json.loads(s)
-        return [str(x) for x in out] if isinstance(out, list) else []
-    except Exception:
-        return []
+        tags=json.loads(value or '[]')
+        return [str(x) for x in tags] if isinstance(tags,list) else []
+    except (ValueError,TypeError): return []
 
+async def serving_health():
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response=await client.get(xinference_endpoint()+'/v1/models');response.raise_for_status()
+            data=response.json()['data']
+            return {item['id']:item for item in data if isinstance(item,dict) and item.get('id')},True
+    except (httpx.HTTPError,ValueError,KeyError,TypeError): return {},False
 
-def _tags_contain(tags_json: str | None, required: list[str]) -> bool:
-    if not required:
-        return True
-    tag_list = _parse_tags(tags_json)
-    return all(r in tag_list for r in required)
-
-
-async def get_gpu_load_for_schedule() -> dict[str, Any]:
-    """获取当前 GPU 负载（用于调度排序），失败返回空"""
+async def get_gpu_load_for_schedule():
     try:
         from app.api.system_monitor import _get_gpu_info
-        gpu = await _get_gpu_info()
-        if not gpu.get("available") or not gpu.get("gpus"):
-            return {"avg_utilization": 0, "gpu_count": 0}
-        gpus = gpu["gpus"]
-        total = sum(g.get("utilization_percent") or 0 for g in gpus)
-        return {"avg_utilization": round(total / len(gpus), 1), "gpu_count": len(gpus)}
-    except Exception:
-        return {"avg_utilization": 0, "gpu_count": 0}
+        gpu=await _get_gpu_info();gpus=gpu.get('gpus',[]) if gpu.get('available') else []
+        if gpus: return dict(available=True,avg_utilization=round(sum(g.get('utilization_percent') or 0 for g in gpus)/len(gpus),1),gpu_count=len(gpus))
+    except Exception: pass
+    return dict(available=False,avg_utilization=None,gpu_count=0)
 
-
-async def search_candidates(
-    db: AsyncSession,
-    capability_codes: list[str] | None = None,
-    scenario_codes: list[str] | None = None,
-    source: str = "both",  # base, finetuned, both
-    max_vram_gb: float | None = None,
-    limit: int = 20,
-) -> list[dict]:
-    """
-    按能力/场景筛选模型候选，返回基础模型与/或微调模型。
-    不按负载排序，仅筛选。
-    """
-    capability_codes = capability_codes or []
-    scenario_codes = scenario_codes or []
-    out: list[dict] = []
-
-    if source in ("base", "both"):
-        q = select(BaseModelRecord)
-        result = await db.execute(q)
-        for m in result.scalars().all():
-            if not _tags_contain(getattr(m, "capability_tags", None), capability_codes):
+async def search_candidates(db,capability_codes=None,scenario_codes=None,source='both',max_vram_gb=None,limit=20,current=None):
+    scope=await get_user_data_scope(db,current) if current else 'all'
+    loaded,reachable=await serving_health()
+    nodes={n.id:n for n in (await db.scalars(select(ComputeNode))).all()}
+    out=[];seen={}
+    for kind,cls in [('finetuned',FinetunedModel),('base',BaseModelRecord)]:
+        if source not in ('both',kind): continue
+        query=select(cls).order_by(cls.id)
+        if scope=='own':
+            query=query.where((cls.created_by==current.id)|(cls.created_by.is_(None))) if kind=='base' else query.where(cls.created_by==current.id)
+        for model in (await db.scalars(query)).all():
+            capabilities=_parse_tags(model.capability_tags);scenarios=_parse_tags(model.scenario_tags)
+            if not set(capability_codes or []).issubset(capabilities) or not set(scenario_codes or []).issubset(scenarios): continue
+            vram=model.vram_gb
+            if max_vram_gb is not None and (vram is None or vram>max_vram_gb): continue
+            try: config=json.loads(model.deploy_config_json or '{}')
+            except (ValueError,TypeError): config={}
+            uid=model.serving_name or config.get('model_uid') or ''
+            if uid and uid in seen:
+                seen[uid]['model_refs'].append({'model_type':kind,'id':model.id})
                 continue
-            if not _tags_contain(getattr(m, "scenario_tags", None), scenario_codes):
-                continue
-            vram = getattr(m, "vram_gb", None)
-            if max_vram_gb is not None and vram is not None and vram > max_vram_gb:
-                continue
-            out.append({
-                "model_type": "base",
-                "id": m.id,
-                "name": m.name,
-                "version": getattr(m, "version", ""),
-                "vram_gb": vram,
-                "quantization_type": getattr(m, "quantization_type", "") or "",
-                "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
-                "capability_tags": _parse_tags(getattr(m, "capability_tags", None)),
-                "scenario_tags": _parse_tags(getattr(m, "scenario_tags", None)),
-                "deployed": False,
-                "endpoint": None,
-            })
-            if len(out) >= limit:
-                return out
+            node=nodes.get(getattr(model,'deployed_node_id',None))
+            node_ok=not getattr(model,'deployed_node_id',None) or (node is not None and node.status=='online')
+            live=loaded.get(uid,{})
+            ready=bool(live) and node_ok
+            ability=live.get('model_ability',[])
+            out.append(dict(model_type=kind,id=model.id,name=model.name,version=model.version,
+                uid=uid,vram_gb=vram,quantization_type=model.quantization_type,hardware_type=model.hardware_type,
+                capability_tags=capabilities,scenario_tags=scenarios,deployed=bool(live),ready=ready,
+                health='ready' if ready else ('unknown' if not reachable else 'node_offline' if not node_ok else 'not_loaded'),
+                supports_vision='vision' in ability,context_length=live.get('context_length') or config.get('context_length'),
+                prompt_template_id=getattr(model,'prompt_template_id',None),endpoint=None,model_refs=[{'model_type':kind,'id':model.id}]))
+            if uid: seen[uid]=out[-1]
+    states=await snapshot([item['uid'] for item in out if item['uid']])
+    for item in out:
+        item.update(states.get(item['uid'],dict(inflight=0,circuit_open=False,last_selected=0,latency_ms=0,successes=0,errors=0)))
+        item['capacity']=max(1,settings.ROUTING_MAX_INFLIGHT_PER_MODEL)
+        item['available']=item['ready'] and not item['circuit_open'] and item['inflight']<item['capacity']
+    return out if limit is None else out[:limit]
 
-    if source in ("finetuned", "both"):
-        q = select(FinetunedModel)
-        result = await db.execute(q)
-        for m in result.scalars().all():
-            if not _tags_contain(getattr(m, "capability_tags", None), capability_codes):
-                continue
-            if not _tags_contain(getattr(m, "scenario_tags", None), scenario_codes):
-                continue
-            vram = getattr(m, "vram_gb", None)
-            if max_vram_gb is not None and vram is not None and vram > max_vram_gb:
-                continue
-            out.append({
-                "model_type": "finetuned",
-                "id": m.id,
-                "name": m.name,
-                "version": getattr(m, "version", ""),
-                "vram_gb": vram,
-                "quantization_type": getattr(m, "quantization_type", "") or "",
-                "hardware_type": getattr(m, "hardware_type", "nvidia") or "nvidia",
-                "capability_tags": _parse_tags(getattr(m, "capability_tags", None)),
-                "scenario_tags": _parse_tags(getattr(m, "scenario_tags", None)),
-                "deployed": bool(getattr(m, "deployed", False)),
-                "endpoint": getattr(m, "endpoint", None) or None,
-            })
-            if len(out) >= limit:
-                return out
+def rank_candidates(items,strategy='least_busy'):
+    def score(item):
+        prefix=(not item['available'],not item['ready'])
+        if strategy=='round_robin': return (*prefix,item['last_selected'],item['uid'])
+        if strategy=='priority': return (*prefix,item['id'],item['uid'])
+        return (*prefix,item['inflight'],item['last_selected'],item['uid'])
+    return sorted(items,key=score)
 
-    return out
-
-
-async def schedule_rank(
-    db: AsyncSession,
-    capability_codes: list[str] | None = None,
-    scenario_codes: list[str] | None = None,
-    source: str = "both",
-    max_vram_gb: float | None = None,
-    top_k: int = 5,
-) -> dict:
-    """
-    能力匹配 + 负载感知排序：返回排序后的候选列表与当前 GPU 负载。
-    排序规则：已部署优先 -> 显存小的优先。
-    """
-    candidates = await search_candidates(db, capability_codes, scenario_codes, source, max_vram_gb, limit=top_k * 3)
-    load_info = await get_gpu_load_for_schedule()
-
-    def score(item: dict) -> tuple:
-        deployed = 1 if item.get("deployed") else 0
-        vram = item.get("vram_gb")
-        vram_val = float(vram) if vram is not None else 999.0
-        return (-deployed, vram_val)
-
-    candidates.sort(key=score)
-    ranked = candidates[:top_k]
-    return {
-        "candidates": ranked,
-        "gpu_load": load_info,
-        "total_matched": len(candidates),
-    }
+async def schedule_rank(db,capability_codes=None,scenario_codes=None,source='both',max_vram_gb=None,top_k=5,current=None,strategy='least_busy'):
+    candidates=await search_candidates(db,capability_codes,scenario_codes,source,max_vram_gb,limit=None,current=current)
+    return dict(candidates=rank_candidates(candidates,strategy)[:top_k],gpu_load=await get_gpu_load_for_schedule(),
+        total_matched=len(candidates),ready_count=sum(item['available'] for item in candidates),strategy=strategy)
