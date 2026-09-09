@@ -8,7 +8,7 @@
     </div>
     <el-card>
       <div class="toolbar">
-        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px">
+        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px" @change="handleStatusChange">
           <el-option label="全部" value="" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
@@ -16,7 +16,7 @@
           <el-option label="失败" value="failed" />
           <el-option label="已取消" value="cancelled" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
+        <el-button type="primary" plain @click="loadData">刷新</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
@@ -32,7 +32,7 @@
         <el-table-column prop="dataset_name" label="评估集" width="140" />
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <el-tag :type="statusType(row.status)">{{ evalStatusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="progress" label="进度" width="120">
@@ -91,6 +91,7 @@ import { useUserStore } from '@/stores/user'
 import { evaluationsApi, datasetsApi, modelsApi, tasksApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
+import { evalStatusLabel, statusTagType } from '@/utils/status'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -112,8 +113,12 @@ const createBestCheckpointStep = ref(null)
 let listPollTimer = null
 
 function statusType(s) {
-  const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger', cancelled: 'info' }
-  return map[s] || 'info'
+  return statusTagType(s)
+}
+
+function handleStatusChange() {
+  page.value = 1
+  loadData()
 }
 
 function formatDate(s) {

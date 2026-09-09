@@ -9,37 +9,30 @@ export const MENU_GROUPS = [
     ]
   },
   {
-    index: 'assets',
-    title: '数据与模型',
+    index: 'train-flow',
+    title: '数据与训练',
     icon: 'FolderOpened',
     children: [
       { index: '/datasets', title: '数据集', icon: 'FolderOpened', permission: 'dataset:list' },
       { index: '/base-models', title: '基础模型', icon: 'Connection', permission: 'base_model:list' },
-      { index: '/models', title: '微调完成的模型', icon: 'Box', permission: 'model:list' },
-      { index: '/prompt-templates', title: '提示词模板管理', icon: 'Document', permission: 'prompt_template:list' }
-    ]
-  },
-  {
-    index: 'training',
-    title: '训练与实验',
-    icon: 'VideoPlay',
-    children: [
-      { index: '/tasks', title: '训练任务管理', icon: 'VideoPlay', permission: 'task:list' },
+      { index: '/tasks', title: '训练任务', icon: 'VideoPlay', permission: 'task:list' },
       {
         index: '/experiments',
-        title: '实验对比管理',
+        title: '实验对比',
         icon: 'Grid',
         permission: ['experiment:list', 'task_template:list']
       }
     ]
   },
   {
-    index: 'evaluation',
-    title: '模型评估',
-    icon: 'DataLine',
+    index: 'model-eval',
+    title: '模型与评估',
+    icon: 'Box',
     children: [
-      { index: '/evaluations', title: '自动化模型评估', icon: 'DataLine', permission: 'model:evaluate', match: '/evaluations' },
-      { index: '/comparative-eval', title: '人工模型评估', icon: 'Histogram', permission: 'model:comparative_eval', match: '/comparative-eval' }
+      { index: '/models', title: '微调模型', icon: 'Box', permission: 'model:list' },
+      { index: '/prompt-templates', title: '提示词', icon: 'Document', permission: 'prompt_template:list' },
+      { index: '/evaluations', title: '自动评估', icon: 'DataLine', permission: 'model:evaluate', match: '/evaluations' },
+      { index: '/comparative-eval', title: '人工评估', icon: 'Histogram', permission: 'model:comparative_eval', match: '/comparative-eval' }
     ]
   },
   {
@@ -70,8 +63,7 @@ export const MENU_GROUPS = [
       { index: '/permissions', title: '权限管理', icon: 'Key', permission: 'role:list' },
       { index: '/notifications', title: '通知管理', icon: 'Bell', permission: 'notification:list' },
       { index: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'audit:list' },
-      { index: '/api-docs', title: '接口文档', icon: 'DocumentCopy', permission: null },
-      { index: '/profile', title: '个人中心', icon: 'User', permission: null }
+      { index: '/api-docs', title: '接口文档', icon: 'DocumentCopy', permission: null }
     ]
   }
 ]

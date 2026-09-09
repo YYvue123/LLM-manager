@@ -2,7 +2,7 @@
   <div class="login-page">
     <div class="login-box">
       <div class="login-header">
-        <el-icon :size="48" color="#409eff"><Cpu /></el-icon>
+        <el-icon :size="48" color="#6366f1"><Cpu /></el-icon>
         <h1>LLM 微调平台</h1>
         <p>企业内部大模型微调管理系统</p>
       </div>

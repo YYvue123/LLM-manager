@@ -44,7 +44,7 @@ def _parse_int_list(s: str | None) -> list[int]:
 
 
 # 视为正在占用 GPU 的训练任务状态
-ACTIVE_TASK_STATUSES = ("pending", "running")
+ACTIVE_TASK_STATUSES = ("pending", "preparing", "running", "finalizing", "stopping")
 
 
 async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int, dict]:

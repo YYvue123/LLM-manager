@@ -13,7 +13,8 @@ export const authApi = {
 export const dashboardApi = {
   getStats: () => request.get('/dashboard/stats'),
   getTaskTrend: () => request.get('/dashboard/task-trend'),
-  getGpuUsage: () => request.get('/dashboard/gpu-usage')
+  getGpuUsage: () => request.get('/dashboard/gpu-usage'),
+  getWorkbench: () => request.get('/dashboard/workbench')
 }
 
 // 数据集

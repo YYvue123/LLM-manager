@@ -1,7 +1,12 @@
 <template>
   <div class="tasks-page">
-    <div class="page-header" style="justify-content: flex-end">
-      <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="showCreate = true">
+    <div v-if="!showCreate">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">训练任务</h2>
+        <p class="page-desc">创建、跟踪与复用微调任务</p>
+      </div>
+      <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         创建任务
       </el-button>
@@ -14,7 +19,7 @@
           clearable
           style="width: 220px"
         />
-        <el-select v-model="statusFilter" placeholder="状态筛选" clearable style="width: 120px">
+        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 140px">
           <el-option label="全部状态" value="" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
@@ -25,6 +30,14 @@
           <el-option label="已完成" value="completed" />
           <el-option label="失败" value="failed" />
         </el-select>
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+        <el-button type="primary" link @click="showExtraCols = !showExtraCols">
+          {{ showExtraCols ? '精简列' : '更多列' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="gpuFilter" placeholder="GPU 数量" clearable style="width: 110px">
           <el-option label="全部" value="" />
           <el-option v-for="n in 8" :key="n" :label="`${n} 卡`" :value="n" />
@@ -50,31 +63,30 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
-          <EmptyState type="task" action-text="创建任务" :show-action="userStore.hasPermission('task:create')" @action="showCreate = true" />
+          <EmptyState type="task" action-text="创建任务" :show-action="userStore.hasPermission('task:create')" @action="openCreate" />
         </template>
-        <el-table-column prop="id" label="ID" width="80" sortable="custom" />
+        <el-table-column v-if="showExtraCols" prop="id" label="ID" width="80" sortable="custom" />
         <el-table-column prop="name" label="名称" min-width="160" sortable="custom" />
-        <el-table-column prop="source_name" label="训练源" width="200">
+        <el-table-column v-if="showExtraCols" prop="source_name" label="训练源" width="160">
           <template #default="{ row }">{{ row.source_name || '-' }}</template>
         </el-table-column>
         <el-table-column prop="dataset_name" label="数据集" width="120">
           <template #default="{ row }">{{ row.dataset_name || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="val_dataset_name" label="验证集" width="120">
+        <el-table-column v-if="showExtraCols" prop="val_dataset_name" label="验证集" width="120">
           <template #default="{ row }">{{ row.val_dataset_name || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="experiment_name" label="实验" width="100">
+        <el-table-column v-if="showExtraCols" prop="experiment_name" label="实验" width="100">
           <template #default="{ row }">{{ row.experiment_name || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="gpu_count" label="GPU 数量" width="100" sortable="custom" />
-        <el-table-column prop="assigned_node_name" label="分配节点" width="120">
+        <el-table-column prop="gpu_count" label="GPU" width="80" sortable="custom" />
+        <el-table-column v-if="showExtraCols" prop="assigned_node_name" label="分配节点" width="120">
           <template #default="{ row }">{{ row.assigned_node_name || '-' }}</template>
         </el-table-column>
-        <el-table-column label="分配 GPU" width="160">
+        <el-table-column v-if="showExtraCols" label="分配 GPU" width="160">
           <template #default="{ row }">
             <span v-if="row.assigned_gpu_indexes && row.assigned_gpu_indexes.length">
               <el-tag v-for="i in row.assigned_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
@@ -82,50 +94,51 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="120" sortable="custom">
+        <el-table-column prop="status" label="状态" width="130" sortable="custom">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <el-tag :type="statusType(row.status)">{{ taskStatusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="progress" label="进度" width="180" sortable="custom">
+        <el-table-column prop="progress" label="进度" width="140" sortable="custom">
           <template #default="{ row }">
             <el-progress :percentage="Math.round(row.progress)" :status="['failed', 'cancelled'].includes(row.status) ? 'exception' : undefined" />
           </template>
         </el-table-column>
-        <el-table-column label="推理模型" width="140">
+        <el-table-column v-if="showExtraCols" label="推理模型" width="140">
           <template #default="{ row }">
             <span v-if="row.export?.model_id">模型 #{{ row.export.model_id }}</span>
-            <span v-else-if="row.export">{{ row.export.status }}</span>
+            <span v-else-if="row.export">{{ exportStatusLabel(row.export.status) }}</span>
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="training_duration_display" label="训练时长" width="110">
+        <el-table-column v-if="showExtraCols" prop="training_duration_display" label="训练时长" width="110">
           <template #default="{ row }">{{ row.training_duration_display || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+        <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column prop="created_by_username" label="创建人" width="100">
+        <el-table-column v-if="showExtraCols" prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="340" fixed="right">
+        <el-table-column label="操作" width="168" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button link type="primary" @click="openCommandDialog(row)">查看命令</el-button>
-            <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="handleCopy(row)">复制</el-button>
-            <el-button v-if="userStore.hasPermission('task:create') && ['failed', 'cancelled'].includes(row.status)" link type="success" :loading="retryingId === row.id" @click="handleRetry(row)">重试</el-button>
             <el-button v-if="userStore.hasPermission('task:stop') && (row.status === 'running' || (row.training_backend === 'tinyllava' && ['pending', 'preparing', 'finalizing'].includes(row.status)))" link type="warning" @click="handleStop(row)">停止</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('task:delete') && row.training_backend !== 'tinyllava' && ['pending','failed'].includes(row.status)"
-              title="确定要删除该任务吗？"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              @confirm="handleDelete(row)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
+            <el-dropdown trigger="click">
+              <el-button link type="primary">更多</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="openCommandDialog(row)">查看命令</el-dropdown-item>
+                  <el-dropdown-item v-if="userStore.hasPermission('task:create')" @click="handleCopy(row)">复制</el-dropdown-item>
+                  <el-dropdown-item v-if="userStore.hasPermission('task:create') && ['failed', 'cancelled'].includes(row.status)" @click="handleRetry(row)">重试</el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="userStore.hasPermission('task:delete') && row.training_backend !== 'tinyllava' && ['pending','failed'].includes(row.status)"
+                    divided
+                    @click="handleDelete(row)"
+                  >删除</el-dropdown-item>
+                </el-dropdown-menu>
               </template>
-            </el-popconfirm>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -139,10 +152,25 @@
         @change="loadData"
       />
     </el-card>
+    </div>
 
-    <!-- 创建任务弹窗 -->
-    <el-dialog v-model="showCreate" title="创建训练任务" width="640px" @close="resetCreate">
-      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px">
+    <!-- 创建任务向导 -->
+    <div v-else class="create-wizard">
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">创建训练任务</h2>
+          <p class="page-desc">分步填写资源与超参，确认后再提交</p>
+        </div>
+        <el-button @click="cancelCreate">返回列表</el-button>
+      </div>
+      <el-card>
+        <el-steps :active="createStep" finish-status="success" align-center class="wizard-steps">
+          <el-step title="资源与占卡" />
+          <el-step title="训练超参" />
+          <el-step title="确认提交" />
+        </el-steps>
+        <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="120px" class="wizard-form">
+          <div v-show="createStep === 0">
         <el-divider content-position="left">基本配置</el-divider>
         <el-form-item label="任务名称" prop="name">
           <el-input v-model="createForm.name" placeholder="请输入任务名称" />
@@ -210,7 +238,9 @@
             <div class="gpu-tip">需勾选 {{ createForm.gpu_count }} 张 GPU；不勾选则由节点内部调度</div>
           </div>
         </el-form-item>
+          </div>
 
+          <div v-show="createStep === 1">
         <el-divider content-position="left">训练超参数</el-divider>
         <div class="preset-row">
           <span class="preset-label">预设配置：</span>
@@ -314,13 +344,36 @@
             <span>预计耗时：约 {{ estimateResult.estimated_time_minutes }} 分钟</span>
           </div>
         </div>
+          </div>
+
+          <div v-show="createStep === 2" class="wizard-review">
+            <el-descriptions :column="2" border>
+              <el-descriptions-item label="任务名称">{{ createForm.name || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="训练源">{{ createSourceLabel }}</el-descriptions-item>
+              <el-descriptions-item label="数据集">{{ datasets.find((d) => d.id === createForm.dataset_id)?.name || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="验证集">{{ datasets.find((d) => d.id === createForm.val_dataset_id)?.name || '按划分比例' }}</el-descriptions-item>
+              <el-descriptions-item label="实验分组">{{ experimentOptions.find((e) => e.id === createForm.experiment_id)?.name || '不指定' }}</el-descriptions-item>
+              <el-descriptions-item label="GPU">{{ createForm.gpu_count }} 卡 · {{ computeNodeOptions.find((n) => n.id === createForm.assigned_node_id)?.name || '自动分配' }}</el-descriptions-item>
+              <el-descriptions-item v-if="createForm.assigned_gpu_indexes.length" label="指定 GPU" :span="2">
+                GPU {{ createForm.assigned_gpu_indexes.join(', ') }}
+              </el-descriptions-item>
+              <el-descriptions-item v-if="estimateResult" label="预估" :span="2">
+                单卡约 {{ estimateResult.vram_per_gpu_gb }} GB · {{ estimateResult.estimated_steps }} 步 · {{ estimateResult.estimated_time_minutes }} 分钟
+              </el-descriptions-item>
+            </el-descriptions>
+          </div>
       </el-form>
-      <template #footer>
-        <el-button @click="showCreate = false">取消</el-button>
-        <el-button plain @click="openSaveTemplate">保存为模板</el-button>
-        <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
-      </template>
-    </el-dialog>
+      <div class="wizard-footer">
+        <el-button @click="cancelCreate">取消</el-button>
+        <el-button v-if="createStep > 0" @click="createStep -= 1">上一步</el-button>
+        <el-button v-if="createStep < 2" type="primary" @click="nextCreateStep">下一步</el-button>
+        <template v-else>
+          <el-button plain @click="openSaveTemplate">保存为模板</el-button>
+          <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+        </template>
+      </div>
+      </el-card>
+    </div>
 
     <el-dialog v-model="showSaveTemplate" title="保存为任务模板" width="400px">
       <el-form ref="saveTplFormRef" :model="saveTplForm" label-width="80px">
@@ -343,7 +396,7 @@
         <el-descriptions :column="2" border class="detail-desc full-content" label-align="left" :label-width="100">
           <el-descriptions-item label="任务名称">{{ detail.name }}</el-descriptions-item>
           <el-descriptions-item label="状态">
-            <el-tag :type="statusType(detail.status)">{{ detail.status }}</el-tag>
+            <el-tag :type="statusType(detail.status)">{{ taskStatusLabel(detail.status) }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="训练源">{{ detail.source_name }}</el-descriptions-item>
           <el-descriptions-item label="数据集">{{ detail.dataset_name || '-' }}</el-descriptions-item>
@@ -363,7 +416,7 @@
         </el-descriptions>
         <div v-if="detail.training_backend === 'tinyllava'" class="detail-section">
           <h4>推理模型导出</h4>
-          <p>状态：{{ detail.export?.status || '未导出' }} <span v-if="detail.export"> · 第 {{ detail.export.attempt }} 次导出</span></p>
+          <p>状态：{{ exportStatusLabel(detail.export?.status) }} <span v-if="detail.export"> · 第 {{ detail.export.attempt }} 次导出</span></p>
           <p v-if="detail.export?.model_id">已注册模型 #{{ detail.export.model_id }}，可在模型管理中部署。</p>
           <el-alert v-if="detail.export?.error_message" :title="detail.export.error_message" type="error" :closable="false" />
           <el-button v-if="userStore.hasPermission('task:create') && detail.status === 'completed' && (!detail.export || ['failed', 'cancelled'].includes(detail.export.status))" @click="exportTaskModel">{{ detail.export ? '重试导出（不重新训练）' : '导出推理模型' }}</el-button>
@@ -477,13 +530,14 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
-import { DocumentCopy, QuestionFilled } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { DocumentCopy, QuestionFilled, Plus } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi, evaluationsApi, computeNodesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
+import { taskStatusLabel, exportStatusLabel, statusTagType } from '@/utils/status'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -504,6 +558,11 @@ const creatorOptions = ref([])
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const showExtraCols = ref(false)
+const createStep = ref(0)
+const listReady = ref(false)
+let searchTimer = null
 
 const showCreate = ref(false)
 const createFormRef = ref()
@@ -562,8 +621,39 @@ const checkpointEvalDatasets = ref([])
 const checkpointEvalSubmitting = ref(false)
 
 function statusType(s) {
-  const map = { pending: 'info', preparing: 'warning', running: 'warning', finalizing: 'warning', stopping: 'warning', cancelled: 'info', completed: 'success', failed: 'danger' }
-  return map[s] || 'info'
+  return statusTagType(s)
+}
+
+const createSourceLabel = computed(() => {
+  if (createForm.source_type === 'base') {
+    const m = baseModels.value.find((x) => x.id === createForm.source_id)
+    return m ? `${m.name} (${m.version})` : '-'
+  }
+  const m = finetunedModels.value.find((x) => x.id === createForm.source_id)
+  return m ? `${m.name} ${m.version}` : '-'
+})
+
+function openCreate() {
+  resetCreate()
+  createStep.value = 0
+  showCreate.value = true
+}
+
+function cancelCreate() {
+  showCreate.value = false
+  createStep.value = 0
+  resetCreate()
+}
+
+async function nextCreateStep() {
+  if (createStep.value === 0) {
+    try {
+      await createFormRef.value.validateField(['name', 'source_type', 'source_id', 'dataset_id'])
+    } catch {
+      return
+    }
+  }
+  createStep.value += 1
 }
 
 function handleQuery() {
@@ -871,6 +961,7 @@ async function submitCreate() {
     })
     ElMessage.success('任务已创建')
     showCreate.value = false
+    createStep.value = 0
     loadData()
   } catch (e) {
     ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '创建失败')
@@ -1065,11 +1156,17 @@ async function handleCopy(row) {
     ? { ...defaults, ...full.training_config }
     : { ...defaults }
   selectedPreset.value = 'custom'
+  createStep.value = 0
   showCreate.value = true
 }
 
 async function handleDelete(row) {
   try {
+    await ElMessageBox.confirm('确定要删除该任务吗？', '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
     await tasksApi.delete(row.id)
     ElMessage.success('删除成功')
     if (showDetail.value && detail.value?.id === row.id) showDetail.value = false
@@ -1085,9 +1182,29 @@ watch(
   { deep: true }
 )
 
+watch(
+  () => [statusFilter.value, gpuFilter.value, experimentFilter.value, creatorFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
+})
+
 onMounted(async () => {
+  if (route.query.status) statusFilter.value = String(route.query.status)
   loadData()
   await loadOptions()
+  listReady.value = true
   const fromTpl = route.query.fromTemplate
   const detailId = route.query.detail
   if (fromTpl) {
@@ -1104,6 +1221,7 @@ onMounted(async () => {
         createForm.training_config = { ...createForm.training_config, ...cfg.training_config }
       }
       createForm.name = ''
+      createStep.value = 0
       showCreate.value = true
     } catch (_) {
       ElMessage.error('模板加载失败')
@@ -1128,15 +1246,35 @@ onUnmounted(() => {
   margin-bottom: 20px;
 }
 .toolbar {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
-.toolbar > * { flex-shrink: 0; }
+.toolbar-more {
+  margin-bottom: 16px;
+  padding-top: 4px;
+}
+.create-wizard .wizard-steps {
+  margin-bottom: 24px;
+}
+.wizard-form {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.wizard-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+.wizard-review {
+  max-width: 800px;
+  margin: 0 auto;
+}
 .tasks-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 .estimate-box {

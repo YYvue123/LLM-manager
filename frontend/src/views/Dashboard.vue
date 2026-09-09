@@ -1,66 +1,61 @@
 <template>
   <div class="dashboard">
-    <!-- 概览卡片 -->
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">工作台</h2>
+        <p class="page-desc">关注运行中的任务、GPU 占用和待部署模型</p>
+      </div>
+    </div>
+
     <el-row :gutter="16" class="stats-row">
       <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="goTasks({ status: 'running' })">
           <div class="stat-content">
-            <el-icon :size="36" color="#409eff"><User /></el-icon>
-            <div>
-              <div class="stat-value">{{ stats.total_users }}</div>
-              <div class="stat-label">总用户数</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <el-icon :size="36" color="#909399"><VideoPlay /></el-icon>
-            <div>
-              <div class="stat-value">{{ stats.total_tasks }}</div>
-              <div class="stat-label">总任务数</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <el-icon :size="36" color="#e6a23c"><Loading /></el-icon>
+            <el-icon :size="32" color="var(--color-warning)"><Loading /></el-icon>
             <div>
               <div class="stat-value">{{ stats.running_tasks }}</div>
-              <div class="stat-label">运行中</div>
+              <div class="stat-label">进行中任务</div>
             </div>
           </div>
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="goTasks({ status: 'failed' })">
           <div class="stat-content">
-            <el-icon :size="36" color="#67c23a"><CircleCheck /></el-icon>
-            <div>
-              <div class="stat-value">{{ stats.completed_tasks }}</div>
-              <div class="stat-label">成功任务</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <el-icon :size="36" color="#f56c6c"><CircleClose /></el-icon>
+            <el-icon :size="32" color="var(--color-danger)"><CircleClose /></el-icon>
             <div>
               <div class="stat-value">{{ stats.failed_tasks }}</div>
-              <div class="stat-label">失败任务</div>
+              <div class="stat-label">失败待处理</div>
             </div>
           </div>
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="goModels({ deployed: 'false' })">
           <div class="stat-content">
-            <el-icon :size="36" color="#909399"><FolderOpened /></el-icon>
+            <el-icon :size="32" color="var(--color-primary)"><Box /></el-icon>
+            <div>
+              <div class="stat-value">{{ stats.undeployed_models }}</div>
+              <div class="stat-label">待部署模型</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8" :lg="4">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="goModels({ deployed: 'true' })">
+          <div class="stat-content">
+            <el-icon :size="32" color="var(--color-success)"><Promotion /></el-icon>
+            <div>
+              <div class="stat-value">{{ stats.deployed_models }}</div>
+              <div class="stat-label">已部署</div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8" :lg="4">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="router.push('/datasets')">
+          <div class="stat-content">
+            <el-icon :size="32" color="var(--color-info)"><FolderOpened /></el-icon>
             <div>
               <div class="stat-value">{{ stats.total_datasets }}</div>
               <div class="stat-label">数据集</div>
@@ -68,58 +63,149 @@
           </div>
         </el-card>
       </el-col>
-    </el-row>
-
-    <el-row :gutter="16" class="stats-row">
-      <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card shadow="hover" class="stat-card">
+      <el-col :xs="24" :sm="12" :md="8" :lg="4">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="router.push('/compute-nodes')">
           <div class="stat-content">
-            <el-icon :size="36" color="#409eff"><Box /></el-icon>
+            <el-icon :size="32" color="var(--color-primary)"><Cpu /></el-icon>
             <div>
-              <div class="stat-value">{{ stats.total_models }}</div>
-              <div class="stat-label">微调模型总数</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <el-icon :size="36" color="#67c23a"><Promotion /></el-icon>
-            <div>
-              <div class="stat-value">{{ stats.deployed_models }}</div>
-              <div class="stat-label">已部署模型</div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-content">
-            <el-icon :size="36" color="#909399"><Connection /></el-icon>
-            <div>
-              <div class="stat-value">{{ stats.total_base_models }}</div>
-              <div class="stat-label">基础模型</div>
+              <div class="stat-value">{{ workbench.gpu_used }}/{{ workbench.gpu_total }}</div>
+              <div class="stat-label">GPU 占用</div>
             </div>
           </div>
         </el-card>
       </el-col>
     </el-row>
 
-    <!-- 图表区域 -->
+    <el-card class="matrix-card" shadow="hover">
+      <template #header>
+        <div class="card-head">
+          <span>GPU 占用矩阵</span>
+          <span class="card-head-hint">训练任务与已部署模型按卡展示，空闲格可点进算力节点</span>
+        </div>
+      </template>
+      <div v-if="workbench.gpu_matrix?.length" class="gpu-matrix">
+        <div v-for="node in workbench.gpu_matrix" :key="node.id" class="matrix-node">
+          <div class="matrix-node-head">
+            <router-link class="matrix-node-name" :to="'/compute-nodes'">{{ node.name }}</router-link>
+            <el-tag size="small" :type="node.status === 'online' ? 'success' : 'info'">
+              {{ node.status === 'online' ? '在线' : node.status === 'maintenance' ? '维护' : '离线' }}
+            </el-tag>
+            <span class="matrix-used">{{ node.gpu_used }}/{{ node.device_count }}</span>
+          </div>
+          <div class="matrix-gpus">
+            <div
+              v-for="g in node.gpus"
+              :key="`${node.id}-${g.index}`"
+              class="gpu-cell"
+              :class="g.busy ? 'is-busy' : 'is-free'"
+            >
+              <div class="gpu-cell-idx">GPU {{ g.index }}</div>
+              <div v-if="g.occupants.length" class="gpu-cell-body">
+                <div v-for="(o, oi) in g.occupants" :key="oi" class="gpu-occupant">
+                  <el-tag size="small" :type="o.kind === 'task' ? 'warning' : 'success'">
+                    {{ o.kind === 'task' ? '训练' : '部署' }}
+                  </el-tag>
+                  <router-link
+                    v-if="o.kind === 'task'"
+                    :to="{ path: '/tasks', query: { detail: o.id } }"
+                    class="gpu-link"
+                  >{{ o.name || `#${o.id}` }}</router-link>
+                  <router-link
+                    v-else
+                    :to="{ path: '/models', query: { detail: o.id } }"
+                    class="gpu-link"
+                  >{{ o.name || `#${o.id}` }}</router-link>
+                </div>
+              </div>
+              <div v-else class="gpu-cell-empty">空闲</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <el-empty v-else description="暂无算力节点，请先在算力节点页同步或添加" />
+    </el-card>
+
+    <el-row :gutter="16" class="lists-row">
+      <el-col :xs="24" :lg="8">
+        <el-card shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span>进行中的任务</span>
+              <el-button link type="primary" @click="goTasks()">全部</el-button>
+            </div>
+          </template>
+          <el-table v-if="workbench.running_tasks?.length" :data="workbench.running_tasks" size="small">
+            <el-table-column prop="name" label="任务" min-width="120" show-overflow-tooltip>
+              <template #default="{ row }">
+                <router-link :to="{ path: '/tasks', query: { detail: row.id } }" class="row-link">{{ row.name }}</router-link>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }">
+                <el-tag size="small" :type="statusTagType(row.status)">{{ taskStatusLabel(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="进度" width="90">
+              <template #default="{ row }">{{ Math.round(row.progress || 0) }}%</template>
+            </el-table-column>
+          </el-table>
+          <p v-else class="empty-hint">当前没有进行中的任务</p>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :lg="8">
+        <el-card shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span>失败待处理</span>
+              <el-button link type="primary" @click="goTasks({ status: 'failed' })">全部</el-button>
+            </div>
+          </template>
+          <el-table v-if="workbench.failed_tasks?.length" :data="workbench.failed_tasks" size="small">
+            <el-table-column prop="name" label="任务" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <router-link :to="{ path: '/tasks', query: { detail: row.id } }" class="row-link">{{ row.name }}</router-link>
+              </template>
+            </el-table-column>
+            <el-table-column prop="error_message" label="原因" min-width="120" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.error_message || '-' }}</template>
+            </el-table-column>
+          </el-table>
+          <p v-else class="empty-hint">没有失败任务</p>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :lg="8">
+        <el-card shadow="hover">
+          <template #header>
+            <div class="card-head">
+              <span>待部署模型</span>
+              <el-button link type="primary" @click="goModels({ deployed: 'false' })">全部</el-button>
+            </div>
+          </template>
+          <el-table v-if="workbench.pending_deploy_models?.length" :data="workbench.pending_deploy_models" size="small">
+            <el-table-column prop="name" label="模型" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <router-link :to="{ path: '/models', query: { detail: row.id } }" class="row-link">{{ row.name }} {{ row.version }}</router-link>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p v-else class="empty-hint">没有待部署模型</p>
+        </el-card>
+      </el-col>
+    </el-row>
+
     <el-row :gutter="20" class="charts-row">
       <el-col :xs="24" :lg="16">
         <el-card shadow="hover">
           <template #header>
             <span>近 7 天任务趋势</span>
           </template>
-          <div ref="trendChartRef" class="chart" style="height: 320px"></div>
+          <div ref="trendChartRef" class="chart" style="height: 280px"></div>
         </el-card>
       </el-col>
       <el-col :xs="24" :lg="8">
         <el-card shadow="hover">
           <template #header>
-            <span>GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
+            <span>本机 GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
           </template>
           <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
           <p v-else-if="gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
@@ -165,8 +251,12 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { dashboardApi } from '@/api'
+import { statusTagType, taskStatusLabel } from '@/utils/status'
+
+const router = useRouter()
 
 const stats = ref({
   total_users: 0,
@@ -177,12 +267,30 @@ const stats = ref({
   total_datasets: 0,
   total_models: 0,
   deployed_models: 0,
+  undeployed_models: 0,
   total_base_models: 0
+})
+
+const workbench = ref({
+  running_tasks: [],
+  failed_tasks: [],
+  pending_deploy_models: [],
+  gpu_matrix: [],
+  gpu_used: 0,
+  gpu_total: 0
 })
 
 const taskTrend = ref({ dates: [], counts: [] })
 const gpuUsage = ref({ available: false, gpus: [] })
 const trendChartRef = ref()
+
+function goTasks(query = {}) {
+  router.push({ path: '/tasks', query })
+}
+
+function goModels(query = {}) {
+  router.push({ path: '/models', query })
+}
 
 function getGpuUtilization(gpu) {
   const raw = gpu?.utilization_percent ?? gpu?.utilization ?? gpu?.gpu_utilization
@@ -210,15 +318,31 @@ function getGpuProgressColor(gpu) {
 }
 
 async function loadData() {
-  const [s, t, g] = await Promise.all([
+  const [s, t, g, w] = await Promise.all([
     dashboardApi.getStats(),
     dashboardApi.getTaskTrend(),
-    dashboardApi.getGpuUsage()
+    dashboardApi.getGpuUsage(),
+    dashboardApi.getWorkbench().catch(() => ({
+      running_tasks: [],
+      failed_tasks: [],
+      pending_deploy_models: [],
+      gpu_matrix: [],
+      gpu_used: 0,
+      gpu_total: 0
+    }))
   ])
   stats.value = { ...stats.value, ...s }
   taskTrend.value = t
   const gpus = Array.isArray(g?.gpus) ? g.gpus : []
   gpuUsage.value = { ...g, available: Boolean(g?.available) || gpus.length > 0, gpus }
+  workbench.value = {
+    running_tasks: w.running_tasks || [],
+    failed_tasks: w.failed_tasks || [],
+    pending_deploy_models: w.pending_deploy_models || [],
+    gpu_matrix: w.gpu_matrix || [],
+    gpu_used: w.gpu_used || 0,
+    gpu_total: w.gpu_total || 0
+  }
 }
 
 function initChart() {
@@ -250,6 +374,9 @@ onMounted(async () => {
 .stat-card {
   margin-bottom: 16px;
 }
+.stat-card.is-clickable {
+  cursor: pointer;
+}
 .stat-content {
   display: flex;
   align-items: center;
@@ -264,11 +391,97 @@ onMounted(async () => {
   font-size: 13px;
   color: var(--text-secondary);
 }
+.matrix-card,
+.lists-row {
+  margin-bottom: 16px;
+}
+.lists-row .el-card {
+  margin-bottom: 16px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.card-head-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.gpu-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.matrix-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.matrix-node-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.matrix-used {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.matrix-gpus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gpu-cell {
+  min-width: 160px;
+  flex: 1;
+  max-width: 240px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-page);
+}
+.gpu-cell.is-busy {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+}
+.gpu-cell.is-free {
+  border-style: dashed;
+}
+.gpu-cell-idx {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.gpu-occupant {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.gpu-link,
+.row-link {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-size: 13px;
+}
+.gpu-cell-empty {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.empty-hint {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
 .charts-row {
   margin-bottom: 20px;
 }
 .chart {
-  min-height: 320px;
+  min-height: 280px;
 }
 .gpu-gauges {
   display: flex;

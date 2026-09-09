@@ -10,11 +10,11 @@ test.describe('训练任务、微调模型与自动化模型评估', () => {
     const createTask = page.getByRole('button', { name: /创建训练任务|创建任务|新建/ }).first()
     await expect(createTask).toBeVisible()
     await createTask.click()
-    await expect(page.getByRole('dialog', { name: /创建训练任务/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /创建训练任务/ })).toBeVisible()
     await expect(page.locator('label').filter({ hasText: /任务名称|训练源|数据集|GPU|训练参数/ }).first()).toBeVisible()
-    await page.getByRole('button', { name: /创建/ }).last().click()
+    await page.getByRole('button', { name: /下一步/ }).click()
     await expect(page.locator('.el-form-item__error, .el-message').first()).toBeVisible()
-    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /返回列表|取消/ }).first().click()
 
     // 2. 微调模型列表、详情/部署/推理/评估入口根据数据状态可见。
     await page.goto('/models')

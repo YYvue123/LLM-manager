@@ -1,15 +1,17 @@
 <template>
   <el-container class="main-layout">
-    <el-aside width="240px" class="aside">
+    <el-aside :width="asideWidth" class="aside">
       <div class="logo">
         <el-icon><Cpu /></el-icon>
-        <span>LLM 微调平台</span>
+        <span v-show="!collapsed">LLM 微调平台</span>
       </div>
       <div class="menu-scroll">
       <el-menu
         ref="menuRef"
         :default-active="activeMenu"
         :default-openeds="openedMenus"
+        :collapse="collapsed"
+        :collapse-transition="false"
         router
         :background-color="menuBg"
         text-color="#bfcbd9"
@@ -31,6 +33,9 @@
     <el-container>
       <el-header class="header">
         <div class="header-left">
+          <el-tooltip :content="collapsed ? '展开菜单' : '收起菜单'" placement="bottom">
+            <el-button :icon="collapsed ? Expand : Fold" circle size="small" @click="toggleCollapsed" />
+          </el-tooltip>
           <el-breadcrumb v-if="breadcrumbs.length" class="breadcrumb" separator="/">
             <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="`${item.path}-${i}`">
               <router-link v-if="i < breadcrumbs.length - 1" :to="item.path">{{ item.title }}</router-link>
@@ -88,7 +93,7 @@
 
 <script setup>
 import { onMounted, computed, ref, watch } from 'vue'
-import { Cpu, Sunny, Moon, ArrowDown, User, SwitchButton, Loading } from '@element-plus/icons-vue'
+import { Cpu, Sunny, Moon, ArrowDown, User, SwitchButton, Loading, Fold, Expand } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
@@ -100,8 +105,16 @@ const themeStore = useThemeStore()
 const router = useRouter()
 const route = useRoute()
 
+const COLLAPSE_KEY = 'llm_sidebar_collapsed'
 const menuRef = ref()
+const collapsed = ref(localStorage.getItem(COLLAPSE_KEY) === '1')
+const asideWidth = computed(() => (collapsed.value ? '64px' : '240px'))
 const menuBg = computed(() => themeStore.isDark ? '#0f172a' : '#1e293b')
+
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(COLLAPSE_KEY, collapsed.value ? '1' : '0')
+}
 
 const visibleMenuGroups = computed(() =>
   MENU_GROUPS
@@ -173,12 +186,18 @@ function handleUserCommand(cmd) {
 }
 .aside {
   background: var(--bg-sidebar);
-  transition: background var(--transition-normal);
+  transition: background var(--transition-normal), width var(--transition-normal);
   border-right: none !important;
   box-shadow: none !important;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.aside :deep(.el-menu) {
+  width: 100%;
+}
+.aside :deep(.el-menu--collapse) {
+  width: 64px;
 }
 .menu-scroll {
   flex: 1;
@@ -234,6 +253,7 @@ function handleUserCommand(cmd) {
 .header-left {
   display: flex;
   align-items: center;
+  gap: 12px;
   min-width: 0;
   flex: 1;
 }

@@ -1,5 +1,11 @@
 <template>
   <div class="models-page">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">微调模型</h2>
+        <p class="page-desc">部署、推理与下载训练产物</p>
+      </div>
+    </div>
     <el-card>
       <div class="toolbar">
         <el-input
@@ -13,6 +19,14 @@
           <el-option label="已部署" value="true" />
           <el-option label="未部署" value="false" />
         </el-select>
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+        <el-button type="primary" link @click="showExtraCols = !showExtraCols">
+          {{ showExtraCols ? '精简列' : '更多列' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
           <el-option label="全部" :value="null" />
           <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
@@ -30,32 +44,31 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
           <EmptyState type="model" />
         </template>
-        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column v-if="showExtraCols" prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="160" sortable="custom" />
-        <el-table-column prop="root_base_name" label="根基础模型" width="140" sortable="custom" />
-        <el-table-column prop="version" label="版本" width="100" sortable="custom" />
-        <el-table-column prop="size_gb" label="模型大小" width="100" sortable="custom">
+        <el-table-column v-if="showExtraCols" prop="root_base_name" label="根基础模型" width="140" sortable="custom" />
+        <el-table-column prop="version" label="版本" width="90" sortable="custom" />
+        <el-table-column prop="size_gb" label="大小" width="90" sortable="custom">
           <template #default="{ row }">{{ row.size_gb }} GB</template>
         </el-table-column>
         <el-table-column prop="dataset_name" label="数据集" width="120">
           <template #default="{ row }">{{ row.dataset_name || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="val_dataset_name" label="验证集" width="120">
+        <el-table-column v-if="showExtraCols" prop="val_dataset_name" label="验证集" width="120">
           <template #default="{ row }">{{ row.val_dataset_name || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="lineage" label="Lineage" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="deployed" label="部署状态" width="100" sortable="custom">
+        <el-table-column v-if="showExtraCols" prop="lineage" label="Lineage" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="deployed" label="部署" width="90" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="row.deployed ? 'success' : 'info'">{{ row.deployed ? '已部署' : '未部署' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="内网 / 外网 Endpoint" min-width="360">
+        <el-table-column v-if="showExtraCols" label="Endpoint" min-width="280">
           <template #default="{ row }">
             <div v-if="row.deployed && row.internal_endpoint" class="endpoint-stack">
               <span class="endpoint-label">内网</span>
@@ -66,7 +79,7 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="来源任务" width="160">
+        <el-table-column v-if="showExtraCols" label="来源任务" width="140">
           <template #default="{ row }">
             <router-link v-if="row.task_id" :to="{ path: '/tasks', query: { detail: row.task_id } }" class="task-link">
               {{ row.task_name || `#${row.task_id}` }}
@@ -74,7 +87,7 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column label="占用资源 (GPU)" width="200">
+        <el-table-column label="GPU" width="160">
           <template #default="{ row }">
             <span v-if="!row.deployed">-</span>
             <span v-else>
@@ -82,11 +95,10 @@
               <span v-if="row.deployed_gpu_indexes && row.deployed_gpu_indexes.length">
                 <el-tag v-for="i in row.deployed_gpu_indexes" :key="i" size="small" class="gpu-tag">GPU{{ i }}</el-tag>
               </span>
-              <span v-else class="gpu-unspecified">未指定 GPU</span>
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="推理测试结果" min-width="220">
+        <el-table-column v-if="showExtraCols" label="推理测试结果" min-width="200">
           <template #default="{ row }">
             <div v-if="row.last_inference_result" class="last-inference">
               <div class="last-inference-content" :title="row.last_inference_result">{{ row.last_inference_result }}</div>
@@ -95,43 +107,35 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="180" sortable="custom">
+        <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column prop="created_by_username" label="创建人" width="100">
+        <el-table-column v-if="showExtraCols" prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="360" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <div class="op-btns">
               <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
-              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed" link type="primary" size="small" @click="openInference(row)">推理测试</el-button>
-              <el-dropdown v-if="userStore.hasPermission('model:download')" trigger="click" @visible-change="(v) => v && loadModelFiles(row.id)">
-                <el-button link type="primary" size="small">下载</el-button>
+              <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">部署</el-button>
+              <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" :loading="undeployingId === row.id" :disabled="undeployingId !== null" @click="handleUndeploy(row)">停止</el-button>
+              <el-dropdown trigger="click" @visible-change="(v) => v && userStore.hasPermission('model:download') && loadModelFiles(row.id)">
+                <el-button link type="primary" size="small">更多</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item v-if="!modelFiles[row.id]?.length" disabled>暂无文件</el-dropdown-item>
-                    <el-dropdown-item v-for="f in (modelFiles[row.id] || [])" :key="f.name" @click="handleDownloadFile(row, f.name)">
-                      {{ f.name }} ({{ formatFileSize(f.size) }})
-                    </el-dropdown-item>
+                    <el-dropdown-item v-if="userStore.hasPermission('model:inference') && row.deployed" @click="openInference(row)">推理测试</el-dropdown-item>
+                    <template v-if="userStore.hasPermission('model:download')">
+                      <el-dropdown-item v-if="!modelFiles[row.id]?.length" disabled>暂无下载文件</el-dropdown-item>
+                      <el-dropdown-item v-for="f in (modelFiles[row.id] || [])" :key="f.name" @click="handleDownloadFile(row, f.name)">
+                        下载 {{ f.name }}
+                      </el-dropdown-item>
+                    </template>
+                    <el-dropdown-item v-if="userStore.hasPermission('model:inference') && row.deployed && row.internal_endpoint" @click="copyEndpoint(row, 'internal')">复制内网调用</el-dropdown-item>
+                    <el-dropdown-item v-if="userStore.hasPermission('model:inference') && row.deployed && row.public_endpoint" @click="copyEndpoint(row, 'public')">复制外网调用</el-dropdown-item>
+                    <el-dropdown-item v-if="userStore.hasPermission('model:delete')" divided @click="confirmDeleteById(row.id)">删除</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-              <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">一键部署</el-button>
-              <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" :loading="undeployingId === row.id" :disabled="undeployingId !== null" @click="handleUndeploy(row)">停止部署</el-button>
-              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed && row.internal_endpoint" link type="info" size="small" @click="copyEndpoint(row, 'internal')">复制内网调用</el-button>
-              <el-button v-if="userStore.hasPermission('model:inference') && row.deployed && row.public_endpoint" link type="info" size="small" @click="copyEndpoint(row, 'public')">复制外网调用</el-button>
-              <el-popconfirm
-                v-if="userStore.hasPermission('model:delete')"
-                title="确定要删除该微调模型吗？"
-                confirm-button-text="删除"
-                cancel-button-text="取消"
-                @confirm="confirmDeleteById(row.id)"
-              >
-                <template #reference>
-                  <el-button link type="danger" size="small">删除</el-button>
-                </template>
-              </el-popconfirm>
             </div>
           </template>
         </el-table-column>
@@ -398,17 +402,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, watch, onMounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi, promptTemplatesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 
 const userStore = useUserStore()
 const router = useRouter()
+const route = useRoute()
 const loading = ref(false)
 const deployingId = ref(null)
 const metricsChartRef = ref()
@@ -424,6 +429,10 @@ const creatorOptions = ref([])
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const showExtraCols = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const showDetail = ref(false)
 const detail = ref(null)
@@ -894,6 +903,15 @@ function handleDelete(row) {
 }
 
 async function confirmDeleteById(id) {
+  try {
+    await ElMessageBox.confirm('确定要删除该微调模型吗？', '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
   deleting.value = true
   try {
     await modelsApi.delete(id)
@@ -903,6 +921,24 @@ async function confirmDeleteById(id) {
     deleting.value = false
   }
 }
+
+watch(
+  () => [deployedFilter.value, creatorFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
+})
 
 onMounted(async () => {
   try {
@@ -920,21 +956,28 @@ onMounted(async () => {
   try {
     promptTemplateOptions.value = await promptTemplatesApi.listOptions() || []
   } catch { promptTemplateOptions.value = [] }
-  loadData()
+  if (route.query.deployed === 'true' || route.query.deployed === 'false') {
+    deployedFilter.value = String(route.query.deployed)
+  }
+  await loadData()
+  listReady.value = true
+  if (route.query.detail) {
+    openDetail(Number(route.query.detail))
+  }
 })
 </script>
 
 <style scoped>
 .toolbar {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
-.toolbar > * { flex-shrink: 0; }
+.toolbar-more {
+  margin-bottom: 16px;
+}
 .models-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 .detail-desc { margin-bottom: 16px; }

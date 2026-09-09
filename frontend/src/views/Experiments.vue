@@ -42,7 +42,7 @@
             <el-table-column prop="dataset_name" label="数据集" width="100" />
             <el-table-column prop="status" label="状态" width="90">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'danger' : 'info'" size="small">{{ row.status }}</el-tag>
+                <el-tag :type="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'danger' : 'info'" size="small">{{ taskStatusLabel(row.status) }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column prop="created_at" label="创建时间" width="165">
@@ -84,6 +84,7 @@
             <el-button type="primary" plain @click="loadCompareTasks">查询</el-button>
           </div>
           <p v-if="!compareExperimentId && !compareDatasetId" class="tip">选择实验或数据集后，将展示多 run 的超参与结果对比</p>
+          <div v-if="compareItems.length" ref="compareChartRef" class="compare-chart" />
           <el-table v-loading="compareLoading" :data="compareItems" stripe>
             <el-table-column prop="name" label="Run 名称" min-width="140" />
             <el-table-column prop="source_name" label="训练源" width="130" />
@@ -95,7 +96,7 @@
             </el-table-column>
             <el-table-column prop="status" label="状态" width="88">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'danger' : 'info'" size="small">{{ row.status }}</el-tag>
+                <el-tag :type="row.status === 'completed' ? 'success' : row.status === 'failed' ? 'danger' : 'info'" size="small">{{ taskStatusLabel(row.status) }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="指标" min-width="180">
@@ -168,11 +169,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { experimentsApi, taskTemplatesApi, tasksApi, datasetsApi } from '@/api'
+import { taskStatusLabel } from '@/utils/status'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -258,6 +261,7 @@ const compareExperimentId = ref(null)
 const compareDatasetId = ref(null)
 const compareLoading = ref(false)
 const compareItems = ref([])
+const compareChartRef = ref()
 const datasetOptions = ref([])
 
 function loadCompareTasks() {
@@ -275,6 +279,7 @@ function loadCompareTasks() {
     if (ids.length === 0) {
       compareItems.value = []
       compareLoading.value = false
+      nextTick(() => drawCompareChart())
       return
     }
     Promise.all(ids.map((id) => tasksApi.get(id)))
@@ -289,6 +294,7 @@ function loadCompareTasks() {
           mlflow_metrics: d.mlflow_metrics || {},
           created_at: d.created_at
         }))
+        nextTick(() => drawCompareChart())
       })
       .finally(() => { compareLoading.value = false })
   }).catch(() => {
@@ -334,6 +340,43 @@ function formatMetrics(m) {
   const e = evalVal != null ? Number(evalVal).toFixed(4) : '-'
   if (t === '-' && e === '-') return '-'
   return `train: ${t}  eval: ${e}`
+}
+
+function metricFinal(m, keyArr, keyFinal) {
+  if (!m || typeof m !== 'object') return null
+  if (m[keyFinal] != null) return Number(m[keyFinal])
+  const arr = m[keyArr]
+  if (Array.isArray(arr) && arr.length) {
+    const last = arr[arr.length - 1]
+    const val = typeof last === 'object' && last && 'value' in last ? last.value : last
+    const n = Number(val)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
+function drawCompareChart() {
+  const el = compareChartRef.value
+  if (!el) return
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el)
+  const names = compareItems.value.map((r) => r.name)
+  const train = compareItems.value.map((r) => metricFinal(r.mlflow_metrics, 'train_loss', 'final_train_loss'))
+  const ev = compareItems.value.map((r) => metricFinal(r.mlflow_metrics, 'eval_loss', 'final_eval_loss'))
+  if (!names.length) {
+    chart.clear()
+    return
+  }
+  chart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['Train Loss', 'Eval Loss'] },
+    grid: { left: 48, right: 16, top: 36, bottom: 48 },
+    xAxis: { type: 'category', data: names, name: 'Run', axisLabel: { rotate: names.length > 4 ? 20 : 0 } },
+    yAxis: { type: 'value', name: 'Loss' },
+    series: [
+      { name: 'Train Loss', type: 'bar', data: train },
+      { name: 'Eval Loss', type: 'bar', data: ev }
+    ]
+  }, true)
 }
 
 // 任务模板
@@ -420,4 +463,5 @@ onMounted(() => {
 .experiments-page .tip { color: var(--text-secondary); font-size: 13px; margin: 8px 0; }
 .experiments-page .config-summary { font-size: 12px; color: var(--text-secondary); }
 .experiments-page .metrics-cell { font-size: 12px; white-space: nowrap; }
+.compare-chart { height: 280px; margin-bottom: 16px; }
 </style>

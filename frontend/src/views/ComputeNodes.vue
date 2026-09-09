@@ -53,7 +53,7 @@
             <div v-if="row.active_tasks && row.active_tasks.length" class="usage-list">
               <div v-for="t in row.active_tasks" :key="t.id" class="usage-item">
                 <router-link :to="{ path: '/tasks', query: { detail: t.id } }" class="usage-link">{{ t.name || `任务 #${t.id}` }}</router-link>
-                <el-tag size="small" :type="t.status === 'running' ? 'warning' : 'info'" class="usage-status">{{ t.status }}</el-tag>
+                <el-tag size="small" :type="t.status === 'running' ? 'warning' : 'info'" class="usage-status">{{ taskStatusLabel(t.status) }}</el-tag>
                 <span v-if="t.gpu_indexes && t.gpu_indexes.length" class="usage-gpu">[{{ t.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
               </div>
             </div>
@@ -263,6 +263,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Loading } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { computeNodesApi } from '@/api'
+import { taskStatusLabel } from '@/utils/status'
 
 const userStore = useUserStore()
 const loading = ref(false)

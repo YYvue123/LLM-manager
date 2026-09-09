@@ -4,36 +4,132 @@ from sqlalchemy import select, func
 from datetime import datetime, timedelta
 
 from app.database import get_db
-from app.models import Task, Dataset, User, FinetunedModel
-from app.api.deps import get_current_user, require_permission
+from app.models import Task, Dataset, User, FinetunedModel, ComputeNode, BaseModel
+from app.api.deps import require_permission
+from app.api.compute_nodes import _collect_node_usage, _summary_from_usage, _parse_int_list
 
 router = APIRouter()
+
+ACTIVE_TASK_STATUSES = ("pending", "preparing", "running", "finalizing", "stopping")
+
+
+def _serialize_task(t: Task, node_names: dict[int, str]) -> dict:
+    node_id = t.assigned_node_id
+    return {
+        "id": t.id,
+        "name": t.name,
+        "status": t.status,
+        "progress": t.progress or 0,
+        "gpu_count": t.gpu_count or 0,
+        "assigned_node_id": node_id,
+        "assigned_node_name": node_names.get(node_id, "") if node_id else "",
+        "assigned_gpu_indexes": _parse_int_list(t.assigned_gpu_indexes),
+        "error_message": t.error_message or "",
+        "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+    }
 
 
 @router.get("/stats")
 async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
     total_users = await db.scalar(select(func.count(User.id)))
     total_tasks = await db.scalar(select(func.count(Task.id)))
-    running_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "running"))
+    running_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status.in_(ACTIVE_TASK_STATUSES)))
+    running_strict = await db.scalar(select(func.count(Task.id)).where(Task.status == "running"))
     completed_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "completed"))
     failed_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "failed"))
     total_datasets = await db.scalar(select(func.count(Dataset.id)))
     total_models = await db.scalar(select(func.count(FinetunedModel.id)))
     deployed_models = await db.scalar(select(func.count(FinetunedModel.id)).where(FinetunedModel.deployed == 1))
-    from app.models import BaseModel
     total_base_models = await db.scalar(select(func.count(BaseModel.id)))
+    undeployed_models = (total_models or 0) - (deployed_models or 0)
 
     return {
         "total_users": total_users or 0,
         "total_tasks": total_tasks or 0,
         "running_tasks": running_tasks or 0,
+        "running_strict": running_strict or 0,
         "completed_tasks": completed_tasks or 0,
         "failed_tasks": failed_tasks or 0,
         "total_datasets": total_datasets or 0,
         "total_models": total_models or 0,
         "deployed_models": deployed_models or 0,
+        "undeployed_models": max(0, undeployed_models),
         "total_base_models": total_base_models or 0,
     }
+
+
+@router.get("/workbench")
+async def get_workbench(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
+    """工作台：待办列表 + GPU 占用矩阵（训练/部署）"""
+    node_rows = (await db.execute(select(ComputeNode).order_by(ComputeNode.id))).scalars().all()
+    node_names = {n.id: n.name for n in node_rows}
+
+    running_q = await db.execute(
+        select(Task).where(Task.status.in_(ACTIVE_TASK_STATUSES)).order_by(Task.updated_at.desc()).limit(8)
+    )
+    failed_q = await db.execute(
+        select(Task).where(Task.status == "failed").order_by(Task.updated_at.desc()).limit(8)
+    )
+    undeployed_q = await db.execute(
+        select(FinetunedModel)
+        .where(FinetunedModel.deployed == 0)
+        .order_by(FinetunedModel.created_at.desc())
+        .limit(8)
+    )
+
+    usage_map = await _collect_node_usage(db, [n.id for n in node_rows])
+    matrix = []
+    gpu_used_total = 0
+    gpu_total = 0
+    for n in node_rows:
+        usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
+        summary = _summary_from_usage(n.device_count or 0, usage)
+        gpu_used_total += summary["gpu_used"]
+        gpu_total += summary["gpu_total"]
+        gpus = []
+        for i in range(n.device_count or 0):
+            raw = usage.get("gpu_assignments", {}).get(i) or usage.get("gpu_assignments", {}).get(str(i)) or []
+            occupants = [
+                {
+                    "kind": item.get("type"),
+                    "id": item.get("id"),
+                    "name": item.get("name") or "",
+                    "status": item.get("status"),
+                }
+                for item in raw
+            ]
+            gpus.append({
+                "index": i,
+                "busy": bool(occupants),
+                "occupants": occupants,
+            })
+        matrix.append({
+            "id": n.id,
+            "name": n.name,
+            "host": n.host or "",
+            "status": n.status or "offline",
+            "device_count": n.device_count or 0,
+            "gpu_used": summary["gpu_used"],
+            "gpus": gpus,
+        })
+
+    return {
+        "running_tasks": [_serialize_task(t, node_names) for t in running_q.scalars().all()],
+        "failed_tasks": [_serialize_task(t, node_names) for t in failed_q.scalars().all()],
+        "pending_deploy_models": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "version": m.version or "",
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in undeployed_q.scalars().all()
+        ],
+        "gpu_matrix": matrix,
+        "gpu_used": gpu_used_total,
+        "gpu_total": gpu_total,
+    }
+
 
 @router.get("/task-trend")
 async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
