@@ -19,7 +19,7 @@
           style="width: 180px"
         />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
         <el-popconfirm
           v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
@@ -73,6 +73,12 @@
           <el-option label="正序" value="asc" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table
         ref="tableRef"
         v-loading="loading"
@@ -243,6 +249,7 @@ import { Loading, Upload } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { datasetsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -262,6 +269,58 @@ const sortOrder = ref('desc')
 const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
+
+const DATASET_SORT_LABELS = {
+  created_at: '创建时间',
+  name: '名称',
+  file_size: '文件大小',
+  sample_count: '样本数',
+  version: '版本'
+}
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (versionFilter.value) items.push({ key: 'version', label: '版本', text: versionFilter.value })
+  if (sampleCountMin.value != null) items.push({ key: 'sampleMin', label: '样本数≥', text: String(sampleCountMin.value) })
+  if (sampleCountMax.value != null) items.push({ key: 'sampleMax', label: '样本数≤', text: String(sampleCountMax.value) })
+  if (creatorFilter.value != null) {
+    const user = creatorOptions.value.find((u) => u.id === creatorFilter.value)
+    items.push({ key: 'creator', label: '创建人', text: user?.username || `#${creatorFilter.value}` })
+  }
+  if (createdAtRange.value?.length === 2) {
+    items.push({ key: 'createdAt', label: '创建时间', text: `${createdAtRange.value[0]} 至 ${createdAtRange.value[1]}` })
+  }
+  if (sortBy.value !== 'created_at' || sortOrder.value !== 'desc') {
+    items.push({
+      key: 'sort',
+      label: '排序',
+      text: `${DATASET_SORT_LABELS[sortBy.value] || sortBy.value} ${sortOrder.value === 'asc' ? '正序' : '倒序'}`
+    })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'version') versionFilter.value = ''
+  else if (key === 'sampleMin') sampleCountMin.value = null
+  else if (key === 'sampleMax') sampleCountMax.value = null
+  else if (key === 'creator') creatorFilter.value = null
+  else if (key === 'createdAt') createdAtRange.value = null
+  else if (key === 'sort') {
+    sortBy.value = 'created_at'
+    sortOrder.value = 'desc'
+  }
+}
+
+function clearExtraFilters() {
+  versionFilter.value = ''
+  sampleCountMin.value = null
+  sampleCountMax.value = null
+  creatorFilter.value = null
+  createdAtRange.value = null
+  sortBy.value = 'created_at'
+  sortOrder.value = 'desc'
+}
 
 const showUpload = ref(false)
 const uploadRef = ref()

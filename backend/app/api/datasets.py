@@ -256,7 +256,7 @@ async def get_dataset(
             creator_name = u
     data = _dataset_item(d, {d.created_by: creator_name} if getattr(d, "created_by", None) else {})
     data["file_path"] = d.file_path
-    data["lineage_graph"] = await build_lineage_graph(db, d)
+    data["lineage_graph"] = await build_lineage_graph(db, d, current_user_id=current.id, scope=scope)
     return data
 
 @router.post("/upload")
@@ -306,7 +306,12 @@ async def upload_dataset(
         status = "draft"
     try:
         parent_pk, next_version, lineage = await resolve_parent_and_version(
-            db, name=ds_name, parent_id=parent_id, version=version
+            db,
+            name=ds_name,
+            parent_id=parent_id,
+            version=version,
+            current_user_id=current.id,
+            scope=await get_user_data_scope(db, current),
         )
     except ValueError as exc:
         Path(path).unlink(missing_ok=True)

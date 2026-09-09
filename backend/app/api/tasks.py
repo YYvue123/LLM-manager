@@ -14,6 +14,7 @@ from app.database import get_db, async_session
 from app.models import Task, FinetunedModel, BaseModel as BaseModelRecord, Dataset, Notification, Experiment, ComputeNode
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope
+from app.services.task_status import parse_task_status_filter
 from app.models import User
 from app.services.training_simulator import TrainingSimulator
 from app.services import tinyllava_runner as real_training
@@ -335,8 +336,11 @@ async def list_tasks(
     scope = await get_user_data_scope(db, current)
     if scope == "own":
         q = q.where(Task.created_by == current.id)
-    if status:
-        q = q.where(Task.status == status)
+    statuses = parse_task_status_filter(status)
+    if len(statuses) == 1:
+        q = q.where(Task.status == statuses[0])
+    elif statuses:
+        q = q.where(Task.status.in_(statuses))
     if experiment_id is not None:
         q = q.where(Task.experiment_id == experiment_id)
     if dataset_id is not None:

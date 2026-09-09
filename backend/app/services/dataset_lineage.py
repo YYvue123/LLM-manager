@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Dataset, Task
+from app.services.rbac import dataset_visible_under_data_scope
 
 
 def bump_version(version: str | None) -> str:
@@ -23,24 +24,35 @@ def quality_label(code: str | None) -> str:
     return {"draft": "草稿", "reviewed": "已复核", "production": "生产可用"}.get(code or "", code or "-")
 
 
+def _dataset_visible(dataset: Dataset | None, current_user_id: int | None, scope: str) -> bool:
+    if dataset is None:
+        return False
+    return dataset_visible_under_data_scope(getattr(dataset, "created_by", None), current_user_id or 0, scope)
+
+
+def _same_name_query(name: str, current_user_id: int | None, scope: str):
+    q = select(Dataset).where(Dataset.name == name)
+    if scope == "own":
+        q = q.where(or_(Dataset.created_by == current_user_id, Dataset.created_by.is_(None)))
+    return q.order_by(Dataset.id.desc()).limit(1)
+
+
 async def resolve_parent_and_version(
     db: AsyncSession,
     *,
     name: str,
     parent_id: int | None,
     version: str | None,
+    current_user_id: int | None = None,
+    scope: str = "all",
 ) -> tuple[int | None, str, str]:
     parent = None
     if parent_id:
         parent = await db.get(Dataset, parent_id)
-        if not parent:
+        if not _dataset_visible(parent, current_user_id, scope):
             raise ValueError("父数据集不存在")
     elif name:
-        parent = (
-            await db.execute(
-                select(Dataset).where(Dataset.name == name).order_by(Dataset.id.desc()).limit(1)
-            )
-        ).scalars().first()
+        parent = (await db.execute(_same_name_query(name, current_user_id, scope))).scalars().first()
     next_version = (version or "").strip()
     if not next_version:
         next_version = bump_version(parent.version) if parent else "v1.0"
@@ -52,7 +64,12 @@ async def resolve_parent_and_version(
     return (parent.id if parent else None), next_version, lineage
 
 
-async def build_lineage_graph(db: AsyncSession, dataset: Dataset) -> dict:
+async def build_lineage_graph(
+    db: AsyncSession,
+    dataset: Dataset,
+    current_user_id: int | None = None,
+    scope: str = "all",
+) -> dict:
     ancestors = []
     current = dataset
     seen = set()
@@ -61,23 +78,27 @@ async def build_lineage_graph(db: AsyncSession, dataset: Dataset) -> dict:
         parent = await db.get(Dataset, current.parent_id)
         if not parent:
             break
+        if not _dataset_visible(parent, current_user_id, scope):
+            break
         ancestors.append(_brief(parent))
         current = parent
     ancestors.reverse()
 
-    children_rows = (
-        await db.execute(select(Dataset).where(Dataset.parent_id == dataset.id).order_by(Dataset.id.asc()))
-    ).scalars().all()
+    children_q = select(Dataset).where(Dataset.parent_id == dataset.id).order_by(Dataset.id.asc())
+    if scope == "own":
+        children_q = children_q.where(or_(Dataset.created_by == current_user_id, Dataset.created_by.is_(None)))
+    children_rows = (await db.execute(children_q)).scalars().all()
     children = [_brief(d) for d in children_rows]
 
-    tasks = (
-        await db.execute(
-            select(Task.id, Task.name, Task.status)
-            .where((Task.dataset_id == dataset.id) | (Task.val_dataset_id == dataset.id))
-            .order_by(Task.id.desc())
-            .limit(20)
-        )
-    ).all()
+    tasks_q = (
+        select(Task.id, Task.name, Task.status)
+        .where((Task.dataset_id == dataset.id) | (Task.val_dataset_id == dataset.id))
+        .order_by(Task.id.desc())
+        .limit(20)
+    )
+    if scope == "own":
+        tasks_q = tasks_q.where(Task.created_by == current_user_id)
+    tasks = (await db.execute(tasks_q)).all()
     used_by = [{"id": tid, "name": tname, "status": tstatus} for tid, tname, tstatus in tasks]
     return {
         "ancestors": ancestors,

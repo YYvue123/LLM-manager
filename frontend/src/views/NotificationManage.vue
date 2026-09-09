@@ -25,7 +25,7 @@
           <el-option label="错误" value="error" />
         </el-select>
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -46,6 +46,12 @@
           <el-option label="正序" value="asc" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
           <EmptyState type="notification" action-text="发送通知" :show-action="userStore.hasPermission('notification:create')" @action="showCreate = true" />
@@ -125,8 +131,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { notificationsApi, usersApi } from '@/api'
@@ -147,6 +154,42 @@ const sortOrder = ref('desc')
 const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
+
+const NOTICE_SORT_LABELS = { created_at: '发送时间', title: '标题', type: '类型', id: 'ID' }
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (targetFilter.value) {
+    items.push({ key: 'target', label: '目标', text: targetFilter.value === 'all' ? '广播（全体用户）' : '指定用户' })
+  }
+  if (createdAtRange.value?.length === 2) {
+    items.push({ key: 'createdAt', label: '创建时间', text: `${createdAtRange.value[0]} 至 ${createdAtRange.value[1]}` })
+  }
+  if (sortBy.value !== 'created_at' || sortOrder.value !== 'desc') {
+    items.push({
+      key: 'sort',
+      label: '排序',
+      text: `${NOTICE_SORT_LABELS[sortBy.value] || sortBy.value} ${sortOrder.value === 'asc' ? '正序' : '倒序'}`
+    })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'target') targetFilter.value = ''
+  else if (key === 'createdAt') createdAtRange.value = null
+  else if (key === 'sort') {
+    sortBy.value = 'created_at'
+    sortOrder.value = 'desc'
+  }
+}
+
+function clearExtraFilters() {
+  targetFilter.value = ''
+  createdAtRange.value = null
+  sortBy.value = 'created_at'
+  sortOrder.value = 'desc'
+}
 
 const showCreate = ref(false)
 const formRef = ref()

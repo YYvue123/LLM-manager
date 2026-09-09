@@ -1,16 +1,28 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from datetime import datetime, timedelta
 
 from app.database import get_db
 from app.models import Task, Dataset, User, FinetunedModel, ComputeNode, BaseModel
 from app.api.deps import require_permission
 from app.api.compute_nodes import _collect_node_usage, _summary_from_usage, _parse_int_list
+from app.services.rbac import get_user_data_scope
+from app.services.task_status import ACTIVE_TASK_STATUSES
 
 router = APIRouter()
 
-ACTIVE_TASK_STATUSES = ("pending", "preparing", "running", "finalizing", "stopping")
+
+def _apply_own_created_by(q, column, current: User, scope: str):
+    if scope == "own":
+        return q.where(column == current.id)
+    return q
+
+
+def _apply_dataset_scope(q, current: User, scope: str):
+    if scope == "own":
+        return q.where(or_(Dataset.created_by == current.id, Dataset.created_by.is_(None)))
+    return q
 
 
 def _serialize_task(t: Task, node_names: dict[int, str]) -> dict:
@@ -30,16 +42,20 @@ def _serialize_task(t: Task, node_names: dict[int, str]) -> dict:
 
 
 @router.get("/stats")
-async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
+async def get_stats(db: AsyncSession = Depends(get_db), current: User = Depends(require_permission("dashboard:view"))):
+    scope = await get_user_data_scope(db, current)
+    task_q = _apply_own_created_by(select(func.count(Task.id)), Task.created_by, current, scope)
+    model_q = _apply_own_created_by(select(func.count(FinetunedModel.id)), FinetunedModel.created_by, current, scope)
+    dataset_q = _apply_dataset_scope(select(func.count(Dataset.id)), current, scope)
     total_users = await db.scalar(select(func.count(User.id)))
-    total_tasks = await db.scalar(select(func.count(Task.id)))
-    running_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status.in_(ACTIVE_TASK_STATUSES)))
-    running_strict = await db.scalar(select(func.count(Task.id)).where(Task.status == "running"))
-    completed_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "completed"))
-    failed_tasks = await db.scalar(select(func.count(Task.id)).where(Task.status == "failed"))
-    total_datasets = await db.scalar(select(func.count(Dataset.id)))
-    total_models = await db.scalar(select(func.count(FinetunedModel.id)))
-    deployed_models = await db.scalar(select(func.count(FinetunedModel.id)).where(FinetunedModel.deployed == 1))
+    total_tasks = await db.scalar(task_q)
+    running_tasks = await db.scalar(task_q.where(Task.status.in_(ACTIVE_TASK_STATUSES)))
+    running_strict = await db.scalar(task_q.where(Task.status == "running"))
+    completed_tasks = await db.scalar(task_q.where(Task.status == "completed"))
+    failed_tasks = await db.scalar(task_q.where(Task.status == "failed"))
+    total_datasets = await db.scalar(dataset_q)
+    total_models = await db.scalar(model_q)
+    deployed_models = await db.scalar(model_q.where(FinetunedModel.deployed == 1))
     total_base_models = await db.scalar(select(func.count(BaseModel.id)))
     undeployed_models = (total_models or 0) - (deployed_models or 0)
 
@@ -59,23 +75,24 @@ async def get_stats(db: AsyncSession = Depends(get_db), _: User = Depends(requir
 
 
 @router.get("/workbench")
-async def get_workbench(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
+async def get_workbench(db: AsyncSession = Depends(get_db), current: User = Depends(require_permission("dashboard:view"))):
     """工作台：待办列表 + GPU 占用矩阵（训练/部署）"""
+    scope = await get_user_data_scope(db, current)
     node_rows = (await db.execute(select(ComputeNode).order_by(ComputeNode.id))).scalars().all()
     node_names = {n.id: n.name for n in node_rows}
 
-    running_q = await db.execute(
-        select(Task).where(Task.status.in_(ACTIVE_TASK_STATUSES)).order_by(Task.updated_at.desc()).limit(8)
-    )
-    failed_q = await db.execute(
-        select(Task).where(Task.status == "failed").order_by(Task.updated_at.desc()).limit(8)
-    )
-    undeployed_q = await db.execute(
-        select(FinetunedModel)
-        .where(FinetunedModel.deployed == 0)
-        .order_by(FinetunedModel.created_at.desc())
-        .limit(8)
-    )
+    running_stmt = _apply_own_created_by(
+        select(Task).where(Task.status.in_(ACTIVE_TASK_STATUSES)), Task.created_by, current, scope
+    ).order_by(Task.updated_at.desc()).limit(8)
+    failed_stmt = _apply_own_created_by(
+        select(Task).where(Task.status == "failed"), Task.created_by, current, scope
+    ).order_by(Task.updated_at.desc()).limit(8)
+    undeployed_stmt = _apply_own_created_by(
+        select(FinetunedModel).where(FinetunedModel.deployed == 0), FinetunedModel.created_by, current, scope
+    ).order_by(FinetunedModel.created_at.desc()).limit(8)
+    running_q = await db.execute(running_stmt)
+    failed_q = await db.execute(failed_stmt)
+    undeployed_q = await db.execute(undeployed_stmt)
 
     usage_map = await _collect_node_usage(db, [n.id for n in node_rows])
     matrix = []
@@ -136,13 +153,15 @@ async def get_workbench(db: AsyncSession = Depends(get_db), _: User = Depends(re
 
 
 @router.get("/task-trend")
-async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission("dashboard:view"))):
+async def get_task_trend(db: AsyncSession = Depends(get_db), current: User = Depends(require_permission("dashboard:view"))):
     # 近7天任务趋势（真实数据 + 不足时 mock 补全）
+    scope = await get_user_data_scope(db, current)
+    trend_q = select(func.date(Task.created_at).label("date"), func.count(Task.id).label("count")).where(
+        Task.created_at >= datetime.utcnow() - timedelta(days=7)
+    )
+    trend_q = _apply_own_created_by(trend_q, Task.created_by, current, scope)
     result = await db.execute(
-        select(func.date(Task.created_at).label("date"), func.count(Task.id).label("count"))
-        .where(Task.created_at >= datetime.utcnow() - timedelta(days=7))
-        .group_by(func.date(Task.created_at))
-        .order_by(func.date(Task.created_at))
+        trend_q.group_by(func.date(Task.created_at)).order_by(func.date(Task.created_at))
     )
     rows = result.all()
     dates = []

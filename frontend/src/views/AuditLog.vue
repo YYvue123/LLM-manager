@@ -7,7 +7,7 @@
       <div class="toolbar">
         <el-input v-model="usernameFilter" placeholder="操作人" clearable style="width: 140px" />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -46,6 +46,12 @@
           style="width: 240px"
         />
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column prop="id" label="ID" width="72" />
         <el-table-column prop="created_at" label="时间" width="180">
@@ -76,8 +82,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { auditApi } from '@/api'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 
 const loading = ref(false)
 const items = ref([])
@@ -91,6 +98,28 @@ const createdAtRange = ref(null)
 const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (resourceFilter.value) items.push({ key: 'resource', label: '资源', text: resourceLabel(resourceFilter.value) })
+  if (actionFilter.value) items.push({ key: 'action', label: '操作', text: actionLabel(actionFilter.value) })
+  if (createdAtRange.value?.length === 2) {
+    items.push({ key: 'createdAt', label: '时间', text: `${createdAtRange.value[0]} 至 ${createdAtRange.value[1]}` })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'resource') resourceFilter.value = ''
+  else if (key === 'action') actionFilter.value = ''
+  else if (key === 'createdAt') createdAtRange.value = null
+}
+
+function clearExtraFilters() {
+  resourceFilter.value = ''
+  actionFilter.value = ''
+  createdAtRange.value = null
+}
 
 const resourceLabels = {
   auth: '认证',

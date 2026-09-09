@@ -5,11 +5,18 @@
         <h2 class="page-title">工作台</h2>
         <p class="page-desc">关注运行中的任务、GPU 占用和待部署模型</p>
       </div>
+      <div class="header-actions">
+        <span v-if="lastUpdatedText" class="updated-at">更新于 {{ lastUpdatedText }}</span>
+        <el-button :loading="refreshing" @click="refresh">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
+      </div>
     </div>
 
     <el-row :gutter="16" class="stats-row">
       <el-col :xs="24" :sm="12" :md="8" :lg="4">
-        <el-card shadow="hover" class="stat-card is-clickable" @click="goTasks({ status: 'running' })">
+        <el-card shadow="hover" class="stat-card is-clickable" @click="goTasks({ status: 'active' })">
           <div class="stat-content">
             <el-icon :size="32" color="var(--color-warning)"><Loading /></el-icon>
             <div>
@@ -188,7 +195,7 @@
           <template #header>
             <div class="card-head">
               <span>进行中的任务</span>
-              <el-button link type="primary" @click="goTasks()">全部</el-button>
+              <el-button link type="primary" @click="goTasks({ status: 'active' })">全部</el-button>
             </div>
           </template>
           <el-table v-if="workbench.running_tasks?.length" :data="workbench.running_tasks" size="small">
@@ -253,9 +260,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
+import { Refresh } from '@element-plus/icons-vue'
 import { dashboardApi } from '@/api'
 import { statusTagType, taskStatusLabel } from '@/utils/status'
 import {
@@ -293,6 +301,19 @@ const workbench = ref({
 const taskTrend = ref({ dates: [], counts: [] })
 const gpuUsage = ref({ available: false, gpus: [] })
 const trendChartRef = ref()
+const refreshing = ref(false)
+const lastUpdated = ref(null)
+const lastUpdatedText = computed(() => {
+  if (!lastUpdated.value) return ''
+  return lastUpdated.value.toLocaleString('zh-CN', { hour12: false })
+})
+const REFRESH_MS = 15000
+let pollTimer = null
+let trendChart = null
+
+function onChartResize() {
+  trendChart?.resize()
+}
 
 function goTasks(query = {}) {
   router.push({ path: '/tasks', query })
@@ -330,36 +351,50 @@ function getGpuProgressColor(gpu) {
   return '#67c23a'
 }
 
-async function loadData() {
-  const [s, t, g, w] = await Promise.all([
-    dashboardApi.getStats(),
-    dashboardApi.getTaskTrend(),
-    dashboardApi.getGpuUsage(),
-    dashboardApi.getWorkbench().catch(() => ({
-      running_tasks: [],
-      failed_tasks: [],
-      pending_deploy_models: [],
-      gpu_matrix: [],
-      gpu_used: 0,
-      gpu_total: 0
-    }))
-  ])
-  stats.value = { ...stats.value, ...s }
-  taskTrend.value = t
-  const gpus = Array.isArray(g?.gpus) ? g.gpus : []
-  workbench.value = {
-    running_tasks: w.running_tasks || [],
-    failed_tasks: w.failed_tasks || [],
-    pending_deploy_models: w.pending_deploy_models || [],
-    gpu_matrix: w.gpu_matrix || [],
-    gpu_used: w.gpu_used || 0,
-    gpu_total: w.gpu_total || 0
+async function loadData(silent = false) {
+  if (!silent) refreshing.value = true
+  try {
+    const [s, t, g, w] = await Promise.all([
+      dashboardApi.getStats(),
+      dashboardApi.getTaskTrend(),
+      dashboardApi.getGpuUsage(),
+      dashboardApi.getWorkbench().catch(() => ({
+        running_tasks: [],
+        failed_tasks: [],
+        pending_deploy_models: [],
+        gpu_matrix: [],
+        gpu_used: 0,
+        gpu_total: 0
+      }))
+    ])
+    stats.value = { ...stats.value, ...s }
+    taskTrend.value = t
+    const gpus = Array.isArray(g?.gpus) ? g.gpus : []
+    workbench.value = {
+      running_tasks: w.running_tasks || [],
+      failed_tasks: w.failed_tasks || [],
+      pending_deploy_models: w.pending_deploy_models || [],
+      gpu_matrix: w.gpu_matrix || [],
+      gpu_used: w.gpu_used || 0,
+      gpu_total: w.gpu_total || 0
+    }
+    gpuUsage.value = {
+      ...g,
+      available: Boolean(g?.available) || gpus.length > 0,
+      gpus: enrichGpusFromMatrix(gpus, workbench.value.gpu_matrix)
+    }
+    lastUpdated.value = new Date()
+    await nextTick()
+    renderTrendChart()
+  } catch (e) {
+    if (!silent) throw e
+  } finally {
+    refreshing.value = false
   }
-  gpuUsage.value = {
-    ...g,
-    available: Boolean(g?.available) || gpus.length > 0,
-    gpus: enrichGpusFromMatrix(gpus, workbench.value.gpu_matrix)
-  }
+}
+
+async function refresh() {
+  await loadData(false)
 }
 
 function enrichGpusFromMatrix(gpus, matrix) {
@@ -386,11 +421,14 @@ function enrichGpusFromMatrix(gpus, matrix) {
   })
 }
 
-function initChart() {
+function renderTrendChart() {
   if (!trendChartRef.value) return
-  const chart = echarts.init(trendChartRef.value)
-  const labels = taskTrend.value.dates.map((d) => d.slice(5))
-  chart.setOption({
+  if (!trendChart) {
+    trendChart = echarts.init(trendChartRef.value)
+    window.addEventListener('resize', onChartResize)
+  }
+  const labels = (taskTrend.value.dates || []).map((d) => d.slice(5))
+  trendChart.setOption({
     tooltip: { trigger: 'axis' },
     grid: { left: 50, right: 20, top: 30, bottom: 40 },
     xAxis: { type: 'category', data: labels, boundaryGap: false },
@@ -399,17 +437,36 @@ function initChart() {
       { type: 'line', data: taskTrend.value.counts, smooth: true, areaStyle: { opacity: 0.3 }, lineStyle: { width: 2 } }
     ]
   })
-  window.addEventListener('resize', () => chart.resize())
 }
 
 onMounted(async () => {
   await loadData()
-  await nextTick()
-  initChart()
+  pollTimer = setInterval(() => loadData(true), REFRESH_MS)
+})
+
+onUnmounted(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  window.removeEventListener('resize', onChartResize)
+  if (trendChart) {
+    trendChart.dispose()
+    trendChart = null
+  }
 })
 </script>
 
 <style scoped>
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.updated-at {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 .stats-row {
   margin-bottom: 16px;
 }

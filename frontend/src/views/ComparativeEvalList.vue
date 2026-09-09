@@ -45,7 +45,7 @@
           style="width: 220px"
         />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-if="userStore.hasPermission('model:comparative_eval')" v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -76,6 +76,13 @@
         </el-select>
         <el-button plain @click="resetListFilters">重置</el-button>
       </div>
+      <ActiveFilterHint
+        v-if="userStore.hasPermission('model:comparative_eval')"
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
           <span>暂无任务，将自动创建演示数据或点击新建</span>
@@ -238,13 +245,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { comparativeEvalApi, datasetsApi, modelsApi } from '@/api'
 import RemoteLlmConfigDialog from '@/components/RemoteLlmConfigDialog.vue'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -267,6 +275,32 @@ const listFilters = ref({
 const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (listFilters.value.status) {
+    items.push({ key: 'status', label: '任务状态', text: statusLabel(listFilters.value.status) })
+  }
+  if (listFilters.value.dataset_id != null) {
+    const ds = filterDatasetOptions.value.find((d) => d.id === listFilters.value.dataset_id)
+    items.push({
+      key: 'dataset',
+      label: '绑定数据集',
+      text: ds ? `${ds.name} (#${ds.id})` : `#${listFilters.value.dataset_id}`
+    })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'status') listFilters.value.status = null
+  else if (key === 'dataset') listFilters.value.dataset_id = null
+}
+
+function clearExtraFilters() {
+  listFilters.value.status = null
+  listFilters.value.dataset_id = null
+}
 const HINT_KEY = 'llm_ce_hint_dismissed'
 const showHint = ref(localStorage.getItem(HINT_KEY) !== '1')
 

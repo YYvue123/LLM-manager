@@ -14,6 +14,7 @@ from app.services.real_model_env import discover_local_node
 from app.services.gpu_eta import estimate_model_release, estimate_task_release
 from app.services.gpu_occupancy import resolve_gpu_indexes
 from app.config import settings
+from app.services.task_status import ACTIVE_TASK_STATUSES
 
 router = APIRouter()
 
@@ -44,10 +45,6 @@ def _parse_int_list(s: str | None) -> list[int]:
         except (TypeError, ValueError):
             continue
     return res
-
-
-# 视为正在占用 GPU 的训练任务状态
-ACTIVE_TASK_STATUSES = ("pending", "preparing", "running", "finalizing", "stopping")
 
 
 def _used_indexes(out: dict[int, dict], node_id: int) -> set[int]:

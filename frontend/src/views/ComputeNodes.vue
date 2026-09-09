@@ -12,7 +12,7 @@
       <div class="toolbar">
         <el-input v-model="search" placeholder="搜索节点名 / 主机" clearable style="width: 220px" />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -26,6 +26,12 @@
           <el-option label="昇腾" value="ascend" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="name" label="名称" width="140" />
@@ -270,12 +276,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Loading } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { computeNodesApi } from '@/api'
 import { taskStatusLabel } from '@/utils/status'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory, formatGpuProcess, modelWeightLabel, reservedMemoryHint } from '@/utils/gpu'
 
 const userStore = useUserStore()
@@ -290,6 +297,28 @@ const filterVendor = ref('')
 const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (filterStatus.value) {
+    const labels = { online: '在线', offline: '离线', maintenance: '维护' }
+    items.push({ key: 'status', label: '状态', text: labels[filterStatus.value] || filterStatus.value })
+  }
+  if (filterVendor.value) {
+    items.push({ key: 'vendor', label: '厂商', text: filterVendor.value === 'ascend' ? '昇腾' : 'NVIDIA' })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'status') filterStatus.value = ''
+  else if (key === 'vendor') filterVendor.value = ''
+}
+
+function clearExtraFilters() {
+  filterStatus.value = ''
+  filterVendor.value = ''
+}
 
 const showForm = ref(false)
 const formRef = ref()

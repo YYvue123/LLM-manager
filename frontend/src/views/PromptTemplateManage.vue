@@ -12,7 +12,7 @@
       <div class="toolbar">
         <el-input v-model="search" placeholder="搜索名称或 Code" clearable style="width: 220px" />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -24,6 +24,12 @@
           <el-option label="停用" value="false" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
 
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column prop="id" label="ID" width="70" />
@@ -139,11 +145,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { promptTemplatesApi } from '@/api'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -155,6 +162,28 @@ const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
 const meta = ref({ categories: [], model_families: [] })
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (categoryFilter.value) {
+    const cat = (meta.value.categories || []).find((c) => c.value === categoryFilter.value)
+    items.push({ key: 'category', label: '分类', text: cat?.label || categoryFilter.value })
+  }
+  if (activeFilter.value !== '') {
+    items.push({ key: 'active', label: '状态', text: activeFilter.value === 'true' ? '启用' : '停用' })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'category') categoryFilter.value = ''
+  else if (key === 'active') activeFilter.value = ''
+}
+
+function clearExtraFilters() {
+  categoryFilter.value = ''
+  activeFilter.value = ''
+}
 
 const showForm = ref(false)
 const formRef = ref()

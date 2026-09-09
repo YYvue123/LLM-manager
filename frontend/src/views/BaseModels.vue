@@ -15,7 +15,7 @@
           style="width: 240px"
         />
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
       </div>
       <div v-show="showMoreFilters" class="toolbar toolbar-more">
@@ -41,6 +41,12 @@
           <el-option label="正序" value="asc" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
           <EmptyState type="base_model" action-text="添加基础模型" :show-action="userStore.hasPermission('base_model:create')" @action="openCreate" />
@@ -170,12 +176,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { baseModelsApi, usersApi, capabilitiesApi, scenariosApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -194,6 +201,46 @@ const showMoreFilters = ref(false)
 const listReady = ref(false)
 let searchTimer = null
 const selectedCandidateKey = ref('')
+
+const BASE_SORT_LABELS = { created_at: '创建时间', name: '名称', version: '版本', size_gb: '大小(GB)' }
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (versionFilter.value) items.push({ key: 'version', label: '版本', text: versionFilter.value })
+  if (creatorFilter.value != null) {
+    const user = creatorOptions.value.find((u) => u.id === creatorFilter.value)
+    items.push({ key: 'creator', label: '创建人', text: user?.username || `#${creatorFilter.value}` })
+  }
+  if (createdAtRange.value?.length === 2) {
+    items.push({ key: 'createdAt', label: '创建时间', text: `${createdAtRange.value[0]} 至 ${createdAtRange.value[1]}` })
+  }
+  if (sortBy.value !== 'created_at' || sortOrder.value !== 'desc') {
+    items.push({
+      key: 'sort',
+      label: '排序',
+      text: `${BASE_SORT_LABELS[sortBy.value] || sortBy.value} ${sortOrder.value === 'asc' ? '正序' : '倒序'}`
+    })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'version') versionFilter.value = ''
+  else if (key === 'creator') creatorFilter.value = null
+  else if (key === 'createdAt') createdAtRange.value = null
+  else if (key === 'sort') {
+    sortBy.value = 'created_at'
+    sortOrder.value = 'desc'
+  }
+}
+
+function clearExtraFilters() {
+  versionFilter.value = ''
+  creatorFilter.value = null
+  createdAtRange.value = null
+  sortBy.value = 'created_at'
+  sortOrder.value = 'desc'
+}
 
 const showForm = ref(false)
 const formRef = ref()

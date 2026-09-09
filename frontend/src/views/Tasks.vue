@@ -21,6 +21,7 @@
         />
         <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 140px">
           <el-option label="全部状态" value="" />
+          <el-option label="进行中" value="active" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
           <el-option label="准备中" value="preparing" />
@@ -31,7 +32,7 @@
           <el-option label="失败" value="failed" />
         </el-select>
         <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
-          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+          {{ showMoreFilters ? '收起筛选' : extraFilterItems.length ? `更多筛选 (${extraFilterItems.length})` : '更多筛选' }}
         </el-button>
         <el-button type="primary" link @click="showExtraCols = !showExtraCols">
           {{ showExtraCols ? '精简列' : '更多列' }}
@@ -64,6 +65,12 @@
           <el-option label="正序" value="asc" />
         </el-select>
       </div>
+      <ActiveFilterHint
+        :visible="!showMoreFilters"
+        :items="extraFilterItems"
+        @remove="clearExtraFilter"
+        @clear="clearExtraFilters"
+      />
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
           <EmptyState type="task" action-text="创建任务" :show-action="userStore.hasPermission('task:create')" @action="openCreate" />
@@ -538,6 +545,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { tasksApi, datasetsApi, baseModelsApi, modelsApi, usersApi, experimentsApi, taskTemplatesApi, evaluationsApi, computeNodesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
+import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 import { taskStatusLabel, exportStatusLabel, statusTagType } from '@/utils/status'
 
@@ -565,6 +573,59 @@ const showExtraCols = ref(false)
 const createStep = ref(0)
 const listReady = ref(false)
 let searchTimer = null
+
+const TASK_SORT_LABELS = {
+  created_at: '创建时间',
+  name: '名称',
+  status: '状态',
+  gpu_count: 'GPU 数量',
+  progress: '进度',
+  id: 'ID'
+}
+
+const extraFilterItems = computed(() => {
+  const items = []
+  if (gpuFilter.value) items.push({ key: 'gpu', label: 'GPU 数量', text: `${gpuFilter.value} 卡` })
+  if (experimentFilter.value != null) {
+    const exp = experimentOptions.value.find((e) => e.id === experimentFilter.value)
+    items.push({ key: 'experiment', label: '实验分组', text: exp?.name || `#${experimentFilter.value}` })
+  }
+  if (creatorFilter.value != null) {
+    const user = creatorOptions.value.find((u) => u.id === creatorFilter.value)
+    items.push({ key: 'creator', label: '创建人', text: user?.username || `#${creatorFilter.value}` })
+  }
+  if (createdAtRange.value?.length === 2) {
+    items.push({ key: 'createdAt', label: '创建时间', text: `${createdAtRange.value[0]} 至 ${createdAtRange.value[1]}` })
+  }
+  if (sortBy.value !== 'created_at' || sortOrder.value !== 'desc') {
+    items.push({
+      key: 'sort',
+      label: '排序',
+      text: `${TASK_SORT_LABELS[sortBy.value] || sortBy.value} ${sortOrder.value === 'asc' ? '正序' : '倒序'}`
+    })
+  }
+  return items
+})
+
+function clearExtraFilter(key) {
+  if (key === 'gpu') gpuFilter.value = ''
+  else if (key === 'experiment') experimentFilter.value = null
+  else if (key === 'creator') creatorFilter.value = null
+  else if (key === 'createdAt') createdAtRange.value = null
+  else if (key === 'sort') {
+    sortBy.value = 'created_at'
+    sortOrder.value = 'desc'
+  }
+}
+
+function clearExtraFilters() {
+  gpuFilter.value = ''
+  experimentFilter.value = null
+  creatorFilter.value = null
+  createdAtRange.value = null
+  sortBy.value = 'created_at'
+  sortOrder.value = 'desc'
+}
 
 const showCreate = ref(false)
 const createFormRef = ref()
