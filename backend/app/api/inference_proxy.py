@@ -1,9 +1,12 @@
 """Public OpenAI-compatible inference proxy that applies model prompt templates."""
 import secrets
 import asyncio
+from typing import Any, Literal
+
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +16,24 @@ from app.models import FinetunedModel, PromptTemplate
 from app.services.real_model_env import apply_system_prompt, xinference_endpoint
 
 router = APIRouter()
-inference_security = HTTPBearer(auto_error=False)
+inference_security = HTTPBearer(auto_error=False, scheme_name="InferenceApiKey")
+
+
+class InferenceChatRequest(BaseModel):
+    """OpenAI 兼容请求；未列出的字段会原样转发给推理后端。"""
+    model_config = ConfigDict(extra="allow")
+    model: str = Field(..., description="已部署模型 serving UID；填 auto 则由平台调度", examples=["auto"])
+    messages: list[Any] = Field(..., description="OpenAI 风格 messages", min_length=1)
+    stream: bool = Field(False, description="true 时返回 SSE")
+    strategy: Literal["least_busy", "round_robin", "priority"] | None = Field(
+        None, description="仅 model=auto 时生效"
+    )
+    capabilities: list[str] | None = Field(None, description="能力 code，缩小自动调度候选")
+    scenarios: list[str] | None = Field(None, description="场景 code，缩小自动调度候选")
+    use_rules: bool | None = Field(None, description="是否启用关键词规则限定候选池")
+    max_tokens: int | None = Field(None, ge=1, le=4096)
+    temperature: float | None = Field(None, ge=0, le=2)
+    top_p: float | None = Field(None, gt=0, le=1)
 
 
 async def require_inference_api_key(
@@ -24,9 +44,12 @@ async def require_inference_api_key(
         raise HTTPException(401, "无效的推理 API Key")
 
 
-@router.get("/models")
+@router.get(
+    "/models",
+    summary="列出可调用的已部署模型",
+    description="仅返回平台管理且当前已部署的 serving UID，供公共 API 的 `model` 字段使用。需要推理 API Key。",
+)
 async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(require_inference_api_key)):
-    """Expose only platform-managed, currently deployed model UIDs."""
     result = await db.execute(
         select(FinetunedModel)
         .where(FinetunedModel.deployed == 1)
@@ -43,12 +66,21 @@ async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(requ
     return {"object": "list", "data": data}
 
 
-@router.post("/chat/completions")
+@router.post(
+    "/chat/completions",
+    summary="公共 Chat Completions",
+    description=(
+        "使用 `Authorization: Bearer <INFERENCE_API_KEY>`，不要用登录 JWT。"
+        "指定 serving UID 时注入模型绑定的系统提示词后转发；"
+        "`model=auto` 或 `stream=true` 时走平台调度（strategy / capabilities / scenarios / use_rules）。"
+    ),
+)
 async def chat_completions(
-    payload: dict = Body(...),
+    body: InferenceChatRequest,
     db: AsyncSession = Depends(get_db),
     _: None = Depends(require_inference_api_key),
 ):
+    payload = body.model_dump(exclude_none=True)
     model_uid = str(payload.get("model") or "").strip()
     messages = payload.get("messages")
     if not model_uid or not isinstance(messages, list):
@@ -57,10 +89,10 @@ async def chat_completions(
         from pydantic import ValidationError
         from app.api.schedule import RoutedChat
         from app.services.inference_router import dispatch
-        try: body=RoutedChat.model_validate(payload)
+        try: routed=RoutedChat.model_validate(payload)
         except ValidationError as exc: raise HTTPException(422,'Unsupported routed inference parameters') from exc
         # This API key already authorizes access to all platform-managed serving models.
-        return await dispatch(db,None,body)
+        return await dispatch(db,None,routed)
     result = await db.execute(
         select(FinetunedModel)
         .where(FinetunedModel.serving_name == model_uid, FinetunedModel.deployed == 1)

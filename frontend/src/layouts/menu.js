@@ -70,6 +70,7 @@ export const MENU_GROUPS = [
       { index: '/permissions', title: '权限管理', icon: 'Key', permission: 'role:list' },
       { index: '/notifications', title: '通知管理', icon: 'Bell', permission: 'notification:list' },
       { index: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'audit:list' },
+      { index: '/api-docs', title: '接口文档', icon: 'DocumentCopy', permission: null },
       { index: '/profile', title: '个人中心', icon: 'User', permission: null }
     ]
   }

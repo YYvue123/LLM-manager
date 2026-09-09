@@ -490,7 +490,9 @@ Factory 仅打了 `lora_recipe.py` 的 `peft_config` 兼容补丁（`training/ti
 
 ## API 文档
 
-- **交互式文档**：启动后端后访问 `http://localhost:8000/docs`（Swagger UI）或 `http://localhost:8000/redoc`（ReDoc）
+- **平台内页面**：登录后打开「系统管理 → 接口文档」（`/api-docs`），顶部单独说明模型调用公共 API，下方为全部接口的 Swagger。
+- **独立 Swagger / ReDoc**：部署后同源访问 `/docs`、`/redoc`、`/openapi.json`（由 Nginx 转发到后端）。本地直连后端时为 `http://localhost:8000/docs`。
+- **模型调用公共 API**：`GET /inference/v1/models`、`POST /inference/v1/chat/completions`，使用 `INFERENCE_API_KEY`，不是登录 JWT；`model=auto` 走平台调度。
 - **对外 API 与 CI/CD**：完整接口清单、认证说明、请求/响应示例及 Shell/Python 集成示例见 [docs/api-and-cicd.md](docs/api-and-cicd.md)
 
 ---

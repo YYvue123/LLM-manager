@@ -514,8 +514,9 @@ CI/CD 中建议对非 2xx 响应做重试（如 5xx）或直接失败并记录�
 
 部署后可通过浏览器访问自动生成的交互式文档（若未在 FastAPI 中关闭）：
 
-- **Swagger UI**：`http://<host>:8000/docs`
-- **ReDoc**：`http://<host>:8000/redoc`
-- **OpenAPI JSON**：`http://<host>:8000/openapi.json`
+- **平台页面**：`http://<host>/api-docs`（登录后，含公共推理说明 + Swagger）
+- **Swagger UI**：`http://<host>/docs`（Nginx 转发到后端；直连后端则为 `http://<host>:8000/docs`）
+- **ReDoc**：`http://<host>/redoc`
+- **OpenAPI JSON**：`http://<host>/openapi.json` 或 `http://<host>/api/openapi.json`
 
-以上路径为 FastAPI 默认；若通过 Nginx 反向代理，需将 `/docs`、`/redoc`、`/openapi.json` 转发到后端。
+模型调用公共 API 使用 `INFERENCE_API_KEY`（Swagger 中为 **InferenceApiKey**），与 `/api/*` 的登录 JWT 分开。

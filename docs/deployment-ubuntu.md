@@ -175,6 +175,7 @@ df -h /opt/llm-manager
 # 后端、页面、前端路由回退
 curl -fsS -o /dev/null -w 'backend: %{http_code}\n' http://127.0.0.1:8000/docs
 curl -fsS -o /dev/null -w 'frontend: %{http_code}\n' http://127.0.0.1/
+curl -fsS -o /dev/null -w 'docs via nginx: %{http_code}\n' http://127.0.0.1/docs
 curl -fsS -o /dev/null -w 'history: %{http_code}\n' http://127.0.0.1/login
 # 预期 422：未提供登录字段；用于确认 /api/ 已到达后端
 curl -sS -o /dev/null -w 'login validation: %{http_code}\n' \

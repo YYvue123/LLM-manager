@@ -3,6 +3,8 @@ LLM 微调平台 - FastAPI 主入口
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
 
 from app.api import auth, datasets, tasks, models, base_models, users, dashboard, notifications, roles, system_monitor, audit, experiments, task_templates, evaluations, comparative_eval, capabilities, scenarios, schedule, semantic_router, compute_nodes, prompt_templates, inference_proxy
 from app.database import init_db, seed_db
@@ -10,6 +12,7 @@ from app.config import settings
 from app.exceptions import register_exception_handlers
 from app.logging_config import setup_logging
 from app.middleware.logging_middleware import LoggingMiddleware
+from app.openapi_meta import API_DESCRIPTION, OPENAPI_TAGS
 
 setup_logging(
     level=settings.LOG_LEVEL,
@@ -20,8 +23,9 @@ setup_logging(
 
 app = FastAPI(
     title="LLM 微调平台 API",
-    description="企业内部 LLM 微调平台",
-    version="1.0.0"
+    description=API_DESCRIPTION,
+    version="1.0.0",
+    swagger_ui_parameters={"persistAuthorization": True, "docExpansion": "list"},
 )
 
 register_exception_handlers(app)
@@ -71,3 +75,27 @@ app.include_router(schedule.router, prefix="/api/schedule", tags=["模型调度"
 app.include_router(semantic_router.router, prefix="/api/semantic-route", tags=["语义路由"])
 app.include_router(compute_nodes.router, prefix="/api/compute-nodes", tags=["算力节点"])
 app.include_router(inference_proxy.router, prefix="/inference/v1", tags=["公网推理"])
+
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+        tags=OPENAPI_TAGS,
+    )
+    schema["servers"] = [{"url": "/", "description": "当前站点（经 Nginx 反代时与浏览器同源）"}]
+    app.openapi_schema = schema
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
+
+
+@app.get("/api/openapi.json", include_in_schema=False)
+async def openapi_via_api_proxy():
+    """供前端文档页通过已有 /api 反代加载 OpenAPI。"""
+    return JSONResponse(app.openapi())

@@ -68,7 +68,10 @@ class DeployTests(unittest.TestCase):
         self.assertEqual((self.app / 'backend/.env').read_bytes(), env)
         self.assertEqual((self.app / 'backend/code.py').read_text(), 'version2')
         self.assertEqual((self.app / 'backend/uploads/user.txt').read_text(), 'must survive')
-        self.assertIn('server_name example.test;', (self.root / 'available/llm-manager').read_text())
+        nginx = (self.root / 'available/llm-manager').read_text()
+        self.assertIn('server_name example.test;', nginx)
+        self.assertIn('location /docs', nginx)
+        self.assertIn('location = /openapi.json', nginx)
         self.assertIn('--bind 127.0.0.1:9123', (self.root / 'systemd/llm-backend.service').read_text())
         self.assertEqual((self.app / 'frontend/dist/index.html').read_text(), 'fixture frontend')
 
