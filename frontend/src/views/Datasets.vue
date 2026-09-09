@@ -107,19 +107,21 @@
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('dataset:view')" link type="success" @click="handleDownload(row)">下载</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('dataset:delete')"
-              title="确定要删除该数据集吗？"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              @confirm="confirmDeleteById(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('dataset:view')" link type="success" size="small" @click="handleDownload(row)">下载</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('dataset:delete')"
+                title="确定要删除该数据集吗？"
+                confirm-button-text="删除"
+                cancel-button-text="取消"
+                @confirm="confirmDeleteById(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>

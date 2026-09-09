@@ -142,6 +142,15 @@ async def _ensure_base_models_are_deployable(db: AsyncSession) -> None:
         await db.commit()
 
 
+def _round_size_gb(value) -> float | None:
+    if value is None:
+        return None
+    try:
+        return round(float(value), 2)
+    except (TypeError, ValueError):
+        return None
+
+
 def _parse_int_list(s: str | None) -> list[int]:
     out = _parse_json_list(s)
     res = []
@@ -267,7 +276,7 @@ async def list_models(
         "items": [
             {
                 "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
-                "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
+                "version": m.version, "size_gb": _round_size_gb(m.size_gb), "lineage": m.lineage,
                 "deployed": bool(m.deployed),
                 "endpoint": m.endpoint,
                 "internal_endpoint": _internal_inference_endpoint(request, bool(m.deployed)),
@@ -330,7 +339,7 @@ async def list_all_models(
             "name": m.name,
             "version": m.version,
             "lineage": m.lineage,
-            "size_gb": m.size_gb,
+            "size_gb": _round_size_gb(m.size_gb),
             "deployed": bool(m.deployed),
         }
         for m in items
@@ -510,7 +519,7 @@ async def get_model(
     pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     return {
         "id": m.id, "name": m.name, "root_base_name": m.root_base_name,
-        "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
+        "version": m.version, "size_gb": _round_size_gb(m.size_gb), "lineage": m.lineage,
         "deployed": bool(m.deployed),
         "endpoint": m.endpoint,
         "internal_endpoint": _internal_inference_endpoint(request, bool(m.deployed)),
@@ -765,6 +774,7 @@ async def deploy_model(
             raise HTTPException(400, "提示词模板不存在或未启用")
         m.prompt_template_id = prompt_template_id
     deployed_node_id = None
+    node = None
     if node_id:
         nr = await db.execute(select(ComputeNode).where(ComputeNode.id == node_id, ComputeNode.status == "online"))
         node = nr.scalar_one_or_none()
@@ -778,6 +788,21 @@ async def deploy_model(
                     raise HTTPException(400, f"GPU 索引 {idx} 越界，节点共 {node.device_count or 0} 卡")
     elif gpu_indexes:
         raise HTTPException(400, "未指定算力节点时不可选择 GPU")
+    else:
+        node = (
+            await db.execute(
+                select(ComputeNode).where(
+                    ComputeNode.host == settings.TRAINING_NODE_HOST,
+                    ComputeNode.status == "online",
+                ).limit(1)
+            )
+        ).scalar_one_or_none()
+        if node is None:
+            node = (
+                await db.execute(select(ComputeNode).where(ComputeNode.status == "online").order_by(ComputeNode.id).limit(1))
+            ).scalar_one_or_none()
+        if node:
+            deployed_node_id = node.id
     deploy_config = _parse_json_obj(getattr(m, "deploy_config_json", None))
     if m.task_id:
         from app.models import TrainingRun, TrainingExport
@@ -794,10 +819,27 @@ async def deploy_model(
                 raise HTTPException(409, 'Serving configuration no longer matches the verified artifact')
     if not deploy_config:
         deploy_config = infer_deploy_config_for_path(m.path, fallback_name=m.name)
+    preferred = None
+    try:
+        preferred = int(deploy_config.get("gpu_idx")) if deploy_config.get("gpu_idx") is not None else None
+    except (TypeError, ValueError):
+        preferred = None
+    if node and not gpu_indexes:
+        from app.api.compute_nodes import _collect_node_usage, _summary_from_usage
+        from app.services.gpu_occupancy import resolve_gpu_indexes
+        usage = await _collect_node_usage(db, [node.id])
+        used = set(_summary_from_usage(node.device_count or 0, usage.get(node.id, {})).get("gpu_used_indexes") or [])
+        gpu_indexes = resolve_gpu_indexes(
+            [], count=1, device_count=node.device_count or 0, used=used, preferred=preferred if preferred is not None else 0
+        )
     if gpu_indexes:
         deploy_config["gpu_idx"] = gpu_indexes[0]
-    elif node_id and body and body.gpu_indexes == []:
+    elif preferred is not None:
+        deploy_config["gpu_idx"] = preferred
+        gpu_indexes = [preferred]
+    else:
         deploy_config["gpu_idx"] = 0
+        gpu_indexes = [0]
     try:
         import asyncio
         deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
@@ -806,7 +848,7 @@ async def deploy_model(
     m.deployed = 1
     m.endpoint = deploy_result["endpoint"]
     m.deployed_node_id = deployed_node_id
-    m.deployed_gpu_indexes = json.dumps(sorted(set(gpu_indexes))) if gpu_indexes else "[]"
+    m.deployed_gpu_indexes = json.dumps(sorted(set(int(i) for i in gpu_indexes))) if gpu_indexes else "[]"
     m.serving_name = str(deploy_config.get("model_uid") or m.serving_name or m.name)
     m.deploy_config_json = json.dumps(deploy_config)
     await db.commit()

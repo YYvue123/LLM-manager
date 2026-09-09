@@ -66,17 +66,19 @@
         </el-table-column>
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
-            <el-popconfirm
-              v-if="userStore.hasPermission('notification:delete')"
-              title="确定删除该通知？"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              @confirm="handleDelete(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-popconfirm
+                v-if="userStore.hasPermission('notification:delete')"
+                title="确定删除该通知？"
+                confirm-button-text="删除"
+                cancel-button-text="取消"
+                @confirm="handleDelete(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>

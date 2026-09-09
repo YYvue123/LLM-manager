@@ -256,6 +256,7 @@ import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { dashboardApi } from '@/api'
 import { statusTagType, taskStatusLabel } from '@/utils/status'
+import { gpuMemoryPercent as calcGpuMemoryPercent } from '@/utils/gpu'
 
 const router = useRouter()
 
@@ -305,10 +306,7 @@ function formatGpuUtilization(gpu) {
 }
 
 function getGpuMemoryUtilization(gpu) {
-  const total = Number(gpu?.memory_total_mb)
-  const used = Number(gpu?.memory_used_mb)
-  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
-  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
+  return calcGpuMemoryPercent(gpu)
 }
 
 function getGpuProgressColor(gpu) {

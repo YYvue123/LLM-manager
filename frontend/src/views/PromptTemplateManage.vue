@@ -10,7 +10,12 @@
 
     <el-card>
       <div class="toolbar">
-        <el-input v-model="search" placeholder="搜索名称或 Code" clearable style="width: 220px" @keyup.enter="loadData" />
+        <el-input v-model="search" placeholder="搜索名称或 Code" clearable style="width: 220px" />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="categoryFilter" placeholder="分类" clearable style="width: 140px">
           <el-option v-for="c in meta.categories" :key="c.value" :label="c.label" :value="c.value" />
         </el-select>
@@ -18,7 +23,6 @@
           <el-option label="启用" value="true" />
           <el-option label="停用" value="false" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">查询</el-button>
       </div>
 
       <el-table v-loading="loading" :data="items" stripe>
@@ -37,17 +41,19 @@
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('prompt_template:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('prompt_template:delete')"
-              title="确定删除该模板吗？"
-              @confirm="confirmDelete(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('prompt_template:edit')" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('prompt_template:delete')"
+                title="确定删除该模板吗？"
+                @confirm="confirmDelete(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -133,7 +139,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
@@ -145,6 +151,9 @@ const items = ref([])
 const search = ref('')
 const categoryFilter = ref('')
 const activeFilter = ref('')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 const meta = ref({ categories: [], model_families: [] })
 
 const showForm = ref(false)
@@ -275,14 +284,27 @@ function previewForm() {
 
 onMounted(async () => {
   await loadMeta()
-  loadData()
+  await loadData()
+  listReady.value = true
+})
+
+watch(
+  () => [categoryFilter.value, activeFilter.value],
+  () => {
+    if (!listReady.value) return
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => loadData(), 300)
 })
 </script>
 
 <style scoped>
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .detail-block { margin-top: 16px; }
 .detail-block h4 { margin: 0 0 8px; font-size: 14px; color: var(--el-text-color-secondary); }
 .prompt-block {

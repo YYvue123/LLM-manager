@@ -8,7 +8,10 @@
       </el-button>
     </div>
     <el-card>
-      <el-table v-loading="loading" :data="items" stripe>
+      <div class="toolbar">
+        <el-input v-model="search" placeholder="搜索 Code、名称或描述" clearable style="width: 240px" />
+      </div>
+      <el-table v-loading="loading" :data="filteredItems" stripe>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="code" label="Code" width="160" />
         <el-table-column prop="name" label="名称" width="140" />
@@ -16,17 +19,19 @@
         <el-table-column prop="sort_order" label="排序" width="80" />
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('scenario:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('scenario:delete')"
-              title="确定删除该场景吗？"
-              @confirm="confirmDelete(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('scenario:edit')" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('scenario:delete')"
+                title="确定删除该场景吗？"
+                @confirm="confirmDelete(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -66,7 +71,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
@@ -75,6 +80,14 @@ import { scenariosApi } from '@/api'
 const userStore = useUserStore()
 const loading = ref(false)
 const items = ref([])
+const search = ref('')
+const filteredItems = computed(() => {
+  const q = (search.value || '').trim().toLowerCase()
+  if (!q) return items.value
+  return items.value.filter((row) =>
+    [row.code, row.name, row.description].some((v) => String(v || '').toLowerCase().includes(q))
+  )
+})
 const showForm = ref(false)
 const formRef = ref()
 const formMode = ref('create')

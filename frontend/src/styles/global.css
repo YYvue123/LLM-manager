@@ -64,6 +64,31 @@ body,
 /* 表格工具栏 */
 .toolbar {
   margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.toolbar-more {
+  margin-bottom: 16px;
+}
+
+/* 表格操作列：link 按钮与「更多」下拉水平对齐 */
+.op-btns {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  line-height: 1;
+}
+.op-btns .el-button {
+  margin: 0;
+}
+.op-btns .el-dropdown {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
 }
 
 /* 分页 */

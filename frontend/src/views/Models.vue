@@ -54,7 +54,7 @@
         <el-table-column v-if="showExtraCols" prop="root_base_name" label="根基础模型" width="140" sortable="custom" />
         <el-table-column prop="version" label="版本" width="90" sortable="custom" />
         <el-table-column prop="size_gb" label="大小" width="90" sortable="custom">
-          <template #default="{ row }">{{ row.size_gb }} GB</template>
+          <template #default="{ row }">{{ formatSizeGb(row.size_gb) }}</template>
         </el-table-column>
         <el-table-column prop="dataset_name" label="数据集" width="120">
           <template #default="{ row }">{{ row.dataset_name || '-' }}</template>
@@ -159,7 +159,7 @@
         <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
         <el-descriptions-item label="根基础模型">{{ detail.root_base_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
-        <el-descriptions-item label="模型大小">{{ detail.size_gb }} GB</el-descriptions-item>
+        <el-descriptions-item label="模型大小">{{ formatSizeGb(detail.size_gb) }}</el-descriptions-item>
         <el-descriptions-item label="数据集">{{ detail.dataset_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="验证集">{{ detail.val_dataset_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="Lineage">{{ detail.lineage || '-' }}</el-descriptions-item>
@@ -436,6 +436,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi, promptTemplatesApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
+import { formatSizeGb } from '@/utils/gpu'
 
 const userStore = useUserStore()
 const router = useRouter()
@@ -1058,13 +1059,6 @@ onMounted(async () => {
 .checkpoint-tag { flex-shrink: 0; }
 .checkpoint-download-btn { margin-left: 6px; vertical-align: middle; }
 .checkpoint-empty { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
-.op-btns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 12px;
-}
-.op-btns .el-button { margin: 0; }
 .inference-model-name {
   font-size: 14px;
   color: var(--el-text-color-secondary);

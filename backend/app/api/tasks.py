@@ -734,6 +734,15 @@ async def create_task(
             if valid_max >= 0 and idx > valid_max:
                 raise HTTPException(400, f"GPU 索引 {idx} 越界，节点 {node.name} 共 {node.device_count or 0} 卡")
         task.assigned_gpu_indexes = json.dumps(sorted(requested_gpu_indexes))
+    elif node:
+        from app.api.compute_nodes import _collect_node_usage
+        usage = await _collect_node_usage(db, [node.id])
+        picked = []
+        for t in usage.get(node.id, {}).get("tasks") or []:
+            if t.get("id") == task.id:
+                picked = list(t.get("gpu_indexes") or [])
+                break
+        task.assigned_gpu_indexes = json.dumps(picked)
     else:
         task.assigned_gpu_indexes = "[]"
     await db.commit()

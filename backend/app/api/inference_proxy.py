@@ -79,7 +79,7 @@ async def list_models(db: AsyncSession = Depends(get_db), _: InferenceCaller = D
     "/chat/completions",
     summary="公共 Chat Completions",
     description=(
-        "使用个人推理 API Key 或平台 `INFERENCE_API_KEY`，不要用登录 JWT。"
+        "使用个人中心的推理 API Key，不要用登录 JWT。"
         "指定 serving UID 时注入模型绑定的系统提示词后转发；"
         "`model=auto` 或 `stream=true` 时走平台调度（strategy / capabilities / scenarios / use_rules）。"
     ),
@@ -101,6 +101,8 @@ async def chat_completions(
         try: routed=RoutedChat.model_validate(payload)
         except ValidationError as exc: raise HTTPException(422,'Unsupported routed inference parameters') from exc
         current = caller if caller.via == "user" else None
+        if current is None:
+            raise HTTPException(401, "无效的推理 API Key")
         return await dispatch(db, current, routed)
     result = await db.execute(
         select(FinetunedModel)

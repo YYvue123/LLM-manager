@@ -241,7 +241,10 @@ async def seed_db():
                 code = "viewer"
             if code in roles_by_code:
                 u.role_id = roles_by_code[code]
-        await db.commit()
+            await db.commit()
+
+        from app.services.inference_keys import ensure_all_users_have_keys
+        await ensure_all_users_have_keys(db)
 
         r = await db.execute(select(BaseModel).limit(1))
         if not r.scalar_one_or_none():

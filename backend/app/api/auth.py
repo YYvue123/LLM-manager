@@ -35,6 +35,8 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
         if ro:
             role = ro.code
     await log_audit(db, "auth", "login", user_id=user.id, username=user.username, ip=get_client_ip(request))
+    from app.services.inference_keys import get_or_create_active_key
+    await get_or_create_active_key(db, user.id)
     await db.commit()
     return TokenResponse(access_token=token, username=user.username, role=role)
 
@@ -47,6 +49,8 @@ async def register(data: LoginRequest, request: Request, db: AsyncSession = Depe
     db.add(user)
     await db.commit()
     await db.refresh(user)
+    from app.services.inference_keys import get_or_create_active_key
+    await get_or_create_active_key(db, user.id)
     await log_audit(db, "auth", "register", user_id=user.id, username=user.username, ip=get_client_ip(request))
     await db.commit()
     return {"message": "注册成功"}

@@ -86,7 +86,7 @@
               <el-button type="primary" size="small" :loading="keyCreating" @click="createInferenceKey">生成新密钥</el-button>
             </div>
           </template>
-          <p class="key-hint">用于外部调用 <code>/inference/v1</code>，与登录密码不同。完整密钥只在生成或查看时显示一次。</p>
+          <p class="key-hint">每位用户默认有一把个人 Key，用于外部调用 <code>/inference/v1</code>，与登录密码不同。复制 Endpoint 时会带上该密钥。</p>
           <el-table :data="inferenceKeys" size="small" empty-text="尚未生成">
             <el-table-column prop="name" label="名称" width="100" />
             <el-table-column prop="key_prefix" label="前缀" min-width="140" />
@@ -177,6 +177,7 @@ const revealedKey = ref('')
 
 async function loadInferenceKeys() {
   try {
+    await usersApi.ensureInferenceKey()
     const res = await usersApi.listInferenceKeys()
     inferenceKeys.value = res.items || []
   } catch {

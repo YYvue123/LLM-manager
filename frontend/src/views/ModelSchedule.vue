@@ -136,16 +136,18 @@
             <el-table-column prop="sort_order" label="排序" width="80" />
             <el-table-column v-if="userStore.hasPermission('capability:edit') || userStore.hasPermission('capability:delete')" label="操作" width="140" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="userStore.hasPermission('capability:edit')" link type="primary" size="small" @click="openRuleForm(row)">编辑</el-button>
-                <el-popconfirm
-                  v-if="userStore.hasPermission('capability:delete')"
-                  title="确定删除该规则吗？"
-                  @confirm="deleteRule(row.id)"
-                >
-                  <template #reference>
-                    <el-button link type="danger" size="small">删除</el-button>
-                  </template>
-                </el-popconfirm>
+                <div class="op-btns">
+                  <el-button v-if="userStore.hasPermission('capability:edit')" link type="primary" size="small" @click="openRuleForm(row)">编辑</el-button>
+                  <el-popconfirm
+                    v-if="userStore.hasPermission('capability:delete')"
+                    title="确定删除该规则吗？"
+                    @confirm="deleteRule(row.id)"
+                  >
+                    <template #reference>
+                      <el-button link type="danger" size="small">删除</el-button>
+                    </template>
+                  </el-popconfirm>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -153,7 +155,7 @@
       </el-tab-pane>
       <el-tab-pane label="公共 API" name="public-api">
         <el-card>
-          <p>供外部脚本或服务调用。请使用<strong>个人中心</strong>生成的推理 API Key（也兼容环境变量 INFERENCE_API_KEY）。完整 OpenAPI 说明见 <router-link to="/api-docs">接口文档</router-link>。</p>
+          <p>供外部脚本或服务调用。请使用<strong>个人中心</strong>的推理 API Key。完整 OpenAPI 说明见 <router-link to="/api-docs">接口文档</router-link>。</p>
           <p>请求地址：<code>{{ publicApiUrl }}</code></p>
           <p>将 YOUR_API_KEY 替换为个人推理 Key 后在终端运行：</p>
           <pre class="api-example">{{ publicApiExample }}</pre>

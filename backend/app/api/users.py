@@ -220,6 +220,9 @@ async def get_me(
     d["permissions"] = list(perms)
     d["data_scope"] = scope
     d["role_code"] = role_code
+    from app.services.inference_keys import get_or_create_active_key
+    row, _ = await get_or_create_active_key(db, current.id)
+    d["inference_key_prefix"] = row.key_prefix
     return d
 
 
@@ -364,6 +367,7 @@ async def create_user(
     db.add(u)
     await db.commit()
     await db.refresh(u)
+    await get_or_create_active_key(db, u.id)
     await log_audit(db, "user", "create", user_id=current.id, username=current.username, target_id=u.id, detail=u.username, ip=get_client_ip(request))
     await db.commit()
     return _user_to_dict(u, role_code)

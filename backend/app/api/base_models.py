@@ -117,7 +117,10 @@ async def list_all_base_models(
 async def list_scan_candidates(
     _: User = Depends(require_permission("base_model:create")),
 ):
-    return {"items": scan_base_model_candidates()}
+    try:
+        return {"items": scan_base_model_candidates()}
+    except Exception as exc:
+        raise HTTPException(500, f"扫描真实模型失败：{exc}") from exc
 
 
 @router.get("/{model_id}")
@@ -159,7 +162,23 @@ async def create_base_model(
     current: User = Depends(require_permission("base_model:create")),
 ):
     candidates = scan_base_model_candidates()
-    matched = next((item for item in candidates if item["name"] == data.name and item["source_path"] == data.source_path), None)
+    matched = next(
+        (
+            item for item in candidates
+            if item.get("name") == data.name
+            or item.get("serving_name") == data.name
+            or item.get("display_name") == data.name
+            or (data.source_path and item.get("source_path") == data.source_path)
+        ),
+        None,
+    )
+    if data.source_path:
+        tighter = next(
+            (item for item in candidates if item.get("name") == data.name and item.get("source_path") == data.source_path),
+            None,
+        )
+        if tighter:
+            matched = tighter
     if not matched:
         raise HTTPException(400, "只能添加真实环境中已存在的模型，请先扫描后选择")
     result = await db.execute(select(BaseModelRecord).where(BaseModelRecord.name == data.name))

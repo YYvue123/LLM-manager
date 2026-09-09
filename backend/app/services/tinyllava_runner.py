@@ -36,9 +36,17 @@ async def enqueue(db, data, current):
         select(ComputeNode).where(ComputeNode.host == settings.TRAINING_NODE_HOST, ComputeNode.status == 'online').limit(1))
     if not node or node.host != settings.TRAINING_NODE_HOST or node.status != 'online':
         raise HTTPException(400, 'Select the local Ubuntu training node')
-    indexes = data.assigned_gpu_indexes or []
+    indexes = list(data.assigned_gpu_indexes or [])
     if (indexes and len(indexes) != data.gpu_count) or len(set(indexes)) != len(indexes) or any(type(i) is not int or i < 0 or i >= node.device_count for i in indexes):
         raise HTTPException(400, 'Select the requested number of distinct valid GPUs')
+    if not indexes:
+        from app.api.compute_nodes import _collect_node_usage, _summary_from_usage
+        from app.services.gpu_occupancy import resolve_gpu_indexes
+        usage = await _collect_node_usage(db, [node.id])
+        used = set(_summary_from_usage(node.device_count or 0, usage.get(node.id, {})).get("gpu_used_indexes") or [])
+        indexes = resolve_gpu_indexes([], count=data.gpu_count, device_count=node.device_count or 0, used=used)
+        if len(indexes) != data.gpu_count:
+            raise HTTPException(400, 'Not enough free GPUs on the training node')
     try:
         cfg = validate_config(data.training_config or {})
         if cfg['training_recipe']=='qlora_int8' and data.gpu_count!=1:

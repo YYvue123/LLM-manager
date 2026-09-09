@@ -5,6 +5,12 @@
     </div>
     <el-card>
       <div class="toolbar">
+        <el-input v-model="usernameFilter" placeholder="操作人" clearable style="width: 140px" />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="resourceFilter" placeholder="资源" clearable style="width: 120px">
           <el-option label="全部" value="" />
           <el-option label="认证" value="auth" />
@@ -29,7 +35,6 @@
           <el-option label="停止" value="stop" />
           <el-option label="重试" value="retry" />
         </el-select>
-        <el-input v-model="usernameFilter" placeholder="操作人" clearable style="width: 120px" />
         <el-date-picker
           v-model="createdAtRange"
           type="daterange"
@@ -40,7 +45,6 @@
           clearable
           style="width: 240px"
         />
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column prop="id" label="ID" width="72" />
@@ -72,7 +76,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { auditApi } from '@/api'
 
 const loading = ref(false)
@@ -84,6 +88,9 @@ const resourceFilter = ref('')
 const actionFilter = ref('')
 const usernameFilter = ref('')
 const createdAtRange = ref(null)
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const resourceLabels = {
   auth: '认证',
@@ -142,19 +149,31 @@ async function loadData() {
   }
 }
 
-function handleQuery() {
-  page.value = 1
-  loadData()
-}
+onMounted(async () => {
+  await loadData()
+  listReady.value = true
+})
 
-onMounted(() => {
-  loadData()
+watch(
+  () => [resourceFilter.value, actionFilter.value, createdAtRange.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(usernameFilter, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
 <style scoped>
 .audit-log-page .page-header { margin-bottom: 16px; }
 .audit-log-page .page-desc { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
-.audit-log-page .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .audit-log-page .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

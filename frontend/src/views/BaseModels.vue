@@ -14,6 +14,11 @@
           clearable
           style="width: 240px"
         />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-input
           v-model="versionFilter"
           placeholder="版本关键词"
@@ -35,7 +40,6 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -55,19 +59,21 @@
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('base_model:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('base_model:delete')"
-              title="确定要删除该基础模型吗？"
-              confirm-button-text="删除"
-              cancel-button-text="取消"
-              @confirm="confirmDeleteById(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('base_model:edit')" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('base_model:delete')"
+                title="确定要删除该基础模型吗？"
+                confirm-button-text="删除"
+                cancel-button-text="取消"
+                @confirm="confirmDeleteById(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -86,8 +92,13 @@
     <el-dialog v-model="showForm" :title="formMode === 'create' ? '添加基础模型' : '编辑基础模型'" width="520px" @close="resetForm">
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <el-form-item label="名称" prop="name">
-          <el-select v-if="formMode === 'create'" v-model="form.name" placeholder="请先扫描并选择真实模型" filterable style="width: 100%" @change="handleCandidateChange">
-            <el-option v-for="c in scanCandidates" :key="c.name" :label="`${c.display_name} (${c.source_path})`" :value="c.name" />
+          <el-select v-if="formMode === 'create'" v-model="selectedCandidateKey" placeholder="请先扫描并选择真实模型" filterable style="width: 100%" @change="handleCandidateChange">
+            <el-option
+              v-for="c in scanCandidates"
+              :key="candidateKey(c)"
+              :label="`${c.display_name || c.name} (${c.source_path || '-'})${c.exists === false ? ' · 路径不存在' : ''}`"
+              :value="candidateKey(c)"
+            />
           </el-select>
           <el-input v-else v-model="form.name" placeholder="如 Qwen2-7B" :disabled="true" />
         </el-form-item>
@@ -159,7 +170,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
@@ -179,6 +190,10 @@ const creatorOptions = ref([])
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
+const selectedCandidateKey = ref('')
 
 const showForm = ref(false)
 const formRef = ref()
@@ -206,9 +221,8 @@ function formatDate(s) {
   return new Date(s).toLocaleString('zh-CN')
 }
 
-function handleQuery() {
-  page.value = 1
-  loadData()
+function candidateKey(c) {
+  return `${c.name}@@${c.source_path || ''}`
 }
 
 function onSortChange({ prop, order }) {
@@ -272,14 +286,15 @@ function resetForm() {
   form.capability_tags = []
   form.scenario_tags = []
   form.serving_name = ''
+  selectedCandidateKey.value = ''
 }
 
 async function loadScanCandidates() {
   try {
     const res = await baseModelsApi.listScanCandidates()
-    scanCandidates.value = (res.items || []).filter((item) => item.exists)
+    scanCandidates.value = (res.items || []).filter((item) => item.enabled !== false && item.name)
     if (!scanCandidates.value.length) {
-      ElMessage.warning('未扫描到可添加的真实模型')
+      ElMessage.warning('未扫描到可添加的真实模型，请确认部署配置 models.json 可读')
     } else {
       ElMessage.success(`已扫描到 ${scanCandidates.value.length} 个真实模型`)
     }
@@ -288,8 +303,8 @@ async function loadScanCandidates() {
   }
 }
 
-function handleCandidateChange(name) {
-  const candidate = scanCandidates.value.find((item) => item.name === name)
+function handleCandidateChange(key) {
+  const candidate = scanCandidates.value.find((item) => candidateKey(item) === key)
   if (!candidate) return
   form.name = candidate.name
   form.source_path = candidate.source_path || ''
@@ -346,7 +361,25 @@ onMounted(async () => {
   try {
     scenarioOptions.value = await scenariosApi.listOptions() || []
   } catch { scenarioOptions.value = [] }
-  loadData()
+  await loadData()
+  listReady.value = true
+})
+
+watch(
+  () => [versionFilter.value, creatorFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
@@ -358,16 +391,6 @@ onMounted(async () => {
   overflow-wrap: break-word;
   white-space: normal;
 }
-.toolbar {
-  margin-bottom: 16px;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-.toolbar > * { flex-shrink: 0; }
 .base-models-page :deep(.el-table th.el-table__cell) { white-space: nowrap; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

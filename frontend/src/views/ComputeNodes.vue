@@ -10,7 +10,12 @@
     </div>
     <el-card>
       <div class="toolbar">
-        <el-input v-model="search" placeholder="搜索节点名 / 主机" clearable style="width: 200px" @keyup.enter="loadData" />
+        <el-input v-model="search" placeholder="搜索节点名 / 主机" clearable style="width: 220px" />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="filterStatus" placeholder="状态" clearable style="width: 110px">
           <el-option label="在线" value="online" />
           <el-option label="离线" value="offline" />
@@ -20,7 +25,6 @@
           <el-option label="NVIDIA" value="nvidia" />
           <el-option label="昇腾" value="ascend" />
         </el-select>
-        <el-button type="primary" @click="loadData">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column prop="id" label="ID" width="70" />
@@ -87,20 +91,22 @@
         <el-table-column prop="last_heartbeat_at" label="最近心跳" width="165">
           <template #default="{ row }">{{ row.last_heartbeat_at ? formatTime(row.last_heartbeat_at) : '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openStats(row)">设备状态</el-button>
-            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('compute_node:edit')" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('compute_node:delete')"
-              title="确定删除该节点吗？"
-              @confirm="confirmDelete(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger">删除</el-button>
-              </template>
-            </el-popconfirm>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openStats(row)">设备状态</el-button>
+              <el-button link type="primary" size="small" @click="openDetail(row)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('compute_node:edit')" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-popconfirm
+                v-if="userStore.hasPermission('compute_node:delete')"
+                title="确定删除该节点吗？"
+                @confirm="confirmDelete(row.id)"
+              >
+                <template #reference>
+                  <el-button link type="danger" size="small">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -261,12 +267,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Loading } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { computeNodesApi } from '@/api'
 import { taskStatusLabel } from '@/utils/status'
+import { gpuMemoryPercent as calcGpuMemoryPercent } from '@/utils/gpu'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -277,6 +284,9 @@ const pageSize = ref(20)
 const search = ref('')
 const filterStatus = ref('')
 const filterVendor = ref('')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const showForm = ref(false)
 const formRef = ref()
@@ -314,10 +324,7 @@ function gpuUtilization(gpu) {
 }
 
 function gpuMemoryPercent(gpu) {
-  const total = Number(gpu?.memory_total_mb)
-  const used = Number(gpu?.memory_used_mb)
-  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
-  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
+  return calcGpuMemoryPercent(gpu)
 }
 
 async function loadData() {
@@ -430,8 +437,26 @@ async function confirmDelete(id) {
   }
 }
 
-onMounted(() => {
-  loadData()
+onMounted(async () => {
+  await loadData()
+  listReady.value = true
+})
+
+watch(
+  () => [filterStatus.value, filterVendor.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
@@ -456,11 +481,6 @@ onMounted(() => {
   font-size: 13px;
   flex: 1;
   min-width: 200px;
-}
-.toolbar {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
 }
 .pagination {
   margin-top: 16px;

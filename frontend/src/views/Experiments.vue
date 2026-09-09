@@ -9,7 +9,6 @@
         <el-card>
           <div class="toolbar">
             <el-input v-model="expSearch" placeholder="搜索实验名称" clearable style="width: 200px" />
-            <el-button type="primary" plain @click="loadExperiments">查询</el-button>
             <el-button v-if="userStore.hasPermission('experiment:create')" type="primary" @click="openExpForm()">新建实验</el-button>
           </div>
           <el-table v-loading="expLoading" :data="experiments" stripe>
@@ -22,13 +21,15 @@
             </el-table-column>
             <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" @click="viewExpTasks(row)">查看 Runs</el-button>
-                <el-button v-if="userStore.hasPermission('experiment:create')" link type="primary" @click="openExpForm(row)">编辑</el-button>
-                <el-popconfirm v-if="userStore.hasPermission('experiment:create')" title="确定删除该实验？任务将解除分组" @confirm="deleteExp(row)">
-                  <template #reference>
-                    <el-button link type="danger">删除</el-button>
-                  </template>
-                </el-popconfirm>
+                <div class="op-btns">
+                  <el-button link type="primary" size="small" @click="viewExpTasks(row)">查看 Runs</el-button>
+                  <el-button v-if="userStore.hasPermission('experiment:create')" link type="primary" size="small" @click="openExpForm(row)">编辑</el-button>
+                  <el-popconfirm v-if="userStore.hasPermission('experiment:create')" title="确定删除该实验？任务将解除分组" @confirm="deleteExp(row)">
+                    <template #reference>
+                      <el-button link type="danger" size="small">删除</el-button>
+                    </template>
+                  </el-popconfirm>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -50,7 +51,7 @@
             </el-table-column>
             <el-table-column label="操作" width="80">
               <template #default="{ row }">
-                <el-button link type="primary" @click="goTaskDetail(row.id)">详情</el-button>
+                <el-button link type="primary" size="small" @click="goTaskDetail(row.id)">详情</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -81,7 +82,6 @@
             <el-select v-model="compareDatasetId" placeholder="按数据集选择" clearable style="width: 220px" @change="loadCompareTasks">
               <el-option v-for="d in datasetOptions" :key="d.id" :label="d.name" :value="d.id" />
             </el-select>
-            <el-button type="primary" plain @click="loadCompareTasks">查询</el-button>
           </div>
           <p v-if="!compareExperimentId && !compareDatasetId" class="tip">选择实验或数据集后，将展示多 run 的超参与结果对比</p>
           <div v-if="compareItems.length" ref="compareChartRef" class="compare-chart" />
@@ -109,7 +109,7 @@
             </el-table-column>
             <el-table-column label="操作" width="80">
               <template #default="{ row }">
-                <el-button link type="primary" @click="goTaskDetail(row.id)">详情</el-button>
+                <el-button link type="primary" size="small" @click="goTaskDetail(row.id)">详情</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -121,7 +121,6 @@
         <el-card>
           <div class="toolbar">
             <el-input v-model="tplSearch" placeholder="搜索模板名称" clearable style="width: 200px" />
-            <el-button type="primary" plain @click="loadTemplates">查询</el-button>
             <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="router.push('/tasks')">去任务管理创建任务并保存为模板</el-button>
           </div>
           <el-table v-loading="tplLoading" :data="templates" stripe>
@@ -138,13 +137,15 @@
             </el-table-column>
             <el-table-column label="操作" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="createTaskFromTemplate(row)">用此模板创建任务</el-button>
-                <el-button v-if="userStore.hasPermission('task_template:create')" link type="primary" @click="openTplForm(row)">编辑</el-button>
-                <el-popconfirm v-if="userStore.hasPermission('task_template:create')" title="确定删除该模板？" @confirm="deleteTpl(row)">
-                  <template #reference>
-                    <el-button link type="danger">删除</el-button>
-                  </template>
-                </el-popconfirm>
+                <div class="op-btns">
+                  <el-button v-if="userStore.hasPermission('task:create')" link type="primary" size="small" @click="createTaskFromTemplate(row)">用此模板创建任务</el-button>
+                  <el-button v-if="userStore.hasPermission('task_template:create')" link type="primary" size="small" @click="openTplForm(row)">编辑</el-button>
+                  <el-popconfirm v-if="userStore.hasPermission('task_template:create')" title="确定删除该模板？" @confirm="deleteTpl(row)">
+                    <template #reference>
+                      <el-button link type="danger" size="small">删除</el-button>
+                    </template>
+                  </el-popconfirm>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -169,7 +170,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
@@ -453,6 +454,17 @@ onMounted(() => {
   if (userStore.hasPermission('task_template:list')) {
     loadTemplates()
   }
+})
+
+let expSearchTimer = null
+let tplSearchTimer = null
+watch(expSearch, () => {
+  clearTimeout(expSearchTimer)
+  expSearchTimer = setTimeout(() => loadExperiments(), 300)
+})
+watch(tplSearch, () => {
+  clearTimeout(tplSearchTimer)
+  tplSearchTimer = setTimeout(() => loadTemplates(), 300)
 })
 </script>
 

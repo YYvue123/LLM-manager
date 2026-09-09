@@ -8,7 +8,8 @@
     </div>
     <el-card>
       <div class="toolbar">
-        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px" @change="handleStatusChange">
+        <el-input v-model="search" placeholder="搜索评估名称" clearable style="width: 220px" />
+        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px">
           <el-option label="全部" value="" />
           <el-option label="待执行" value="pending" />
           <el-option label="运行中" value="running" />
@@ -16,7 +17,6 @@
           <el-option label="失败" value="failed" />
           <el-option label="已取消" value="cancelled" />
         </el-select>
-        <el-button type="primary" plain @click="loadData">刷新</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
         <template #empty>
@@ -46,8 +46,10 @@
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">查看报告</el-button>
-            <el-button v-if="row.status === 'running'" link type="warning" @click="handleStop(row)">停止</el-button>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row.id)">查看报告</el-button>
+              <el-button v-if="row.status === 'running'" link type="warning" size="small" @click="handleStop(row)">停止</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -83,7 +85,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
@@ -101,6 +103,9 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const statusFilter = ref('')
+const search = ref('')
+const listReady = ref(false)
+let searchTimer = null
 const showCreateDrawer = ref(false)
 const evalFormRef = ref()
 const creating = ref(false)
@@ -116,11 +121,6 @@ function statusType(s) {
   return statusTagType(s)
 }
 
-function handleStatusChange() {
-  page.value = 1
-  loadData()
-}
-
 function formatDate(s) {
   if (!s) return '-'
   return new Date(s).toLocaleString('zh-CN')
@@ -131,6 +131,7 @@ async function loadData(showLoading = true) {
   try {
     const params = { page: page.value, page_size: pageSize.value, sort_by: 'created_at', sort_order: 'desc' }
     if (statusFilter.value) params.status = statusFilter.value
+    if (search.value) params.search = search.value
     const res = await evaluationsApi.list(params)
     items.value = res.items || []
     total.value = res.total || 0
@@ -230,17 +231,31 @@ async function handleStop(row) {
   }
 }
 
-onMounted(() => {
-  loadData()
+onMounted(async () => {
+  await loadData()
+  listReady.value = true
 })
 onUnmounted(() => {
   stopListPoll()
+})
+
+watch(statusFilter, () => {
+  if (!listReady.value) return
+  page.value = 1
+  loadData()
+})
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
 <style scoped>
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .page-title { margin: 0; font-size: 20px; }
-.toolbar { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; }
 .pagination { margin-top: 16px; }
 </style>

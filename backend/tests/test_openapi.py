@@ -18,7 +18,7 @@ class OpenApiDocsTests(unittest.TestCase):
         self.assertIn("/inference/v1/models", paths)
         self.assertIn("/api/auth/login", paths)
         description = (schema.get("info") or {}).get("description") or ""
-        self.assertIn("INFERENCE_API_KEY", description)
+        self.assertIn("个人推理 API Key", description)
         tag_names = [t["name"] for t in schema.get("tags", [])]
         self.assertEqual(tag_names[0], "公网推理")
         inference = paths["/inference/v1/chat/completions"]["post"]

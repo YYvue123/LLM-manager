@@ -176,6 +176,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { Loading, RefreshRight } from '@element-plus/icons-vue'
 import { systemApi } from '@/api'
+import { gpuMemoryPercent as calcGpuMemoryPercent } from '@/utils/gpu'
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -222,10 +223,7 @@ function gpuUtilization(gpu) {
 }
 
 function gpuMemoryPercent(gpu) {
-  const total = Number(gpu?.memory_total_mb)
-  const used = Number(gpu?.memory_used_mb)
-  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= 0) return 0
-  return Math.max(0, Math.min(100, Math.round((used / total) * 100)))
+  return calcGpuMemoryPercent(gpu)
 }
 
 async function loadData() {

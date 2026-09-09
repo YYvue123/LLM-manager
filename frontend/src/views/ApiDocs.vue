@@ -4,11 +4,11 @@
       <template #header>
         <div class="card-head">
           <span>模型调用公共 API</span>
-          <el-tag type="warning" size="small">使用个人推理 Key 或 INFERENCE_API_KEY，不是登录 Token</el-tag>
+          <el-tag type="warning" size="small">仅使用个人推理 Key，不是登录 Token</el-tag>
         </div>
       </template>
       <el-alert
-        title="外部脚本请走这一组接口。密钥在「个人中心」生成（也可使用环境变量 INFERENCE_API_KEY），只保存在可信服务端。"
+        title="外部脚本请走这一组接口。密钥在「个人中心」查看或复制，只保存在可信服务端。平台不再接受共享 INFERENCE_API_KEY。"
         type="warning"
         :closable="false"
         show-icon

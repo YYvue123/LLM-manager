@@ -37,13 +37,23 @@
         @close="dismissHint"
         title="典型对比：远程 API（如 GPT-4o）对照平台内已部署微调模型。绑定数据集后后台灌入；未绑定真实推理时回退模拟。「基线」对应 baseline，「微调侧」对应 finetuned。"
       />
-      <div v-if="userStore.hasPermission('model:comparative_eval')" class="list-toolbar">
+      <div v-if="userStore.hasPermission('model:comparative_eval')" class="toolbar">
+        <el-input
+          v-model="listFilters.q"
+          clearable
+          placeholder="搜索任务名称"
+          style="width: 220px"
+        />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-if="userStore.hasPermission('model:comparative_eval')" v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select
           v-model="listFilters.status"
           clearable
           placeholder="任务状态"
           style="width: 150px"
-          @change="loadData"
         >
           <el-option label="就绪" value="ready" />
           <el-option label="灌入/推理中" value="ingesting" />
@@ -56,7 +66,6 @@
           placeholder="绑定数据集"
           style="width: 220px"
           :loading="filterDsLoading"
-          @change="loadData"
         >
           <el-option
             v-for="d in filterDatasetOptions"
@@ -65,15 +74,6 @@
             :value="d.id"
           />
         </el-select>
-        <el-input
-          v-model="listFilters.q"
-          clearable
-          placeholder="任务名称"
-          style="width: 180px"
-          @keyup.enter="loadData"
-          @clear="loadData"
-        />
-        <el-button type="primary" plain @click="loadData">筛选</el-button>
         <el-button plain @click="resetListFilters">重置</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe>
@@ -123,8 +123,10 @@
         <el-table-column prop="created_at" label="创建时间" width="170" />
         <el-table-column label="操作" width="168" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="goWorkspace(row.id)">工作台</el-button>
-            <el-button link type="danger" @click="confirmDelete(row)">删除</el-button>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="goWorkspace(row.id)">工作台</el-button>
+              <el-button link type="danger" size="small" @click="confirmDelete(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -236,7 +238,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
@@ -262,6 +264,9 @@ const listFilters = ref({
   dataset_id: null,
   q: ''
 })
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 const HINT_KEY = 'llm_ce_hint_dismissed'
 const showHint = ref(localStorage.getItem(HINT_KEY) !== '1')
 
@@ -334,7 +339,6 @@ function buildListParams() {
 
 function resetListFilters() {
   listFilters.value = { status: null, dataset_id: null, q: '' }
-  loadData()
 }
 
 async function loadDatasetFilterOptions() {
@@ -495,8 +499,25 @@ async function submitCreate() {
 onMounted(async () => {
   await loadDatasetFilterOptions()
   await loadData()
+  listReady.value = true
 })
 onUnmounted(clearListPoll)
+
+watch(
+  () => [listFilters.value.status, listFilters.value.dataset_id],
+  () => {
+    if (!listReady.value) return
+    loadData()
+  }
+)
+watch(
+  () => listFilters.value.q,
+  () => {
+    if (!listReady.value) return
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => loadData(), 300)
+  }
+)
 </script>
 
 <style scoped>
@@ -517,13 +538,6 @@ onUnmounted(clearListPoll)
 .header-actions {
   display: flex;
   gap: 8px;
-}
-.list-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 12px;
 }
 .hint-alert {
   margin-bottom: 12px;

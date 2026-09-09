@@ -80,8 +80,15 @@ def inference_proxy_advertise_endpoint() -> str:
 
 def load_runner_config() -> dict[str, Any]:
     path = runner_config_path()
-    with path.open("r", encoding="utf-8") as f:
-        config = json.load(f)
+    if not path.is_file():
+        return {"server": {}, "models": []}
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            config = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {"server": {}, "models": []}
+    if not isinstance(config, dict):
+        return {"server": {}, "models": []}
     config.setdefault("server", {})
     config.setdefault("models", [])
     return config
@@ -100,14 +107,17 @@ def repo_path(value: str | Path) -> Path:
 
 def _sum_weight_size_gb(model_path: str) -> float:
     path = repo_path(model_path)
-    if not path.exists():
+    try:
+        if not path.exists():
+            return 0.0
+        total = 0
+        for pattern in ("*.safetensors", "*.bin", "*.pt"):
+            for file in path.glob(pattern):
+                if file.is_file():
+                    total += file.stat().st_size
+        return round(total / (1024 ** 3), 2)
+    except OSError:
         return 0.0
-    total = 0
-    for pattern in ("*.safetensors", "*.bin", "*.pt"):
-        for file in path.glob(pattern):
-            if file.is_file():
-                total += file.stat().st_size
-    return round(total / (1024 ** 3), 2)
 
 
 def _default_vram_gb(size_gb: float, quantization: str) -> float | None:
@@ -150,49 +160,85 @@ def _build_deploy_config(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def scan_base_model_candidates() -> list[dict[str, Any]]:
-    config = load_runner_config()
+    """Scan runner config first; native checkpoint glob is best-effort and must not fail the whole scan."""
     items: list[dict[str, Any]] = []
-    for model in config.get("models", []):
-        model_path = str(model.get("model_path") or "")
-        quantization = str(model.get("quantization") or "none")
-        size_gb = _sum_weight_size_gb(model_path)
-        if size_gb <= 0:
-            size_map = {"0_5": 1.5, "3": 6.5, "8": 16.0}
+    size_map = {"0_5": 1.5, "3": 6.5, "8": 16.0}
+    try:
+        config = load_runner_config()
+        for model in config.get("models") or []:
+            if not isinstance(model, dict):
+                continue
+            model_path = str(model.get("model_path") or "")
+            quantization = str(model.get("quantization") or "none")
             size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
-        items.append({
-            "name": str(model.get("model_uid") or model.get("model_name") or model.get("alias") or ""),
-            "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or ""),
-            "source_path": model_path,
-            "version": "v1.0",
-            "size_gb": size_gb,
-            "description": _infer_description(model),
-            "vram_gb": _default_vram_gb(size_gb, quantization),
-            "quantization_type": "" if quantization == "none" else quantization,
-            "hardware_type": "nvidia",
-            "serving_name": str(model.get("model_uid") or ""),
-            "deploy_config": _build_deploy_config(model),
-            "exists": (repo_path(model_path).exists() if model.get("source", "local") == "local" else True),
-            "enabled": bool(model.get("enabled", True)),
-        })
-    # Training checkpoints are discovered by native architecture, independent of serving presets.
-    from app.services.tinyllava_sources import resolve_source
-    known=set()
-    for item in items:
-        try: known.add(resolve_source(item['source_path'])['source'])
-        except (ValueError,OSError,KeyError,TypeError): pass
-    root=hxproject_root()
-    if root.is_dir():
-        for entry in sorted(root.iterdir()):
-            if not entry.is_dir() or not (entry/'config.json').is_file(): continue
-            try: source=resolve_source(str(entry))['source']
-            except (ValueError,OSError,KeyError,TypeError): continue
-            if source in known: continue
-            known.add(source)
-            size=_sum_weight_size_gb(source)
-            items.append(dict(name=entry.name,display_name=entry.name,source_path=source,
-                version='v1.0',size_gb=size,description='Native TinyLLaVA training checkpoint',
-                vram_gb=_default_vram_gb(size,'none'),quantization_type='',hardware_type='nvidia',
-                serving_name='',deploy_config={},exists=True,enabled=True))
+            name = str(model.get("model_uid") or model.get("model_name") or model.get("alias") or "")
+            if not name:
+                continue
+            exists = True
+            if str(model.get("source", "local")) == "local" and model_path:
+                try:
+                    exists = repo_path(model_path).exists()
+                except OSError:
+                    exists = False
+            items.append({
+                "name": name,
+                "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or name),
+                "source_path": model_path,
+                "version": "v1.0",
+                "size_gb": size_gb,
+                "description": _infer_description(model),
+                "vram_gb": _default_vram_gb(size_gb, quantization),
+                "quantization_type": "" if quantization == "none" else quantization,
+                "hardware_type": "nvidia",
+                "serving_name": str(model.get("model_uid") or ""),
+                "deploy_config": _build_deploy_config(model),
+                "exists": exists,
+                "enabled": bool(model.get("enabled", True)),
+            })
+    except Exception:
+        pass
+
+    known = {str(item.get("source_path") or "") for item in items}
+    try:
+        root = hxproject_root()
+        candidates: list[Any] = []
+        if root.is_dir():
+            candidates = [p for p in root.glob("TinyLLaVA*") if p.is_dir()]
+            candidates += [p for p in root.glob("Tinyllava*") if p.is_dir() and p.name != "Tinyllava_vllm"]
+        seen: set[str] = set()
+        for entry in candidates:
+            try:
+                resolved = str(entry.resolve())
+            except OSError:
+                continue
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            try:
+                if not (entry / "config.json").is_file():
+                    continue
+            except OSError:
+                continue
+            if resolved in known or str(entry) in known:
+                continue
+            known.add(resolved)
+            items.append({
+                "name": entry.name,
+                "display_name": entry.name,
+                "source_path": resolved,
+                "version": "v1.0",
+                "size_gb": 0.0,
+                "description": "Native TinyLLaVA training checkpoint",
+                "vram_gb": None,
+                "quantization_type": "",
+                "hardware_type": "nvidia",
+                "serving_name": "",
+                "deploy_config": {},
+                "exists": True,
+                "enabled": True,
+            })
+    except Exception:
+        pass
     return items
 
 

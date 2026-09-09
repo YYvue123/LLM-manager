@@ -12,6 +12,8 @@ from app.api.deps import require_permission
 from app.services.device_info import get_device_info
 from app.services.real_model_env import discover_local_node
 from app.services.gpu_eta import estimate_model_release, estimate_task_release
+from app.services.gpu_occupancy import resolve_gpu_indexes
+from app.config import settings
 
 router = APIRouter()
 
@@ -48,64 +50,136 @@ def _parse_int_list(s: str | None) -> list[int]:
 ACTIVE_TASK_STATUSES = ("pending", "preparing", "running", "finalizing", "stopping")
 
 
+def _used_indexes(out: dict[int, dict], node_id: int) -> set[int]:
+    return {int(i) for i in (out.get(node_id) or {}).get("gpu_assignments", {}).keys()}
+
+
+def _attach_assignment(out: dict[int, dict], node_id: int, indexes: list[int], payload: dict) -> None:
+    for idx in indexes:
+        out[node_id]["gpu_assignments"].setdefault(idx, []).append(payload)
+
+
 async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int, dict]:
     """
     一次性查询若干节点上的运行中任务与已部署模型，返回 {node_id: {tasks, models, gpu_assignments}}.
     gpu_assignments[index] = list of {type, id, name}.
+    未勾选具体 GPU 但系统仍会占卡时，按卡数/gpu_idx 补齐占用，避免工作台显示空闲。
     """
     out: dict[int, dict] = {nid: {"tasks": [], "models": [], "gpu_assignments": {}} for nid in node_ids}
     if not node_ids:
         return out
+    node_rows = (await db.execute(select(ComputeNode).where(ComputeNode.id.in_(node_ids)))).scalars().all()
+    node_map = {n.id: n for n in node_rows}
+    default_node_id = next((n.id for n in node_rows if (n.host or "") == settings.TRAINING_NODE_HOST), None)
+    if default_node_id is None and node_ids:
+        default_node_id = node_ids[0]
+
     tr = await db.execute(
         select(
             Task.id, Task.name, Task.status, Task.gpu_count, Task.assigned_node_id, Task.assigned_gpu_indexes,
             Task.progress, Task.training_started_at, Task.training_config,
         )
         .where(Task.assigned_node_id.in_(node_ids), Task.status.in_(ACTIVE_TASK_STATUSES))
+        .order_by(Task.id)
     )
+    pending_tasks = []
     for tid, tname, tstatus, tgpu, tnode, tindexes, tprogress, tstarted, tcfg in tr.all():
-        indexes = _parse_int_list(tindexes)
         eta = estimate_task_release(
             status=tstatus, progress=tprogress, started_at=tstarted, training_config=tcfg,
         )
-        out[tnode]["tasks"].append({
+        item = {
             "id": tid,
             "name": tname,
             "status": tstatus,
             "gpu_count": tgpu or 0,
-            "gpu_indexes": indexes,
+            "gpu_indexes": _parse_int_list(tindexes),
             "progress": tprogress or 0,
             "eta_at": eta["eta_at"],
             "eta_label": eta["eta_label"],
-        })
-        for idx in indexes:
-            out[tnode]["gpu_assignments"].setdefault(idx, []).append({
+            "_node": tnode,
+        }
+        if item["gpu_indexes"]:
+            device_count = node_map.get(tnode).device_count if node_map.get(tnode) else 0
+            item["gpu_indexes"] = resolve_gpu_indexes(
+                item["gpu_indexes"], count=item["gpu_count"], device_count=device_count or 0, used=set()
+            )
+            item.pop("_node", None)
+            out[tnode]["tasks"].append(item)
+            _attach_assignment(out, tnode, item["gpu_indexes"], {
                 "type": "task", "id": tid, "name": tname, "status": tstatus,
                 "eta_at": eta["eta_at"], "eta_label": eta["eta_label"],
             })
+        else:
+            pending_tasks.append(item)
+    for item in pending_tasks:
+        tnode = item.pop("_node")
+        device_count = node_map.get(tnode).device_count if node_map.get(tnode) else 0
+        item["gpu_indexes"] = resolve_gpu_indexes(
+            [], count=item["gpu_count"], device_count=device_count or 0, used=_used_indexes(out, tnode)
+        )
+        out[tnode]["tasks"].append(item)
+        _attach_assignment(out, tnode, item["gpu_indexes"], {
+            "type": "task", "id": item["id"], "name": item["name"], "status": item["status"],
+            "eta_at": item["eta_at"], "eta_label": item["eta_label"],
+        })
+
     mr = await db.execute(
         select(FinetunedModel.id, FinetunedModel.name, FinetunedModel.version,
                FinetunedModel.endpoint, FinetunedModel.deployed_node_id,
-               FinetunedModel.deployed_gpu_indexes)
-        .where(FinetunedModel.deployed_node_id.in_(node_ids), FinetunedModel.deployed == 1)
+               FinetunedModel.deployed_gpu_indexes, FinetunedModel.deploy_config_json)
+        .where(FinetunedModel.deployed == 1)
+        .order_by(FinetunedModel.id)
     )
-    for mid, mname, mversion, mendpoint, mnode, mindexes in mr.all():
-        indexes = _parse_int_list(mindexes)
+    pending_models = []
+    for mid, mname, mversion, mendpoint, mnode, mindexes, mconfig in mr.all():
+        node_id = mnode if mnode in out else default_node_id
+        if node_id is None or node_id not in out:
+            continue
+        preferred = None
+        try:
+            cfg = json.loads(mconfig or "{}")
+            if isinstance(cfg, dict) and cfg.get("gpu_idx") is not None:
+                preferred = int(cfg.get("gpu_idx"))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            preferred = None
         meta_eta = estimate_model_release()
-        out[mnode]["models"].append({
+        item = {
             "id": mid,
             "name": mname,
             "version": mversion or "",
             "endpoint": mendpoint or "",
-            "gpu_indexes": indexes,
+            "gpu_indexes": _parse_int_list(mindexes),
             "eta_at": meta_eta["eta_at"],
             "eta_label": meta_eta["eta_label"],
-        })
-        for idx in indexes:
-            out[mnode]["gpu_assignments"].setdefault(idx, []).append({
+            "_node": node_id,
+            "_preferred": preferred,
+        }
+        if item["gpu_indexes"]:
+            device_count = node_map.get(node_id).device_count if node_map.get(node_id) else 0
+            item["gpu_indexes"] = resolve_gpu_indexes(
+                item["gpu_indexes"], count=1, device_count=device_count or 0, used=set(), preferred=preferred
+            )
+            item.pop("_node", None)
+            item.pop("_preferred", None)
+            out[node_id]["models"].append(item)
+            _attach_assignment(out, node_id, item["gpu_indexes"], {
                 "type": "model", "id": mid, "name": f"{mname} {mversion}".strip(),
                 "eta_at": meta_eta["eta_at"], "eta_label": meta_eta["eta_label"],
             })
+        else:
+            pending_models.append(item)
+    for item in pending_models:
+        node_id = item.pop("_node")
+        preferred = item.pop("_preferred", None)
+        device_count = node_map.get(node_id).device_count if node_map.get(node_id) else 0
+        item["gpu_indexes"] = resolve_gpu_indexes(
+            [], count=1, device_count=device_count or 0, used=_used_indexes(out, node_id), preferred=preferred
+        )
+        out[node_id]["models"].append(item)
+        _attach_assignment(out, node_id, item["gpu_indexes"], {
+            "type": "model", "id": item["id"], "name": f"{item['name']} {item['version']}".strip(),
+            "eta_at": item["eta_at"], "eta_label": item["eta_label"],
+        })
     return out
 
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import secrets
 from datetime import datetime
 
@@ -11,7 +10,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_inference_api_key, settings
+from app.config import settings
 from app.models.inference_api_key import InferenceApiKey
 
 
@@ -86,6 +85,13 @@ async def create_key(db: AsyncSession, user_id: int, name: str = "default") -> t
     return row, raw
 
 
+async def ensure_all_users_have_keys(db: AsyncSession) -> None:
+    from app.models import User
+    ids = (await db.execute(select(User.id))).scalars().all()
+    for uid in ids:
+        await get_or_create_active_key(db, uid)
+
+
 async def list_keys(db: AsyncSession, user_id: int) -> list[InferenceApiKey]:
     result = await db.execute(
         select(InferenceApiKey)
@@ -109,13 +115,10 @@ async def revoke_key(db: AsyncSession, user_id: int, key_id: int) -> bool:
 
 
 async def resolve_inference_caller(db: AsyncSession, presented: str | None) -> tuple[int | None, str]:
-    """Return (user_id, via). user_id is None for the platform shared key."""
+    """Return (user_id, via='user'). Platform shared keys are no longer accepted."""
     token = (presented or "").strip()
     if not token:
         return None, ""
-    platform = get_inference_api_key()
-    if hmac.compare_digest(token, platform):
-        return None, "platform"
     digest = hash_key(token)
     row = (
         await db.execute(

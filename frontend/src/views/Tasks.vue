@@ -122,23 +122,25 @@
         </el-table-column>
         <el-table-column label="操作" width="168" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">查看</el-button>
-            <el-button v-if="userStore.hasPermission('task:stop') && (row.status === 'running' || (row.training_backend === 'tinyllava' && ['pending', 'preparing', 'finalizing'].includes(row.status)))" link type="warning" @click="handleStop(row)">停止</el-button>
-            <el-dropdown trigger="click">
-              <el-button link type="primary">更多</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item @click="openCommandDialog(row)">查看命令</el-dropdown-item>
-                  <el-dropdown-item v-if="userStore.hasPermission('task:create')" @click="handleCopy(row)">复制</el-dropdown-item>
-                  <el-dropdown-item v-if="userStore.hasPermission('task:create') && ['failed', 'cancelled'].includes(row.status)" @click="handleRetry(row)">重试</el-dropdown-item>
-                  <el-dropdown-item
-                    v-if="userStore.hasPermission('task:delete') && row.training_backend !== 'tinyllava' && ['pending','failed'].includes(row.status)"
-                    divided
-                    @click="handleDelete(row)"
-                  >删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <div class="op-btns">
+              <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
+              <el-button v-if="userStore.hasPermission('task:stop') && (row.status === 'running' || (row.training_backend === 'tinyllava' && ['pending', 'preparing', 'finalizing'].includes(row.status)))" link type="warning" size="small" @click="handleStop(row)">停止</el-button>
+              <el-dropdown trigger="click">
+                <el-button link type="primary" size="small">更多</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item @click="openCommandDialog(row)">查看命令</el-dropdown-item>
+                    <el-dropdown-item v-if="userStore.hasPermission('task:create')" @click="handleCopy(row)">复制</el-dropdown-item>
+                    <el-dropdown-item v-if="userStore.hasPermission('task:create') && ['failed', 'cancelled'].includes(row.status)" @click="handleRetry(row)">重试</el-dropdown-item>
+                    <el-dropdown-item
+                      v-if="userStore.hasPermission('task:delete') && row.training_backend !== 'tinyllava' && ['pending','failed'].includes(row.status)"
+                      divided
+                      @click="handleDelete(row)"
+                    >删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
