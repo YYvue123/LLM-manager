@@ -7,7 +7,7 @@ Do not run automatic background commits, force-push, or stage all runtime files.
 ## Repository
 
 - GitHub: https://github.com/YYvue123/LLM-manager
-- Current baseline: `1de8811` on `main` (2026-09-08).
+- Branch: `main`; use `git log -1 --oneline` for the current deployed revision.
 - Git metadata: `/data/HxProject/git/llm-manager.git`; `/opt/llm-manager/.git` points there to save root disk space.
 - Fetch and push both use the repository-specific SSH deploy key (host alias `github-llm-manager`). HTTPS fetch required interactive credentials, so both directions now use the verified deploy key.
 - Deploy key and SSH configuration live outside this repository under `/data/HxProject/.ssh/`.
@@ -20,17 +20,9 @@ and running services were preserved.
 
 ## Network
 
-This server currently cannot connect directly to GitHub. Its repository proxy
-uses a loopback-only SSH reverse tunnel to the Windows machine's existing proxy.
-Keep this command running on Windows while fetching/pushing:
+Direct SSH to `ssh.github.com:443` was verified on 2026-09-09. The repository now overrides the stale proxy command with `ProxyCommand=none`; fetch/push use the existing deploy key and strict host-key checking. No Windows proxy tunnel is required for the verified connection.
 
-```powershell
-ssh -o ExitOnForwardFailure=yes -R 127.0.0.1:17897:127.0.0.1:7897 yunhao@192.168.31.10
-```
-
-The local proxy must be listening on `127.0.0.1:7897`. The tunnel is session-bound;
-if it closes, reconnect it before syncing. Do not open the proxy to the LAN.
-A future server-side network configuration can replace this dependency.
+If connectivity changes, verify the server network first; do not assume the old loopback proxy ports are listening. Credentials remain outside Git.
 
 ## Daily workflow
 
@@ -48,7 +40,7 @@ git push origin main
 
 If local work or upstream divergence exists, inspect and reconcile it first.
 Use `codex/` branches for changes needing separate review. Pushing does not
-restart the running app; deploy/restart separately when the change requires it.
+restart the running app. Use `sudo bash deploy/update.sh --skip-apt` for fetch-and-deploy, or `sudo bash deploy/deploy.sh --update --skip-apt` to deploy already checked-out code. See [deployment instructions](deployment-ubuntu.md).
 
 Keep `.env`, databases and sidecars, checkpoints, logs, and new uploads out of
 commits. Some historical upload fixtures are already tracked upstream; ignore

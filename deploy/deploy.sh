@@ -18,9 +18,25 @@
 #   BACKEND_BIND=127.0.0.1 BACKEND_PORT=8000 sudo -E bash deploy/deploy.sh
 #
 set -euo pipefail
+trap 'echo "[错误] 部署在第 $LINENO 行失败；请检查输出，修复后重试。" >&2' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Load only known deployment settings; explicit environment overrides saved values.
+CONFIG_FILE="${APP_DIR:-/opt/llm-manager}/deploy-settings.json"
+if [[ -f "$CONFIG_FILE" ]]; then
+    while IFS='=' read -r key value; do
+        [[ -v "$key" ]] || export "$key=$value"
+    done < <(/usr/bin/python3 - "$CONFIG_FILE" <<'CONFIG'
+import json, sys
+allowed = 'RUN_USER RUN_GROUP DOMAIN BACKEND_PORT BACKEND_BIND GUNICORN_WORKERS GUNICORN_TIMEOUT SERVICE_NAME NGINX_SITE'.split()
+for k, v in json.load(open(sys.argv[1])).items():
+    if k in allowed and isinstance(v, str) and '\n' not in v:
+        print(k + '=' + v)
+CONFIG
+)
+fi
 
 # ---------- 可配置项 ----------
 APP_DIR="${APP_DIR:-/opt/llm-manager}"
@@ -28,7 +44,7 @@ RUN_USER="${RUN_USER:-llm}"
 RUN_GROUP="${RUN_GROUP:-$RUN_USER}"
 DOMAIN="${DOMAIN:-_}"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
-BACKEND_BIND="${BACKEND_BIND:-0.0.0.0}"
+BACKEND_BIND="${BACKEND_BIND:-127.0.0.1}"
 GUNICORN_WORKERS="${GUNICORN_WORKERS:-2}"
 GUNICORN_TIMEOUT="${GUNICORN_TIMEOUT:-300}"
 SERVICE_NAME="${SERVICE_NAME:-llm-backend}"
@@ -185,6 +201,15 @@ wait_for_apt_lock() {
 
 rsync_protect_args() {
     cat <<'EOF'
+--exclude=.env
+--exclude=.env.local
+--exclude=.env.production
+--exclude=*.db
+--exclude=*.db-*
+--exclude=*.sqlite
+--exclude=*.sqlite3
+--exclude=.deploy-backups
+--exclude=deploy-settings.json
 --exclude=.git
 --exclude=node_modules
 --exclude=.venv
@@ -192,11 +217,14 @@ rsync_protect_args() {
 --exclude=backend/logs
 --exclude=backend/uploads
 --exclude=backend/models
+--exclude=backend/training-runs
 --exclude=backend/.env
 --exclude=backend/llm_platform.db
 --exclude=backend/llm_platform.db-wal
 --exclude=backend/llm_platform.db-shm
 --exclude=backend/llm_platform.db-journal
+--exclude=__pycache__
+--exclude=.pytest_cache
 EOF
 }
 
@@ -204,7 +232,11 @@ sync_tree() {
     local src="$1" dest="$2"
     local -a extra=()
     mapfile -t extra < <(rsync_protect_args)
-    rsync -a --delete "${extra[@]}" "$src"/ "$dest"/
+    # Keep a nested original checkout (including its .env/data) intact.
+    if is_subpath "$dest" "$REPO_DIR"; then
+        extra+=("--exclude=/${REPO_DIR#"$dest"/}/")
+    fi
+    rsync -a --checksum --delete "${extra[@]}" "$src"/ "$dest"/
 }
 
 # ---------- 各步骤 ----------
@@ -215,9 +247,9 @@ install_apt() {
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
     apt-get install -y python3 python3-venv python3-pip nginx git build-essential python3-dev curl rsync ca-certificates psmisc
-    if ! command -v node >/dev/null 2>&1 && [[ "$SKIP_FRONTEND" -eq 0 ]]; then
-        log "安装 Node.js 20 LTS..."
-        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    if [[ "$SKIP_FRONTEND" -eq 0 ]] && { ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'; }; then
+        log "安装 Node.js 22..."
+        curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
         apt-get install -y nodejs
     fi
     if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
@@ -243,10 +275,37 @@ adjust_owner() {
 
 ensure_user_and_dirs() {
     ensure_user
+    getent group "$RUN_GROUP" >/dev/null || groupadd --system "$RUN_GROUP"
     mkdir -p "$APP_DIR"
     REPO_DIR="$(resolve_path "$REPO_DIR")"
     APP_DIR="$(resolve_path "$APP_DIR")"
 
+    [[ "$APP_DIR" != / && "$APP_DIR" != /opt && "$APP_DIR" != /home && "$APP_DIR" != /usr ]] || {
+        err "拒绝把系统目录作为 APP_DIR"; exit 1;
+    }
+    # Migration from an old in-place deployment: retain runtime data once.
+    if [[ "$REPO_DIR" != "$APP_DIR" && ! -e "$APP_DIR/backend/.env" && -f "$REPO_DIR/backend/.env" && -f "$REPO_DIR/backend/llm_platform.db" && ! -e "$APP_DIR/backend/llm_platform.db" ]]; then
+        mkdir -p "$APP_DIR/backend"
+        /usr/bin/python3 - "$REPO_DIR/backend/llm_platform.db" "$APP_DIR/backend/llm_platform.db" <<'DB'
+import sqlite3, sys
+with sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True) as source, sqlite3.connect(sys.argv[2]) as dest:
+    source.backup(dest)
+DB
+    fi
+    if [[ "$REPO_DIR" != "$APP_DIR" && ! -e "$APP_DIR/backend/.env" && -f "$REPO_DIR/backend/.env" ]]; then
+        for data_dir in uploads models; do
+            if [[ -d "$REPO_DIR/backend/$data_dir" ]]; then
+                mkdir -p "$APP_DIR/backend/$data_dir"
+                rsync -a --ignore-existing "$REPO_DIR/backend/$data_dir/" "$APP_DIR/backend/$data_dir/"
+            fi
+        done
+    fi
+    # Import an explicitly supplied source configuration once; never overwrite production.
+    if [[ "$REPO_DIR" != "$APP_DIR" && ! -e "$APP_DIR/backend/.env" && -f "$REPO_DIR/backend/.env" ]]; then
+        mkdir -p "$APP_DIR/backend"
+        install -m 640 "$REPO_DIR/backend/.env" "$APP_DIR/backend/.env"
+        warn "已导入源码 .env；其中的外部路径保持原样，请确认适用于此服务器"
+    fi
     log "源码目录: $REPO_DIR"
     log "部署目录: $APP_DIR"
 
@@ -280,6 +339,10 @@ ensure_user_and_dirs() {
             log "已将子目录源码提升到 $APP_DIR"
         fi
     fi
+    if [[ "$SKIP_FRONTEND" -eq 1 && "$REPO_DIR" != "$APP_DIR" && -f "$REPO_DIR/frontend/dist/index.html" ]]; then
+        mkdir -p "$APP_DIR/frontend/dist"
+        rsync -a --delete "$REPO_DIR/frontend/dist/" "$APP_DIR/frontend/dist/"
+    fi
     adjust_owner
 }
 
@@ -311,7 +374,7 @@ setup_backend() {
     [[ "$SKIP_BACKEND" -eq 1 ]] && { log "跳过后端配置"; return; }
     if [[ "$SKIP_VENV" -eq 0 ]]; then
         log "配置后端 venv 与依赖..."
-        as_user "cd '$APP_DIR/backend' && python3 -m venv .venv && \
+        as_user "cd '$APP_DIR/backend' && /usr/bin/python3 -m venv .venv && \
             .venv/bin/pip install --upgrade pip && \
             .venv/bin/pip install -r requirements.txt gunicorn"
     else
@@ -335,9 +398,19 @@ setup_backend() {
         upsert_env "$APP_DIR/backend/.env" LOG_DIR "$APP_DIR/backend/logs"
         upsert_env "$APP_DIR/backend/.env" LOG_LEVEL "INFO"
         upsert_env "$APP_DIR/backend/.env" INFERENCE_API_KEY "$inference_key"
+        local advertise_host="${DOMAIN%% *}"
+        if [[ "$advertise_host" == _ ]]; then
+            advertise_host="$(hostname -I | awk '{print $1}')"
+            advertise_host="${advertise_host:-127.0.0.1}"
+        fi
+        upsert_env "$APP_DIR/backend/.env" HXPROJECT_INFERENCE_PROXY_ENDPOINT "http://$advertise_host"
         upsert_env "$APP_DIR/backend/.env" TINYLLAVA_MODEL_PROFILES "$APP_DIR/training/tinyllava/model-profiles.json"
         if [[ ! -x /data/HxProject/envs/tinyllava_factory/bin/python ]]; then
             upsert_env "$APP_DIR/backend/.env" TRAINING_BACKEND "simulated"
+            upsert_env "$APP_DIR/backend/.env" TRAINING_RUNS_ROOT "$APP_DIR/backend/training-runs"
+            upsert_env "$APP_DIR/backend/.env" TRAINING_DATA_ROOT "$APP_DIR/backend/uploads"
+            upsert_env "$APP_DIR/backend/.env" TRAINING_NODE_HOST "$(hostname)"
+            upsert_env "$APP_DIR/backend/.env" TRAINING_SERVING_USER "$RUN_USER"
             warn "未检测到 TinyLLaVA 训练环境，TRAINING_BACKEND=simulated"
         fi
         if need_root; then
@@ -359,10 +432,21 @@ setup_backend() {
     fi
 }
 
+ensure_static_access() {
+    chmod o+x "$APP_DIR" "$APP_DIR/frontend"
+    find "$APP_DIR/frontend/dist" -type d -exec chmod a+rx {} +
+    find "$APP_DIR/frontend/dist" -type f -exec chmod a+r {} +
+}
+
 setup_frontend() {
-    [[ "$SKIP_FRONTEND" -eq 1 ]] && { log "跳过前端构建（确保 frontend/dist 已存在）"; return; }
+    if [[ "$SKIP_FRONTEND" -eq 1 ]]; then
+        [[ -f "$APP_DIR/frontend/dist/index.html" ]] || { err "缺少 frontend/dist/index.html，不能跳过构建"; exit 1; }
+        ensure_static_access
+        log "使用已有前端产物"; return
+    fi
     log "构建前端..."
-    as_user "cd '$APP_DIR/frontend' && npm install && npm run build"
+    as_user "cd '$APP_DIR/frontend' && npm ci && npm run build"
+    ensure_static_access
 }
 
 render_file() {
@@ -377,9 +461,9 @@ text = text.replace("User=llm", f"User={user}")
 text = text.replace("Group=llm", f"Group={group}")
 text = text.replace("--workers 2", f"--workers {workers}")
 text = text.replace("--timeout 300", f"--timeout {timeout}")
-text = text.replace("0.0.0.0:8000", f"{bind}:{port}")
-text = text.replace("127.0.0.1:8000", f"127.0.0.1:{port}")
 import re
+text = re.sub(r"--bind [0-9.]+:8000", f"--bind {bind}:{port}", text)
+text = text.replace("127.0.0.1:8000", f"127.0.0.1:{port}")
 text = re.sub(r"(^\s*server_name)\s+[^;]+;", rf"\1 {domain};", text, count=1, flags=re.M)
 Path(dest).parent.mkdir(parents=True, exist_ok=True)
 Path(dest).write_text(text, encoding="utf-8")
@@ -399,8 +483,14 @@ install_systemd() {
         systemctl daemon-reload
         systemctl enable "$SERVICE_NAME"
         systemctl restart "$SERVICE_NAME"
-        sleep 2
-        systemctl --no-pager --full status "$SERVICE_NAME" | head -n 12 || true
+        local ready=0
+        for ((i=0; i<60; i++)); do
+            if systemctl is-active --quiet "$SERVICE_NAME" && curl -fsS --max-time 2 "http://127.0.0.1:$BACKEND_PORT/docs" >/dev/null 2>&1; then
+                ready=1; break
+            fi
+            sleep 1
+        done
+        [[ "$ready" -eq 1 ]] || { journalctl -u "$SERVICE_NAME" -n 40 --no-pager; err "后端健康检查失败"; exit 1; }
     else
         log "已写入 $SYSTEMD_DIR/$SERVICE_NAME.service（非系统目录，跳过 systemctl）"
     fi
@@ -415,30 +505,106 @@ install_nginx() {
     fi
     log "安装 Nginx 站点 $NGINX_SITE ..."
     mkdir -p "$NGINX_AVAILABLE" "$NGINX_ENABLED"
+    # Existing TLS/custom sites are operator-owned; do not destroy certificates on update.
+    if [[ -f "$NGINX_AVAILABLE/$NGINX_SITE" ]] && ! grep -q '^# Managed by llm-manager deploy.sh' "$NGINX_AVAILABLE/$NGINX_SITE"; then
+        warn "保留现有自定义 Nginx 站点；生成候选配置供比较"
+        render_file "$template" "$NGINX_AVAILABLE/$NGINX_SITE.candidate"
+        if [[ "$NGINX_AVAILABLE" == /etc/nginx/sites-available ]]; then nginx -t; fi
+        return
+    fi
+    local backup=""
+    if [[ -f "$NGINX_AVAILABLE/$NGINX_SITE" ]]; then
+        backup="$(mktemp)"
+        cp -p "$NGINX_AVAILABLE/$NGINX_SITE" "$backup"
+    fi
     render_file "$template" "$NGINX_AVAILABLE/$NGINX_SITE"
     ln -sfn "$NGINX_AVAILABLE/$NGINX_SITE" "$NGINX_ENABLED/$NGINX_SITE"
     if [[ "$NGINX_AVAILABLE" == /etc/nginx/sites-available ]]; then
-        [[ -e /etc/nginx/sites-enabled/default ]] && rm -f /etc/nginx/sites-enabled/default
-        nginx -t
+        local default_link=""
+        if [[ -L /etc/nginx/sites-enabled/default ]]; then
+            default_link="$(readlink /etc/nginx/sites-enabled/default)"
+            rm /etc/nginx/sites-enabled/default
+        fi
+        if ! nginx -t; then
+            if [[ -n "$backup" ]]; then
+                cp -p "$backup" "$NGINX_AVAILABLE/$NGINX_SITE"
+            else
+                rm -f "$NGINX_AVAILABLE/$NGINX_SITE" "$NGINX_ENABLED/$NGINX_SITE"
+            fi
+            [[ -z "$default_link" ]] || ln -s "$default_link" /etc/nginx/sites-enabled/default
+            err "Nginx 校验失败，已有站点配置已恢复"; exit 1
+        fi
+        systemctl enable --now nginx
         systemctl reload nginx
+        curl -fsS --max-time 10 -H "Host: ${DOMAIN%% *}" http://127.0.0.1/ >/dev/null
     else
         log "已写入 $NGINX_AVAILABLE/$NGINX_SITE（非系统目录，跳过 nginx -t / reload）"
     fi
+    [[ -z "$backup" ]] || rm -f "$backup"
+}
+
+backup_runtime() {
+    [[ -f "$APP_DIR/backend/.env" ]] || return 0
+    local backup_dir="$APP_DIR/.deploy-backups/$(date +%Y%m%d-%H%M%S)-$$"
+    mkdir -p "$backup_dir"
+    chmod 700 "$APP_DIR/.deploy-backups" "$backup_dir"
+    cp -p "$APP_DIR/backend/.env" "$backup_dir/backend.env"
+    if [[ -f "$APP_DIR/backend/llm_platform.db" ]]; then
+        /usr/bin/python3 - "$APP_DIR/backend/llm_platform.db" "$backup_dir/llm_platform.db" <<'DB'
+import sqlite3, sys
+with sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True) as source, sqlite3.connect(sys.argv[2]) as dest:
+    source.backup(dest)
+DB
+    fi
+    for config in "$APP_DIR/deploy-settings.json" "$SYSTEMD_DIR/$SERVICE_NAME.service" "$NGINX_AVAILABLE/$NGINX_SITE"; do
+        [[ ! -f "$config" ]] || cp -p "$config" "$backup_dir/"
+    done
+    log "更新前配置与默认 SQLite 备份: $backup_dir"
+}
+
+save_settings() {
+    /usr/bin/python3 - "$APP_DIR/deploy-settings.json" "$RUN_USER" "$RUN_GROUP" "$DOMAIN" "$BACKEND_PORT" "$BACKEND_BIND" "$GUNICORN_WORKERS" "$GUNICORN_TIMEOUT" "$SERVICE_NAME" "$NGINX_SITE" "$REPO_DIR" <<'CONFIG'
+import json, sys
+from pathlib import Path
+keys = 'RUN_USER RUN_GROUP DOMAIN BACKEND_PORT BACKEND_BIND GUNICORN_WORKERS GUNICORN_TIMEOUT SERVICE_NAME NGINX_SITE SOURCE_DIR'.split()
+p = Path(sys.argv[1])
+p.write_text(json.dumps(dict(zip(keys, sys.argv[2:])), indent=2) + '\n')
+p.chmod(0o644)
+CONFIG
 }
 
 do_update() {
     log "更新模式：同步代码、重建并重启..."
+    backup_runtime
+    install_apt
     ensure_user_and_dirs
     setup_backend
     setup_frontend
     install_systemd
     install_nginx
+    save_settings
     log "更新完成"
 }
 
 # ---------- 主流程 ----------
+[[ "$APP_DIR" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { err "APP_DIR 必须为不含空格的绝对路径"; exit 1; }
+APP_DIR="$(realpath -m "$APP_DIR")"
+[[ "$APP_DIR" != / && "$APP_DIR" != /opt && "$APP_DIR" != /home && "$APP_DIR" != /usr ]] || { err "拒绝把系统目录作为 APP_DIR"; exit 1; }
+if [[ "$REPO_DIR" != "$APP_DIR" ]] && is_subpath "$REPO_DIR" "$APP_DIR"; then
+    err "APP_DIR 不能位于源码目录内部"; exit 1
+fi
+[[ "$BACKEND_PORT" =~ ^[0-9]+$ && "$BACKEND_PORT" -ge 1 && "$BACKEND_PORT" -le 65535 ]] || { err "无效端口"; exit 1; }
+[[ "$DOMAIN" =~ ^[a-zA-Z0-9_.*\ -]+$ ]] || { err "无效域名"; exit 1; }
+for value in "$RUN_USER" "$RUN_GROUP" "$SERVICE_NAME" "$NGINX_SITE"; do
+    [[ "$value" =~ ^[a-zA-Z0-9_-]+$ ]] || { err "无效用户或服务名"; exit 1; }
+done
+[[ "$BACKEND_BIND" =~ ^[0-9.]+$ && "$GUNICORN_WORKERS" =~ ^[1-9][0-9]*$ && "$GUNICORN_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { err "无效后端参数"; exit 1; }
 assert_repo_layout
 ensure_privileges
+if need_root; then
+    exec 9>/run/lock/llm-manager-deploy.lock
+    flock -n 9 || { err "已有部署正在运行"; exit 1; }
+fi
 
 if [[ "$UPDATE_MODE" -eq 1 ]]; then
     do_update
@@ -463,6 +629,7 @@ setup_frontend
 install_systemd
 install_nginx
 
+save_settings
 log "部署完成！"
 echo "----------------------------------------"
 echo "  源码目录 : $REPO_DIR"

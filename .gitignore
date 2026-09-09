@@ -84,3 +84,6 @@ Thumbs.db
 tmp/
 temp/
 nul
+
+# Server-specific deployment options
+/deploy-settings.json

@@ -222,7 +222,7 @@ Ubuntu 服务器部署时，在 `backend/.env` 配置上述 `HXPROJECT_*` 变量
 4. 在「微调模型」执行一键部署/停止；部署调用 Xinference/vLLM runner。训练产物走 `training/tinyllava/deploy_serving.py`。
 5. 已加载的模型可通过「模型调度 → 统一推理」或 `POST /api/schedule/chat/completions` 调用。公共 API Key 入口 `POST /inference/v1/chat/completions` 支持 `model=auto` 自动调度；详见[模型调度部署与验收说明](docs/model-scheduling.md)。
 
-已部署模型返回两种真实可调用地址：`internal_endpoint` 是内网平台代理地址，`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions`。两者都会应用模型绑定的提示词模板，并要求 `INFERENCE_API_KEY`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。`sudo bash deploy/deploy.sh` 和 `sudo bash deploy/deploy.sh --update` 都会自动安装或同步包含 `/inference/` 的 Nginx 配置并执行 `nginx -t` 后重载，无需单独手工操作。
+已部署模型返回两种真实可调用地址：`internal_endpoint` 是内网平台代理地址，`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions`。两者都会应用模型绑定的提示词模板，并要求 `INFERENCE_API_KEY`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。首次部署执行 `sudo bash /源码目录/deploy/deploy.sh`，默认安装到 `/opt/llm-manager`；后续用 `sudo bash /opt/llm-manager/deploy/update.sh --skip-apt` 拉取并部署。脚本维护的 Nginx 站点自动同步 `/inference/` 规则，自定义/TLS 站点保留并生成候选配置。完整参数、迁移与备份规则见 [部署文档](docs/deployment-ubuntu.md)。
 
 ```bash
 curl -H "Authorization: Bearer <INFERENCE_API_KEY>" \

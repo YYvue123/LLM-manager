@@ -13,12 +13,12 @@ Type=simple
 User=llm
 Group=llm
 WorkingDirectory=/opt/llm-manager/backend
-Environment="PATH=/opt/llm-manager/backend/.venv/bin"
+Environment="PATH=/opt/llm-manager/backend/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # 生产使用 gunicorn + uvicorn worker；切勿使用带 reload 的 run.py
 ExecStart=/opt/llm-manager/backend/.venv/bin/gunicorn app.main:app \
     --workers 2 \
     --worker-class uvicorn.workers.UvicornWorker \
-    --bind 0.0.0.0:8000 \
+    --bind 127.0.0.1:8000 \
     --timeout 300
 Restart=always
 RestartSec=3
