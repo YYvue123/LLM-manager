@@ -10,6 +10,7 @@ from app.api.deps import require_admin, require_permission
 from app.models import User
 from app.models.role import role_permission
 from app.services.audit import log_audit, get_client_ip
+from app.services.permission_loader import RESOURCE_NAMES, load_all_permissions
 
 router = APIRouter()
 
@@ -36,7 +37,6 @@ async def list_permissions(
     _: User = Depends(require_permission("role:list")),
 ):
     """权限列表（按资源分组，从配置+扫描自动加载）"""
-    from app.services.permission_loader import load_all_permissions
     perms = [{"code": f"{r}:{a}", "resource": r, "action": a, "name": n} for r, a, n in load_all_permissions()]
     # 按 resource 分组
     by_resource = {}
@@ -49,24 +49,7 @@ async def list_permissions(
 
 
 def _resource_name(resource: str) -> str:
-    names = {
-        "dashboard": "仪表盘",
-        "dataset": "数据集",
-        "base_model": "基础模型",
-        "task": "任务",
-        "model": "微调模型",
-        "user": "用户管理",
-        "notification": "通知",
-        "role": "角色权限",
-        "system_monitor": "系统监控",
-        "audit": "操作审计",
-        "experiment": "实验分组",
-        "task_template": "任务模板",
-        "capability": "能力分类",
-        "scenario": "业务场景",
-        "schedule": "模型调度",
-    }
-    return names.get(resource, resource)
+    return RESOURCE_NAMES.get(resource, resource)
 
 
 @router.get("/{role_id}")

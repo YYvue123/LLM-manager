@@ -67,6 +67,8 @@ RESEARCHER_PERMISSIONS = [
     "scenario:list", "scenario:view", "scenario:create", "scenario:edit", "scenario:delete",
     "schedule:view",
     "compute_node:list", "compute_node:view", "compute_node:create", "compute_node:edit", "compute_node:delete",
+    "experiment:list", "experiment:create",
+    "task_template:list", "task_template:create",
     "notification:view_mine",
 ]
 
@@ -82,6 +84,8 @@ VIEWER_PERMISSIONS = [
     "scenario:list", "scenario:view",
     "schedule:view",
     "compute_node:list", "compute_node:view",
+    "experiment:list",
+    "task_template:list",
     "notification:view_mine",
 ]
 

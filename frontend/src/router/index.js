@@ -13,13 +13,13 @@ const routes = [
     component: () => import('@/layouts/MainLayout.vue'),
     redirect: '/dashboard',
     children: [
-      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '仪表盘' } },
-      { path: 'datasets', name: 'Datasets', component: () => import('@/views/Datasets.vue'), meta: { title: '数据集' } },
+      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard.vue'), meta: { permission: 'dashboard:view', title: '仪表盘' } },
+      { path: 'datasets', name: 'Datasets', component: () => import('@/views/Datasets.vue'), meta: { permission: 'dataset:list', title: '数据集' } },
       { path: 'system-monitor', name: 'SystemMonitor', component: () => import('@/views/SystemMonitor.vue'), meta: { permission: 'system_monitor:view', title: '系统监控' } },
-      { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue'), meta: { title: '基础模型' } },
-      { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue'), meta: { title: '训练任务管理' } },
-      { path: 'experiments', name: 'Experiments', component: () => import('@/views/Experiments.vue'), meta: { permission: 'task:list', title: '实验对比管理' } },
-      { path: 'models', name: 'Models', component: () => import('@/views/Models.vue'), meta: { title: '微调完成的模型' } },
+      { path: 'base-models', name: 'BaseModels', component: () => import('@/views/BaseModels.vue'), meta: { permission: 'base_model:list', title: '基础模型' } },
+      { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks.vue'), meta: { permission: 'task:list', title: '训练任务管理' } },
+      { path: 'experiments', name: 'Experiments', component: () => import('@/views/Experiments.vue'), meta: { permission: ['experiment:list', 'task_template:list'], title: '实验对比管理' } },
+      { path: 'models', name: 'Models', component: () => import('@/views/Models.vue'), meta: { permission: 'model:list', title: '微调完成的模型' } },
       { path: 'evaluations', name: 'Evaluations', component: () => import('@/views/Evaluations.vue'), meta: { permission: 'model:evaluate', title: '自动化模型评估' } },
       { path: 'comparative-eval', name: 'ComparativeEvalList', component: () => import('@/views/ComparativeEvalList.vue'), meta: { permission: 'model:comparative_eval', title: '人工模型评估' } },
       { path: 'comparative-eval/:taskId', name: 'ComparativeEvalWorkspace', component: () => import('@/views/ComparativeEvalWorkspace.vue'), meta: { permission: 'model:comparative_eval', title: '人工模型评估工作台' } },
@@ -29,11 +29,11 @@ const routes = [
       { path: 'schedule', name: 'ModelSchedule', component: () => import('@/views/ModelSchedule.vue'), meta: { permission: 'schedule:view', title: '模型调度' } },
       { path: 'compute-nodes', name: 'ComputeNodes', component: () => import('@/views/ComputeNodes.vue'), meta: { permission: 'compute_node:list', title: '算力节点' } },
       { path: 'evaluations/:id', name: 'EvaluationDetail', component: () => import('@/views/EvaluationDetail.vue'), meta: { permission: 'model:evaluate', title: '评估报告' } },
-      { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { adminOnly: true, title: '通知管理' } },
-      { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '角色权限' } },
+      { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { permission: 'notification:list', title: '通知管理' } },
+      { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '权限管理' } },
       // 个人中心：登录即可访问，不纳入权限管理（无 meta.permission）
       { path: 'profile', name: 'Profile', component: () => import('@/views/Profile.vue'), meta: { title: '个人中心' } },
-      { path: 'users', name: 'Users', component: () => import('@/views/Users.vue'), meta: { title: '用户管理' } },
+      { path: 'users', name: 'Users', component: () => import('@/views/Users.vue'), meta: { permission: 'user:list', title: '用户管理' } },
       { path: 'audit', name: 'AuditLog', component: () => import('@/views/AuditLog.vue'), meta: { permission: 'audit:list', title: '操作审计' } }
     ]
   },
@@ -47,6 +47,13 @@ const routes = [
   }
 ]
 
+function hasRoutePermission(userStore, permission) {
+  if (Array.isArray(permission)) {
+    return userStore.hasAnyPermission(...permission)
+  }
+  return userStore.hasPermission(permission)
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes
@@ -58,9 +65,7 @@ router.beforeEach((to, _from, next) => {
     next({ path: '/login', query: { redirect: to.fullPath } })
   } else if (to.path === '/login' && userStore.isLoggedIn()) {
     next('/dashboard')
-  } else if (to.meta.adminOnly && !userStore.hasPermission('notification:list')) {
-    next('/dashboard')
-  } else if (to.meta.permission && !userStore.hasPermission(to.meta.permission)) {
+  } else if (to.meta.permission && !hasRoutePermission(userStore, to.meta.permission)) {
     next('/dashboard')
   } else {
     next()

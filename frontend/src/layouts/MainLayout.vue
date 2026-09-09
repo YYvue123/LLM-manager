@@ -1,94 +1,30 @@
 <template>
   <el-container class="main-layout">
-    <el-aside width="220px" class="aside">
+    <el-aside width="240px" class="aside">
       <div class="logo">
         <el-icon><Cpu /></el-icon>
         <span>LLM 微调平台</span>
       </div>
       <div class="menu-scroll">
       <el-menu
-        :default-active="$route.path"
+        ref="menuRef"
+        :default-active="activeMenu"
+        :default-openeds="openedMenus"
         router
         :background-color="menuBg"
         text-color="#bfcbd9"
         active-text-color="var(--color-primary)"
       >
-        <el-menu-item index="/dashboard">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>仪表盘</span>
-        </el-menu-item>
-        <el-menu-item index="/datasets">
-          <el-icon><FolderOpened /></el-icon>
-          <span>数据集</span>
-        </el-menu-item>
-        <el-menu-item index="/base-models">
-          <el-icon><Connection /></el-icon>
-          <span>基础模型</span>
-        </el-menu-item>
-        <el-menu-item index="/tasks">
-          <el-icon><VideoPlay /></el-icon>
-          <span>训练任务管理</span>
-        </el-menu-item>
-        <el-menu-item index="/models">
-          <el-icon><Box /></el-icon>
-          <span>微调完成的模型</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('prompt_template:list')" index="/prompt-templates">
-          <el-icon><Document /></el-icon>
-          <span>提示词模板管理</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('task:list')" index="/experiments">
-          <el-icon><Grid /></el-icon>
-          <span>实验对比管理</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('model:evaluate')" index="/evaluations">
-          <el-icon><DataLine /></el-icon>
-          <span>自动化模型评估</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('model:comparative_eval')" index="/comparative-eval">
-          <el-icon><Histogram /></el-icon>
-          <span>人工模型评估</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('capability:list')" index="/capabilities">
-          <el-icon><CollectionTag /></el-icon>
-          <span>能力分类</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('scenario:list')" index="/scenarios">
-          <el-icon><Opportunity /></el-icon>
-          <span>业务场景</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('schedule:view')" index="/schedule">
-          <el-icon><Aim /></el-icon>
-          <span>模型调度</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('compute_node:list')" index="/compute-nodes">
-          <el-icon><Cpu /></el-icon>
-          <span>算力节点</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('system_monitor:view')" index="/system-monitor">
-          <el-icon><Monitor /></el-icon>
-          <span>系统监控</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('notification:list')" index="/notifications">
-          <el-icon><Bell /></el-icon>
-          <span>通知管理</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('role:list')" index="/permissions">
-          <el-icon><Key /></el-icon>
-          <span>权限管理</span>
-        </el-menu-item>
-        <el-menu-item v-if="userStore.hasPermission('audit:list')" index="/audit">
-          <el-icon><DocumentChecked /></el-icon>
-          <span>操作审计</span>
-        </el-menu-item>
-        <el-menu-item index="/profile">
-          <el-icon><User /></el-icon>
-          <span>个人中心</span>
-        </el-menu-item>
-        <el-menu-item index="/users">
-          <el-icon><Avatar /></el-icon>
-          <span>用户管理</span>
-        </el-menu-item>
+        <el-sub-menu v-for="group in visibleMenuGroups" :key="group.index" :index="group.index">
+          <template #title>
+            <el-icon><component :is="group.icon" /></el-icon>
+            <span>{{ group.title }}</span>
+          </template>
+          <el-menu-item v-for="item in group.children" :key="item.index" :index="item.index">
+            <el-icon><component :is="item.icon" /></el-icon>
+            <span>{{ item.title }}</span>
+          </el-menu-item>
+        </el-sub-menu>
       </el-menu>
       </div>
     </el-aside>
@@ -96,7 +32,7 @@
       <el-header class="header">
         <div class="header-left">
           <el-breadcrumb v-if="breadcrumbs.length" class="breadcrumb" separator="/">
-            <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="item.path">
+            <el-breadcrumb-item v-for="(item, i) in breadcrumbs" :key="`${item.path}-${i}`">
               <router-link v-if="i < breadcrumbs.length - 1" :to="item.path">{{ item.title }}</router-link>
               <span v-else>{{ item.title }}</span>
             </el-breadcrumb-item>
@@ -151,33 +87,75 @@
 </template>
 
 <script setup>
-import { onMounted, computed } from 'vue'
-import { Sunny, Moon, Monitor, Document, DocumentChecked, ArrowDown, User, Avatar, SwitchButton, Grid, DataLine, Histogram, CollectionTag, Opportunity, Aim, Cpu, Loading } from '@element-plus/icons-vue'
+import { onMounted, computed, ref, watch } from 'vue'
+import { Cpu, Sunny, Moon, ArrowDown, User, SwitchButton, Loading } from '@element-plus/icons-vue'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
 import { useRouter, useRoute } from 'vue-router'
+import { MENU_GROUPS, canSeeMenuItem, findMenuContext } from './menu'
 
 const userStore = useUserStore()
 const themeStore = useThemeStore()
 const router = useRouter()
 const route = useRoute()
 
+const menuRef = ref()
 const menuBg = computed(() => themeStore.isDark ? '#0f172a' : '#1e293b')
 
+const visibleMenuGroups = computed(() =>
+  MENU_GROUPS
+    .map((group) => ({
+      ...group,
+      children: group.children.filter((item) =>
+        canSeeMenuItem(userStore.hasPermission, userStore.hasAnyPermission, item)
+      )
+    }))
+    .filter((group) => group.children.length > 0)
+)
+
+const activeMenu = computed(() => {
+  const ctx = findMenuContext(route.path)
+  return ctx?.child.index || route.path
+})
+
+const openedMenus = computed(() => {
+  const ctx = findMenuContext(route.path)
+  return ctx ? [ctx.group.index] : []
+})
+
 const breadcrumbs = computed(() => {
-  return route.matched
-    .filter(r => r.meta?.title)
-    .map((r, i) => {
-      const segments = route.matched.slice(0, i + 1).map(m => m.path)
-      const path = segments.join('/').replace(/\/+/g, '/').replace(/\/$/, '') || '/'
-      return { title: r.meta.title, path }
-    })
+  const ctx = findMenuContext(route.path)
+  if (ctx) {
+    const crumbs = [
+      { title: ctx.group.title, path: ctx.child.index },
+      { title: ctx.child.title, path: ctx.child.index }
+    ]
+    if (route.meta?.title && route.meta.title !== ctx.child.title) {
+      crumbs.push({ title: route.meta.title, path: route.path })
+    }
+    return crumbs
+  }
+  if (route.meta?.title) {
+    return [{ title: route.meta.title, path: route.path }]
+  }
+  return []
 })
 
 onMounted(() => {
   userStore.fetchUserInfo()
 })
+
+watch(
+  () => [route.path, visibleMenuGroups.value.length],
+  () => {
+    const ctx = findMenuContext(route.path)
+    if (ctx && menuRef.value?.open) {
+      menuRef.value.open(ctx.group.index)
+    }
+  },
+  { flush: 'post' }
+)
 
 function handleUserCommand(cmd) {
   if (cmd === 'profile') {
@@ -225,6 +203,12 @@ function handleUserCommand(cmd) {
 }
 .aside :deep(.el-menu) {
   border-right: none !important;
+}
+.aside :deep(.el-sub-menu__title) {
+  color: #bfcbd9 !important;
+}
+.aside :deep(.el-sub-menu .el-menu-item) {
+  min-width: 0;
 }
 .logo {
   height: 60px;

@@ -18,7 +18,6 @@ ACTION_NAMES = {
     "evaluate": "模型评估",
     "comparative_eval": "对比评估",
     "eval_review": "评估人工评审",
-    "edit": "编辑",
 }
 
 # resource 展示名映射
@@ -28,9 +27,9 @@ RESOURCE_NAMES = {
     "base_model": "基础模型",
     "task": "任务",
     "model": "微调模型",
-    "user": "用户",
+    "user": "用户管理",
     "notification": "通知",
-    "role": "角色权限",
+    "role": "权限管理",
     "system_monitor": "系统监控",
     "audit": "操作审计",
     "experiment": "实验分组",

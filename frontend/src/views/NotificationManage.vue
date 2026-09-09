@@ -1,7 +1,7 @@
 <template>
   <div class="notification-manage">
     <div class="page-header" style="justify-content: flex-end">
-      <el-button type="primary" @click="showCreate = true">
+      <el-button v-if="userStore.hasPermission('notification:create')" type="primary" @click="showCreate = true">
         <el-icon><Plus /></el-icon>
         发送通知
       </el-button>
@@ -41,14 +41,14 @@
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
-          <EmptyState type="notification" action-text="发送通知" @action="showCreate = true" />
+          <EmptyState type="notification" action-text="发送通知" :show-action="userStore.hasPermission('notification:create')" @action="showCreate = true" />
         </template>
         <el-table-column prop="id" label="ID" width="80" sortable="custom" />
         <el-table-column prop="title" label="标题" min-width="160" sortable="custom" />
         <el-table-column prop="message" label="内容" min-width="200" show-overflow-tooltip />
         <el-table-column prop="type" label="类型" width="100" sortable="custom">
           <template #default="{ row }">
-            <el-tag :type="row.type === 'error' ? 'danger' : row.type" size="small">{{ row.type }}</el-tag>
+            <el-tag :type="row.type === 'error' ? 'danger' : row.type" size="small">{{ typeLabel(row.type) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="user_id" label="目标" width="120">
@@ -60,6 +60,7 @@
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-popconfirm
+              v-if="userStore.hasPermission('notification:delete')"
               title="确定删除该通知？"
               confirm-button-text="删除"
               cancel-button-text="取消"
@@ -118,7 +119,10 @@
 import { ref, reactive, onMounted } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
 import { notificationsApi, usersApi } from '@/api'
+
+const userStore = useUserStore()
 
 const loading = ref(false)
 const items = ref([])
@@ -138,6 +142,11 @@ const form = reactive({ title: '', message: '', type: 'info', user_id: null })
 const rules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] }
 const submitting = ref(false)
 const users = ref([])
+
+function typeLabel(type) {
+  const map = { info: '提示', success: '成功', warning: '警告', error: '错误' }
+  return map[type] || type
+}
 
 function formatDate(s) {
   if (!s) return '-'

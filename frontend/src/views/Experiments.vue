@@ -5,12 +5,12 @@
     </div>
     <el-tabs v-model="activeTab" type="card">
       <!-- 实验分组 -->
-      <el-tab-pane label="实验分组" name="group">
+      <el-tab-pane v-if="userStore.hasPermission('experiment:list')" label="实验分组" name="group">
         <el-card>
           <div class="toolbar">
             <el-input v-model="expSearch" placeholder="搜索实验名称" clearable style="width: 200px" />
             <el-button type="primary" plain @click="loadExperiments">查询</el-button>
-            <el-button v-if="userStore.hasPermission('task:create')" type="primary" @click="openExpForm()">新建实验</el-button>
+            <el-button v-if="userStore.hasPermission('experiment:create')" type="primary" @click="openExpForm()">新建实验</el-button>
           </div>
           <el-table v-loading="expLoading" :data="experiments" stripe>
             <el-table-column prop="id" label="ID" width="72" />
@@ -23,8 +23,8 @@
             <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" @click="viewExpTasks(row)">查看 Runs</el-button>
-                <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="openExpForm(row)">编辑</el-button>
-                <el-popconfirm v-if="userStore.hasPermission('task:create')" title="确定删除该实验？任务将解除分组" @confirm="deleteExp(row)">
+                <el-button v-if="userStore.hasPermission('experiment:create')" link type="primary" @click="openExpForm(row)">编辑</el-button>
+                <el-popconfirm v-if="userStore.hasPermission('experiment:create')" title="确定删除该实验？任务将解除分组" @confirm="deleteExp(row)">
                   <template #reference>
                     <el-button link type="danger">删除</el-button>
                   </template>
@@ -72,7 +72,7 @@
       </el-tab-pane>
 
       <!-- 实验对比 -->
-      <el-tab-pane label="实验对比" name="compare">
+      <el-tab-pane v-if="userStore.hasPermission('experiment:list')" label="实验对比" name="compare">
         <el-card>
           <div class="toolbar">
             <el-select v-model="compareExperimentId" placeholder="按实验选择" clearable style="width: 220px" @change="loadCompareTasks">
@@ -116,7 +116,7 @@
       </el-tab-pane>
 
       <!-- 任务模板 -->
-      <el-tab-pane label="任务模板" name="template">
+      <el-tab-pane v-if="userStore.hasPermission('task_template:list')" label="任务模板" name="template">
         <el-card>
           <div class="toolbar">
             <el-input v-model="tplSearch" placeholder="搜索模板名称" clearable style="width: 200px" />
@@ -138,8 +138,8 @@
             <el-table-column label="操作" width="220" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="createTaskFromTemplate(row)">用此模板创建任务</el-button>
-                <el-button v-if="userStore.hasPermission('task:create')" link type="primary" @click="openTplForm(row)">编辑</el-button>
-                <el-popconfirm v-if="userStore.hasPermission('task:create')" title="确定删除该模板？" @confirm="deleteTpl(row)">
+                <el-button v-if="userStore.hasPermission('task_template:create')" link type="primary" @click="openTplForm(row)">编辑</el-button>
+                <el-popconfirm v-if="userStore.hasPermission('task_template:create')" title="确定删除该模板？" @confirm="deleteTpl(row)">
                   <template #reference>
                     <el-button link type="danger">删除</el-button>
                   </template>
@@ -397,12 +397,19 @@ function formatDate(v) {
 }
 
 onMounted(() => {
-  loadExperiments()
-  experimentsApi.listOptions().then((r) => { experimentOptions.value = r || [] })
-  datasetsApi.list({ page: 1, page_size: 100 }).then((r) => {
-    datasetOptions.value = (r.items || []).map((d) => ({ id: d.id, name: d.name }))
-  })
-  loadTemplates()
+  if (userStore.hasPermission('experiment:list')) {
+    activeTab.value = 'group'
+    loadExperiments()
+    experimentsApi.listOptions().then((r) => { experimentOptions.value = r || [] })
+    datasetsApi.list({ page: 1, page_size: 100 }).then((r) => {
+      datasetOptions.value = (r.items || []).map((d) => ({ id: d.id, name: d.name }))
+    }).catch(() => { datasetOptions.value = [] })
+  } else if (userStore.hasPermission('task_template:list')) {
+    activeTab.value = 'template'
+  }
+  if (userStore.hasPermission('task_template:list')) {
+    loadTemplates()
+  }
 })
 </script>
 
