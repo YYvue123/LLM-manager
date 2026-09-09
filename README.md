@@ -172,6 +172,8 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 
 ## 部署指南（生产环境）
 
+Ubuntu **直接部署（非 Docker）** 以 [docs/deployment-ubuntu.md](docs/deployment-ubuntu.md) 为准。源码可以放在任意目录，`sudo bash deploy/deploy.sh` 默认安装到 `/opt/llm-manager`（GitHub zip 的 `LLM-manager-main` 子目录也会被提升到该路径）。
+
 ### 保证前后端调通需要改的配置
 
 | 部署方式 | 要改的配置 | 说明 |

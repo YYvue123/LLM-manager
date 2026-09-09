@@ -20,30 +20,44 @@
 
 ## 〇、一键部署（推荐先试这个）
 
-把代码放到服务器任意目录后，在**仓库根目录**执行：
+**源码可以放在任意目录**。脚本默认把应用安装到 `/opt/llm-manager`，由 `llm` 用户运行。GitHub zip 解压出的 `LLM-manager-main` 无论在 `/tmp`、家目录，还是已经套在 `/opt/llm-manager/LLM-manager-main` 里，最终代码都会落到 `/opt/llm-manager/`（`backend/`、`frontend/` 与 `deploy/` 直接位于该目录下，而不是再套一层子目录）。
+
+在**仓库根目录**（或解压后的 `LLM-manager-main/`）执行：
 
 ```bash
-# 完整部署（自动安装依赖、建用户、装后端/前端、配 systemd + Nginx）
+# 完整部署：安装依赖、创建 llm 用户、同步代码到 /opt/llm-manager、装后端/前端、配 systemd + Nginx
 sudo bash deploy/deploy.sh
 
-# 常用变量可覆盖默认值（部署目录 / 运行用户 / 域名）
-APP_DIR=/opt/llm-manager RUN_USER=llm DOMAIN=example.com sudo -E bash deploy/deploy.sh
+# 覆盖默认值（部署目录 / 运行用户 / Nginx server_name / 后端监听）
+APP_DIR=/opt/llm-manager RUN_USER=llm DOMAIN=example.com \
+  BACKEND_BIND=0.0.0.0 BACKEND_PORT=8000 \
+  sudo -E bash deploy/deploy.sh
 
-# 在代码目录内执行即可（默认 APP_DIR=当前仓库，就地部署）：
-# cd /opt/llm-manager/LLM-manager-main && sudo bash deploy/deploy.sh
+# 源码已经在 /opt/llm-manager 时，不必拷贝，效果与默认相同
+# cd /opt/llm-manager && sudo bash deploy/deploy.sh
 
-# 已在本地构建好 frontend/dist，跳过前端构建
+# 强制就地部署（不拷贝到 /opt/llm-manager，仅当你明确要跑在当前目录时）
+sudo bash deploy/deploy.sh --in-place
+
+# 已在本地构建好 frontend/dist
 sudo bash deploy/deploy.sh --skip-frontend
 
-# 已手动装过系统依赖，跳过 apt
+# 系统依赖已装好
 sudo bash deploy/deploy.sh --skip-apt
 
-# 更新模式：拉取依赖、重建前端、重启服务，并自动同步、校验及重载 Nginx 配置
+# 更新：把当前源码同步到 APP_DIR（保留 .env / 数据库 / uploads / models），再装依赖、重建前端、重装 systemd 与 Nginx 并重启
 sudo bash deploy/deploy.sh --update
 ```
 
-脚本会自动生成随机 `SECRET_KEY` 与 `INFERENCE_API_KEY` 的 `.env`、初始化数据库（默认账号 `admin/admin123`）。首次部署和后续 `--update` 都会自动写入 Nginx 站点配置，其中包含公网 OpenAI 兼容推理入口 `/inference/`，无需额外手动复制 Nginx 配置。
-脚本执行完即可访问。若想了解每一步细节或手动部署，继续阅读下文。
+脚本会：
+
+1. 把代码同步到 `APP_DIR`（默认 `/opt/llm-manager`）。若源码是该目录的子目录（典型：zip 解压成 `LLM-manager-main`），会先拷到临时目录再提升，避免 `rsync --delete` 删掉正在使用的源码。
+2. 已有运行数据不会被覆盖：`.env`、SQLite 数据库、`uploads/`、`models/`、`.venv`、`node_modules`、`frontend/dist`。
+3. 若还没有 `.env`，则复制 `backend/.env.example`，写入随机 `SECRET_KEY` / `INFERENCE_API_KEY` 以及绝对路径。未检测到 TinyLLaVA 训练环境时，`TRAINING_BACKEND=simulated`。
+4. 初始化数据库（默认账号 `admin/admin123`）。
+5. 安装 systemd 单元 `llm-backend` 与 Nginx 站点（含 `/api/` 与 `/inference/`）。
+
+执行完即可访问。若只想核对拷贝结果、不改本机服务，可用 `--sync-only`。手动逐步部署见下文。
 
 ---
 
@@ -53,7 +67,7 @@ sudo bash deploy/deploy.sh --update
 |---|---|
 | 操作系统 | Ubuntu 20.04 / 22.04 LTS（推荐 22.04） |
 | Python | 3.10 及以上 |
-| Node.js | 18 LTS 及以上（仅构建前端时需要，可在本地构建后上传） |
+| Node.js | 20 LTS 及以上（仅构建前端时需要；也可在本地构建后上传 `frontend/dist`） |
 | 内存 | ≥ 4 GB（管理平台本身），跑模型另算 |
 | GPU（可选） | NVIDIA 驱动 + `nvidia-smi`；昇腾 `npu-smi`。无硬件时平台自动使用 Mock 数据 |
 | 网络 | 对外开放 80/443（Nginx），后端 8000 仅本机访问 |
@@ -66,7 +80,7 @@ sudo bash deploy/deploy.sh --update
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip nginx git
+sudo apt install -y python3 python3-venv python3-pip nginx git rsync ca-certificates
 # 编译某些 Python 包可能需要
 sudo apt install -y build-essential python3-dev
 ```
@@ -88,24 +102,30 @@ npu-smi info        # 昇腾
 
 ## 三、获取代码
 
-约定部署根目录为 `/opt/llm-manager`，运行用户为 `llm`。
+约定**安装目录**为 `/opt/llm-manager`，运行用户为 `llm`。源码本身不必事先放到这里：把 git clone / zip 放到任意路径后执行 `sudo bash deploy/deploy.sh` 即可。
+
+若希望手动把代码直接放到安装目录：
 
 ```bash
 # 创建专用运行用户（可选，但推荐，避免用 root 跑服务）
 sudo useradd -r -m -s /bin/bash llm
 
-# 放置代码
 sudo mkdir -p /opt/llm-manager
 sudo chown -R llm:llm /opt/llm-manager
-
-# 切换到该用户操作
 sudo -iu llm
 cd /opt/llm-manager
 
-# 方式 A：git clone
+# 方式 A：git clone 到安装目录
 git clone <你的仓库地址> .
 
-# 方式 B：本地打包上传后解压（scp/rsync）
+# 方式 B：zip 可解压到任意位置，再跑一键脚本
+# unzip LLM-manager-main.zip -d /tmp
+# sudo bash /tmp/LLM-manager-main/deploy/deploy.sh
+#
+# 即使误解压成 /opt/llm-manager/LLM-manager-main，脚本也会提升到 /opt/llm-manager，
+# 不要再手动「就地」部署那个子目录。
+
+# 方式 C：rsync 到安装目录
 # rsync -av --exclude node_modules --exclude .git ./llm-manager/ llm@server:/opt/llm-manager/
 ```
 
@@ -176,7 +196,7 @@ python init_db.py
 
 ### 5. 用 systemd 守护后端
 
-仓库已提供模板 `deploy/llm-backend.service`，可直接安装：
+仓库已提供模板 `deploy/llm-backend.service`。一键脚本会按 `APP_DIR` / `RUN_USER` / `BACKEND_BIND` 等生成单元，不必手工 `sed`。手动安装：
 
 ```bash
 sudo cp /opt/llm-manager/deploy/llm-backend.service /etc/systemd/system/llm-backend.service
@@ -214,6 +234,8 @@ WantedBy=multi-user.target
 
 > 注意：当前 `run.py` 里 `reload=True` 仅用于开发，生产请勿使用 `run.py`，应使用上面的 gunicorn 命令。
 >
+> 后端默认绑定 `0.0.0.0:8000`，供内网调用平台推理代理。若只允许本机 Nginx 访问，部署时设置 `BACKEND_BIND=127.0.0.1`。**不要**对公网开放 8000。
+>
 > 若后端启动的模型子进程依赖 GPU，且希望平台能管理这些进程，**不要**对该服务加过严的资源隔离（如 `MemoryMax`、`PrivateDevices=yes`），否则会限制对 GPU 设备的访问。
 
 启用并启动：
@@ -234,8 +256,8 @@ sudo journalctl -u llm-backend -f          # 实时查看日志
 ### 1. 构建（服务器上构建示例）
 
 ```bash
-# 安装 Node.js 18（若服务器未装）
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+# 安装 Node.js 20（若服务器未装）
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 
 cd /opt/llm-manager/frontend
@@ -366,18 +388,32 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ### 更新代码流程
 
+推荐用脚本（会先把**当前执行的这份源码**同步到 `/opt/llm-manager`，再重建并重启）：
+
+```bash
+# 若安装目录本身就是 git 仓库：
+cd /opt/llm-manager
+sudo -u llm git pull
+sudo bash deploy/deploy.sh --update
+
+# 若更新包在别的目录（例如新的 zip）：
+# sudo bash /tmp/LLM-manager-main/deploy/deploy.sh --update
+```
+
+手工更新：
+
 ```bash
 sudo -iu llm
 cd /opt/llm-manager
 git pull
-# 后端依赖有变化时
 cd backend && source .venv/bin/activate && pip install -r requirements.txt
 exit
 sudo systemctl restart llm-backend
-# 前端有变化时
 cd /opt/llm-manager/frontend && npm install && npm run build
 sudo systemctl reload nginx
 ```
+
+TinyLLaVA 训练 worker **不会**由 `deploy.sh` 安装（路径因机器而异）。需要真实训练时再按 [tinyllava-p1-operations.md](tinyllava-p1-operations.md) 安装 `llm-training-worker.service`。
 
 ---
 
@@ -424,4 +460,8 @@ sudo systemctl reload nginx
 | 数据库锁错误 | SQLite 并发写瓶颈，迁移到 PostgreSQL（改 `DATABASE_URL`，需装 `asyncpg`） |
 | GPU 显示 Mock | 后端进程找不到或无法执行 `nvidia-smi`（systemd 的 PATH 常不含 `/usr/bin`）。在 `backend/.env` 设置 `GPU_ALLOW_MOCK=false`（默认），并视情况加 `NVIDIA_SMI_PATH=/usr/bin/nvidia-smi`；用运行后端的同一用户执行 `which nvidia-smi` 与 `nvidia-smi` 验证 |
 | 上传大文件失败 | 调大 Nginx `client_max_body_size` |
+| 访问到的不是 `/opt/llm-manager`，而是 `.../LLM-manager-main` | 旧脚本会就地部署。请使用当前 `deploy/deploy.sh`（默认 `APP_DIR=/opt/llm-manager`），不要加 `--in-place` |
+| `rsync` 报 file has vanished / 源码被删 | 旧脚本对「子目录 → 父目录」直接 `--delete`。当前脚本会先拷到临时目录再提升 |
+| `DOMAIN` 未写入 Nginx | 旧脚本替换的是 `server_name your-domain-or-ip;`，与模板 `server_name _;` 不匹配。当前脚本会改模板里的 `server_name` |
+| 一键部署后训练不可用 | 这是预期：`deploy.sh` 只部署管理平台。真实 TinyLLaVA 需额外配置 `.env` 并安装 worker |
 ```

@@ -1,5 +1,6 @@
 # LLM 管理平台后端 systemd 服务单元
-# 安装：sudo cp deploy/llm-backend.service /etc/systemd/system/
+# 安装：sudo bash deploy/deploy.sh 会按 APP_DIR / 用户 / 端口生成单元
+# 手动：sudo cp deploy/llm-backend.service /etc/systemd/system/
 #       sudo systemctl daemon-reload && sudo systemctl enable --now llm-backend
 # 若部署路径或运行用户不同，请同步修改下方 User/Group/WorkingDirectory/路径。
 
