@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     GPU_ALLOW_MOCK: bool = False
     # 可选：显式指定 nvidia-smi 路径（systemd 下 PATH 不含 /usr/bin 时可设 /usr/bin/nvidia-smi）
     NVIDIA_SMI_PATH: str = ""
+    ROUTING_BUFFERED_STREAM_PREFIXES: str = "tinyllava-qwen"
+    ROUTING_MAX_INFLIGHT_PER_MODEL: int = 4
+    ROUTING_REQUEST_TIMEOUT_SECONDS: int = 180
+    ROUTING_ATTEMPT_TIMEOUT_SECONDS: int = 60
+    ROUTING_MAX_ATTEMPTS: int = 3
+    ROUTING_FAILURE_THRESHOLD: int = 3
+    ROUTING_CIRCUIT_SECONDS: int = 30
+    ROUTING_LOG_RETENTION_DAYS: int = 7
     TRAINING_BACKEND: str = "simulated"
     TRAINING_RUNS_ROOT: str = "/data/HxProject/training/platform"
     TRAINING_DATA_ROOT: str = "/data/HxProject/training/uploads"

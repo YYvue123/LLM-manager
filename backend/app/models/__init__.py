@@ -52,7 +52,12 @@ __all__ = [
     "EvalJudgement",
     "EvalHumanReview",
     "EvalSummary",
+    "RoutingState",
+    "RoutingLease",
+    "RoutingAttempt",
 ]
 
 from app.models.training_run import TrainingRun
 from app.models.training_export import TrainingExport
+
+from app.models.routing import RoutingState, RoutingLease, RoutingAttempt

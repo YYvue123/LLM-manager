@@ -336,6 +336,7 @@ async def chat_completion(
     temperature: float | None = None,
     max_tokens: int | None = None,
     top_p: float | None = None,
+    routing_user_id: int = 0,
 ) -> dict[str, Any]:
     content = prompt if image_data_url is None else [
         {'type': 'image_url', 'image_url': {'url': image_data_url}},
@@ -350,10 +351,14 @@ async def chat_completion(
         payload["max_tokens"] = max_tokens
     if top_p is not None:
         payload["top_p"] = top_p
-    async with httpx.AsyncClient(timeout=180.0) as client:
-        resp = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)
-        resp.raise_for_status()
-        return resp.json()
+    import asyncio
+    from app.services.routing_runtime import tracked_request
+    timeout=max(1,min(settings.ROUTING_REQUEST_TIMEOUT_SECONDS,600))
+    async with tracked_request(model_uid,routing_user_id):
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await asyncio.wait_for(client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload),timeout)
+            resp.raise_for_status()
+            return resp.json()
 
 
 def _runner_python() -> str:

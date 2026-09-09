@@ -633,8 +633,10 @@ async def chat_inference(
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid") or m.name
     pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     try:
-        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""), image_data_url=image_data_url)
+        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""), image_data_url=image_data_url, routing_user_id=current.id)
         content = completion["choices"][0]["message"]["content"]
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(502, f"真实推理调用失败: {exc}") from exc
     # 持久化最近一次推理，便于在列表/详情中展示

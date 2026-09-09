@@ -205,6 +205,8 @@ export const scenariosApi = {
 
 // 模型调度
 export const scheduleApi = {
+  chat: (data) => request.post('/schedule/chat/completions', data, { timeout: 195000 }),
+  requests: () => request.get('/schedule/requests'),
   getCandidates: (params) => request.get('/schedule/candidates', { params }),
   schedule: (params) => request.get('/schedule/schedule', { params }),
   getGpuLoad: () => request.get('/schedule/gpu-load')

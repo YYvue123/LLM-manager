@@ -1,5 +1,6 @@
 """Public OpenAI-compatible inference proxy that applies model prompt templates."""
 import secrets
+import asyncio
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.config import get_inference_api_key
+from app.config import get_inference_api_key, settings
 from app.models import FinetunedModel, PromptTemplate
 from app.services.real_model_env import apply_system_prompt, xinference_endpoint
 
@@ -52,6 +53,14 @@ async def chat_completions(
     messages = payload.get("messages")
     if not model_uid or not isinstance(messages, list):
         raise HTTPException(400, "model 和 messages 为必填项")
+    if model_uid=='auto' or payload.get('stream'):
+        from pydantic import ValidationError
+        from app.api.schedule import RoutedChat
+        from app.services.inference_router import dispatch
+        try: body=RoutedChat.model_validate(payload)
+        except ValidationError as exc: raise HTTPException(422,'Unsupported routed inference parameters') from exc
+        # This API key already authorizes access to all platform-managed serving models.
+        return await dispatch(db,None,body)
     result = await db.execute(
         select(FinetunedModel)
         .where(FinetunedModel.serving_name == model_uid, FinetunedModel.deployed == 1)
@@ -68,8 +77,17 @@ async def chat_completions(
         if template and template.system_prompt:
             messages = apply_system_prompt(messages, template.system_prompt)
     payload["messages"] = messages
-    async with httpx.AsyncClient(timeout=180.0) as client:
-        response = await client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload)
-    if response.is_error:
-        raise HTTPException(response.status_code, response.text)
-    return response.json()
+    from app.services.routing_runtime import tracked_request
+    timeout=max(1,min(settings.ROUTING_REQUEST_TIMEOUT_SECONDS,600))
+    try:
+        async with tracked_request(model_uid):
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response=await asyncio.wait_for(client.post(f"{xinference_endpoint()}/v1/chat/completions",json=payload),timeout)
+                response.raise_for_status()
+                return response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(exc.response.status_code,'Inference backend rejected the request') from exc
+    except (httpx.TimeoutException,asyncio.TimeoutError) as exc:
+        raise HTTPException(504,'Inference request timed out') from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(503,'Inference backend unavailable') from exc
