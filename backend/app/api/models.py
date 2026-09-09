@@ -636,6 +636,7 @@ class ChatRequest(BaseModel):
 class DeployRequest(BaseModel):
     """部署时可选指定算力节点、占用 GPU 与提示词模板"""
     node_id: int | None = None
+    gpu_memory_utilization: float | None = Field(default=None, gt=0, le=1)
     gpu_indexes: list[int] | None = None  # 部署占用的具体 GPU index 列表
     prompt_template_id: int | None = None
 
@@ -815,10 +816,12 @@ async def deploy_model(
             from pathlib import Path
             artifact = json.loads((Path(export.output_path) / 'artifact.json').read_text())
             expected = artifact['deploy_config']
-            if {k:v for k,v in deploy_config.items() if k != 'gpu_idx'} != {k:v for k,v in expected.items() if k != 'gpu_idx'}:
+            if {k:v for k,v in deploy_config.items() if k not in {'gpu_idx', 'gpu_memory_utilization'}} != {k:v for k,v in expected.items() if k not in {'gpu_idx', 'gpu_memory_utilization'}}:
                 raise HTTPException(409, 'Serving configuration no longer matches the verified artifact')
     if not deploy_config:
         deploy_config = infer_deploy_config_for_path(m.path, fallback_name=m.name)
+    if body and body.gpu_memory_utilization is not None:
+        deploy_config['gpu_memory_utilization'] = body.gpu_memory_utilization
     preferred = None
     try:
         preferred = int(deploy_config.get("gpu_idx")) if deploy_config.get("gpu_idx") is not None else None

@@ -103,7 +103,7 @@ def inspect_dataset(path, destination=None):
         turns = row.get('conversations')
         if turns is None:
             prompt = row.get('prompt', row.get('instruction'))
-            answer = row.get('response', row.get('output'))
+            answer = row.get('response', row.get('output', row.get('answer')))
             context = row.get('input', '')
             if not isinstance(context, str):
                 raise ValueError('Instruction input must be text')
