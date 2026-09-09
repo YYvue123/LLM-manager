@@ -366,7 +366,6 @@
       <template #footer>
         <el-button type="primary" @click="showDeployResult = false">完成</el-button>
       </template>
-      </template>
     </el-dialog>
 
     <!-- 编辑元数据弹窗 -->
