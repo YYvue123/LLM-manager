@@ -174,6 +174,8 @@ async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view")))
             "utilization_percent": g.get("utilization_percent") or 0,
             "memory_used_mb": g.get("memory_used_mb"),
             "memory_total_mb": g.get("memory_total_mb"),
+            "memory_free_mb": g.get("memory_free_mb"),
+            "memory_percent": g.get("memory_percent"),
         })
     return {
         "available": True,

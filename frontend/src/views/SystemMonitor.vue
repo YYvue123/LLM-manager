@@ -144,7 +144,7 @@
             <div class="gpu-metric">
               <div class="gpu-metric-heading"><span>显存占用率</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
               <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="8" :show-text="false" />
-              <span class="gpu-val">{{ g.memory_used_mb }} / {{ g.memory_total_mb }} MB</span>
+              <span class="gpu-val">{{ formatGpuMemory(g) }}</span>
             </div>
             <div class="gpu-metric" v-if="g.utilization_percent != null">
               <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
@@ -176,7 +176,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { Loading, RefreshRight } from '@element-plus/icons-vue'
 import { systemApi } from '@/api'
-import { gpuMemoryPercent as calcGpuMemoryPercent } from '@/utils/gpu'
+import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory } from '@/utils/gpu'
 
 const loading = ref(true)
 const refreshing = ref(false)

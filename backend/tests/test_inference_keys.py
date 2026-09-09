@@ -42,3 +42,7 @@ class InferenceKeyTests(unittest.IsolatedAsyncioTestCase):
             again, raw2 = await get_or_create_active_key(db, user.id)
             self.assertNotEqual(raw2, raw)
             self.assertTrue(again.key_prefix)
+
+    def test_inference_proxy_imports_asyncio(self):
+        from app.api import inference_proxy
+        self.assertTrue(hasattr(inference_proxy, "asyncio"))

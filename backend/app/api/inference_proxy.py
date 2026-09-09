@@ -1,5 +1,5 @@
 """Public OpenAI-compatible inference proxy that applies model prompt templates."""
-import secrets
+import asyncio
 from typing import Any, Literal
 
 import httpx
@@ -123,7 +123,7 @@ async def chat_completions(
     from app.services.routing_runtime import tracked_request
     timeout=max(1,min(settings.ROUTING_REQUEST_TIMEOUT_SECONDS,600))
     try:
-        async with tracked_request(model_uid):
+        async with tracked_request(model_uid, caller.id):
             async with httpx.AsyncClient(timeout=timeout) as client:
                 response=await asyncio.wait_for(client.post(f"{xinference_endpoint()}/v1/chat/completions",json=payload),timeout)
                 response.raise_for_status()

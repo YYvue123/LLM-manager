@@ -9,6 +9,7 @@ import csv
 import io
 import logging
 import random
+import re
 import shutil
 from typing import Any
 
@@ -48,15 +49,43 @@ def _resolve_nvidia_smi_path(explicit: str | None = None) -> str | None:
 
 
 def _parse_nvidia_value(raw: str | None) -> float | None:
+    """解析 nvidia-smi 数值，去掉 MiB/%/W 等单位；不把字符串当 CSV 再拆。"""
     if raw is None:
         return None
     text = raw.strip().strip("[]")
     if not text or text.upper() in ("N/A", "NOT SUPPORTED", "NONE", "NULL"):
         return None
-    try:
-        return float(text)
-    except ValueError:
+    match = re.match(r"^[+-]?(\d+(?:\.\d+)?)", text.replace(",", ""))
+    if not match:
         return None
+    return float(match.group(1))
+
+
+def normalize_gpu_memory(gpu: dict[str, Any]) -> dict[str, Any]:
+    """
+    统一显存单位为 MiB，占用率 = used / total * 100（限制在 0–100）。
+    nvidia-smi 偶发把总量写成 GB（如 24），已用仍是 MiB（如 17385），此时把总量换成 MiB。
+    """
+    used = float(gpu.get("memory_used_mb") or 0)
+    total = float(gpu.get("memory_total_mb") or 0)
+    free_raw = gpu.get("memory_free_mb")
+    free = float(free_raw) if free_raw is not None and str(free_raw) != "" else None
+
+    # 总量像 GB、已用像 MiB：把总量（及合理范围内的空闲）换算成 MiB
+    if 0 < total <= 512 and used > total * 2:
+        total *= 1024.0
+        if free is not None and 0 <= free <= 512:
+            free *= 1024.0
+
+    gpu["memory_used_mb"] = round(used, 1)
+    gpu["memory_total_mb"] = round(total, 1)
+    if free is not None:
+        gpu["memory_free_mb"] = round(free, 1)
+    if total > 0:
+        gpu["memory_percent"] = int(round(min(100.0, max(0.0, used / total * 100.0))))
+    else:
+        gpu["memory_percent"] = 0
+    return gpu
 
 
 def _parse_nvidia_smi_csv(stdout: str) -> list[dict[str, Any]]:
@@ -84,6 +113,7 @@ def _parse_nvidia_smi_csv(stdout: str) -> list[dict[str, Any]]:
             "power_w": _parse_nvidia_value(power_raw),
             "vendor": "nvidia",
         })
+        normalize_gpu_memory(gpus[-1])
     return gpus
 
 
@@ -162,6 +192,7 @@ def _nvidia_mock(reason: str = "") -> dict[str, Any]:
             "power_w": 80 + random.randint(0, 120),
             "vendor": "nvidia",
         })
+        normalize_gpu_memory(gpus[-1])
     return {
         "gpus": gpus,
         "available": True,
@@ -203,6 +234,7 @@ def _ascend_mock() -> dict[str, Any]:
             "power_w": None,
             "vendor": "ascend",
         })
+        normalize_gpu_memory(gpus[-1])
     return {"gpus": gpus, "available": True, "vendor": "ascend", "mock": True}
 
 

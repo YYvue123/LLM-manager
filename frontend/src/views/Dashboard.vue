@@ -238,7 +238,7 @@
                   :show-text="false"
                 />
                 <div class="gpu-mem">
-                  显存 {{ g.memory_used_mb != null ? Math.round(g.memory_used_mb) : 0 }} / {{ Math.round(g.memory_total_mb) }} MB
+                  显存 {{ formatGpuMemory(g) }}
                 </div>
               </div>
             </div>
@@ -256,7 +256,7 @@ import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { dashboardApi } from '@/api'
 import { statusTagType, taskStatusLabel } from '@/utils/status'
-import { gpuMemoryPercent as calcGpuMemoryPercent } from '@/utils/gpu'
+import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory } from '@/utils/gpu'
 
 const router = useRouter()
 
