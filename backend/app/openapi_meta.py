@@ -9,11 +9,11 @@ API_DESCRIPTION = """
 
 `Authorization: Bearer <access_token>`
 
-模型调用**公共 API**（`/inference/v1/*`）使用独立的推理密钥 `INFERENCE_API_KEY`，**不是**网页登录 Token：
+模型调用**公共 API**（`/inference/v1/*`）使用独立的推理密钥，**不是**网页登录 Token：
 
-`Authorization: Bearer <INFERENCE_API_KEY>`
+`Authorization: Bearer <个人推理 API Key 或 INFERENCE_API_KEY>`
 
-请向管理员获取该密钥，并只保存在可信服务端。当前为共享 Key，调用记录无法对应到具体登录用户。
+每位登录用户可在「个人中心」生成自己的推理 Key；调用记录会对应到该用户。环境变量 `INFERENCE_API_KEY` 仍可作为平台共享 Key（记录显示为公共 API）。请只保存在可信服务端。
 
 ## 模型调用公共 API（重点）
 
@@ -39,7 +39,7 @@ OPENAPI_TAGS = [
     {
         "name": "公网推理",
         "description": (
-            "OpenAI 兼容的模型调用公共入口，使用 `INFERENCE_API_KEY`。"
+            "OpenAI 兼容的模型调用公共入口，使用个人推理 API Key 或 `INFERENCE_API_KEY`。"
             "指定 serving UID 直连已部署模型；`model=auto` 走平台调度。"
         ),
     },

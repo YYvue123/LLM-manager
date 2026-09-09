@@ -4,11 +4,11 @@
       <template #header>
         <div class="card-head">
           <span>模型调用公共 API</span>
-          <el-tag type="warning" size="small">使用 INFERENCE_API_KEY，不是登录 Token</el-tag>
+          <el-tag type="warning" size="small">使用个人推理 Key 或 INFERENCE_API_KEY，不是登录 Token</el-tag>
         </div>
       </template>
       <el-alert
-        title="外部脚本、应用或后端服务请走这一组接口。密钥请向管理员索取（环境变量 INFERENCE_API_KEY），只保存在可信服务端。"
+        title="外部脚本请走这一组接口。密钥在「个人中心」生成（也可使用环境变量 INFERENCE_API_KEY），只保存在可信服务端。"
         type="warning"
         :closable="false"
         show-icon
@@ -25,7 +25,7 @@
         <code>model</code> 填已部署模型的 serving UID 即可直连；填 <code>auto</code> 由平台按负载调度（可选
         <code>strategy</code> / <code>capabilities</code> / <code>scenarios</code>）。
         401 表示 Key 无效，429 并发已满，503 无可用模型。下方 Swagger 中调试本组接口时请点 Authorize，使用
-        <strong>InferenceApiKey</strong>。
+        <strong>InferenceApiKey</strong>（填个人推理 Key）。
       </p>
       <div class="example-head">
         <span>curl 示例</span>

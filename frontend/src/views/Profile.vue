@@ -79,6 +79,32 @@
             <dd>{{ createdAt }}</dd>
           </dl>
         </el-card>
+        <el-card class="card">
+          <template #header>
+            <div class="card-head-row">
+              <span>推理 API Key</span>
+              <el-button type="primary" size="small" :loading="keyCreating" @click="createInferenceKey">生成新密钥</el-button>
+            </div>
+          </template>
+          <p class="key-hint">用于外部调用 <code>/inference/v1</code>，与登录密码不同。完整密钥只在生成或查看时显示一次。</p>
+          <el-table :data="inferenceKeys" size="small" empty-text="尚未生成">
+            <el-table-column prop="name" label="名称" width="100" />
+            <el-table-column prop="key_prefix" label="前缀" min-width="140" />
+            <el-table-column label="状态" width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.revoked ? 'info' : 'success'" size="small">{{ row.revoked ? '已吊销' : '有效' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="180">
+              <template #default="{ row }">
+                <el-button v-if="!row.revoked" link type="primary" size="small" @click="revealInferenceKey(row)">查看</el-button>
+                <el-button v-if="!row.revoked" link type="primary" size="small" @click="copyStoredKey(row)">复制</el-button>
+                <el-button v-if="!row.revoked" link type="danger" size="small" @click="revokeInferenceKey(row)">吊销</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-alert v-if="revealedKey" class="revealed-key" type="success" :closable="false" show-icon :title="`密钥：${revealedKey}`" />
+        </el-card>
       </el-col>
     </el-row>
   </div>
@@ -144,6 +170,69 @@ const roleLabel = computed(() => {
   const r = userStore.roleCode || userStore.role
   return r === 'admin' ? '管理员' : r === 'researcher' ? '研究员' : '访客'
 })
+
+const inferenceKeys = ref([])
+const keyCreating = ref(false)
+const revealedKey = ref('')
+
+async function loadInferenceKeys() {
+  try {
+    const res = await usersApi.listInferenceKeys()
+    inferenceKeys.value = res.items || []
+  } catch {
+    inferenceKeys.value = []
+  }
+}
+
+async function createInferenceKey() {
+  keyCreating.value = true
+  try {
+    const row = await usersApi.createInferenceKey({ name: 'default' })
+    revealedKey.value = row.key || ''
+    ElMessage.success('已生成新密钥，请立即复制保存')
+    await loadInferenceKeys()
+  } finally {
+    keyCreating.value = false
+  }
+}
+
+async function revealInferenceKey(row) {
+  try {
+    const data = await usersApi.revealInferenceKey(row.id)
+    revealedKey.value = data.key || ''
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || '无法查看密钥')
+  }
+}
+
+async function copyStoredKey(row) {
+  try {
+    const data = await usersApi.revealInferenceKey(row.id)
+    const text = data.key || ''
+    if (!text) {
+      ElMessage.error('密钥无法还原，请重新生成')
+      return
+    }
+    revealedKey.value = text
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('密钥已复制')
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || '复制失败')
+  }
+}
+
+async function revokeInferenceKey(row) {
+  try {
+    await usersApi.revokeInferenceKey(row.id)
+    if (revealedKey.value) revealedKey.value = ''
+    ElMessage.success('已吊销')
+    await loadInferenceKeys()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.detail || '吊销失败')
+  }
+}
 
 const createdAt = computed(() => {
   const raw = userStore.createdAt
@@ -230,6 +319,7 @@ function changePassword() {
 
 onMounted(() => {
   loadForm()
+  loadInferenceKeys()
 })
 </script>
 
@@ -250,5 +340,7 @@ onMounted(() => {
 .profile-page .password-strength .strength-text { min-width: 28px; }
 .profile-page .password-strength .strength-danger { color: var(--el-color-danger); }
 .profile-page .password-strength .strength-warning { color: var(--el-color-warning); }
-.profile-page .password-strength .strength-success { color: var(--el-color-success); }
+.profile-page .card-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.profile-page .key-hint { margin: 0 0 12px; font-size: 12px; color: var(--text-secondary); }
+.profile-page .revealed-key { margin-top: 12px; }
 </style>

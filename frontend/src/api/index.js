@@ -28,11 +28,15 @@ export const datasetsApi = {
     const rel = String(relPath || '').replace(/^\/+/, '')
     return `/api/datasets/${datasetId}/media/${encodeURI(rel).replace(/#/g, '%23')}`
   },
-  upload: (file, name, description, onUploadProgress) => {
+  upload: (file, name, description, onUploadProgress, extra = {}) => {
     const form = new FormData()
     form.append('file', file)
     form.append('name', name || '')
     form.append('description', description || '')
+    if (extra.parent_id) form.append('parent_id', String(extra.parent_id))
+    if (extra.version) form.append('version', extra.version)
+    if (extra.quality_status) form.append('quality_status', extra.quality_status)
+    if (extra.quality_notes) form.append('quality_notes', extra.quality_notes)
     return request.post('/datasets/upload', form, {
       timeout: 300000,
       onUploadProgress: onUploadProgress || undefined
@@ -111,7 +115,12 @@ export const usersApi = {
   create: (data) => request.post('/users', data),
   update: (id, data) => request.put(`/users/${id}`, data),
   updateMe: (formData) => request.put('/users/me', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-  delete: (id) => request.delete(`/users/${id}`)
+  delete: (id) => request.delete(`/users/${id}`),
+  listInferenceKeys: () => request.get('/users/me/inference-keys'),
+  createInferenceKey: (data) => request.post('/users/me/inference-keys', data || {}),
+  ensureInferenceKey: () => request.post('/users/me/inference-keys/ensure'),
+  revealInferenceKey: (id) => request.get(`/users/me/inference-keys/${id}`),
+  revokeInferenceKey: (id) => request.delete(`/users/me/inference-keys/${id}`)
 }
 
 // 微调模型

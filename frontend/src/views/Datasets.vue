@@ -91,7 +91,13 @@
         <el-table-column prop="file_size" label="文件大小" width="120" sortable="custom">
           <template #default="{ row }">{{ formatSize(row.file_size) }}</template>
         </el-table-column>
-        <el-table-column prop="version" label="版本" width="100" />
+        <el-table-column prop="version" label="版本" width="90" />
+        <el-table-column label="谱系" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.lineage || (row.parent_id ? `#${row.parent_id}` : '根版本') }}</template>
+        </el-table-column>
+        <el-table-column label="质量" width="100">
+          <template #default="{ row }">{{ row.quality_label || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="sample_count" label="样本数" width="100" sortable="custom" />
         <el-table-column prop="created_by_username" label="创建人" width="100">
           <template #default="{ row }">{{ row.created_by_username || '-' }}</template>
@@ -137,6 +143,24 @@
         <el-form-item label="描述" prop="description">
           <el-input v-model="uploadForm.description" type="textarea" rows="2" placeholder="可选" />
         </el-form-item>
+        <el-form-item label="父版本">
+          <el-select v-model="uploadForm.parent_id" clearable filterable placeholder="同名上传将自动挂到上一版" style="width: 100%">
+            <el-option v-for="d in items" :key="d.id" :label="`${d.name} ${d.version} (#${d.id})`" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="版本号">
+          <el-input v-model="uploadForm.version" placeholder="留空则自动递增，如 v1.1" />
+        </el-form-item>
+        <el-form-item label="质量">
+          <el-select v-model="uploadForm.quality_status" style="width: 100%">
+            <el-option label="草稿" value="draft" />
+            <el-option label="已复核" value="reviewed" />
+            <el-option label="生产可用" value="production" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="质量说明">
+          <el-input v-model="uploadForm.quality_notes" type="textarea" rows="2" placeholder="标注来源、清洗规则或抽检结论" />
+        </el-form-item>
         <el-form-item label="文件" required>
           <el-upload
             ref="uploadRef"
@@ -167,6 +191,9 @@
         <el-descriptions-item label="描述">{{ detail.description || '-' }}</el-descriptions-item>
         <el-descriptions-item label="文件大小">{{ formatSize(detail.file_size) }}</el-descriptions-item>
         <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+        <el-descriptions-item label="谱系">{{ detail.lineage || '根版本' }}</el-descriptions-item>
+        <el-descriptions-item label="质量">{{ detail.quality_label || '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.quality_notes" label="质量说明">{{ detail.quality_notes }}</el-descriptions-item>
         <el-descriptions-item label="样本数">{{ detail.sample_count }}</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ detail.created_by_username || '-' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatDate(detail.created_at) }}</el-descriptions-item>
@@ -194,6 +221,13 @@
           </el-table>
         </div>
         <el-empty v-else description="暂无样本数据" :image-size="60" />
+      </div>
+      <div v-if="detail?.lineage_graph" class="preview-section">
+        <h4>谱系</h4>
+        <p class="lineage-line">上游：{{ (detail.lineage_graph.ancestors || []).map((a) => `${a.name} ${a.version}`).join(' → ') || '无' }}</p>
+        <p class="lineage-line">当前：{{ detail.lineage_graph.current?.name }} {{ detail.lineage_graph.current?.version }}</p>
+        <p class="lineage-line">下游：{{ (detail.lineage_graph.children || []).map((a) => `${a.name} ${a.version}`).join('、') || '无' }}</p>
+        <p class="lineage-line">被任务使用：{{ (detail.lineage_graph.used_by_tasks || []).map((t) => t.name || `#${t.id}`).join('、') || '无' }}</p>
       </div>
     </el-dialog>
 
@@ -230,7 +264,7 @@ let searchTimer = null
 const showUpload = ref(false)
 const uploadRef = ref()
 const uploadFormRef = ref()
-const uploadForm = reactive({ name: '', description: '' })
+const uploadForm = reactive({ name: '', description: '', parent_id: null, version: '', quality_status: 'draft', quality_notes: '' })
 const uploadRules = {}
 const uploadFile = ref(null)
 const uploading = ref(false)
@@ -295,6 +329,10 @@ function onSortChange({ prop, order }) {
 function resetUpload() {
   uploadForm.name = ''
   uploadForm.description = ''
+  uploadForm.parent_id = null
+  uploadForm.version = ''
+  uploadForm.quality_status = 'draft'
+  uploadForm.quality_notes = ''
   uploadFile.value = null
   uploadProgress.value = 0
   uploadRef.value?.clearFiles()
@@ -342,6 +380,12 @@ async function submitUpload() {
         if (e.total) {
           uploadProgress.value = Math.round((e.loaded / e.total) * 100)
         }
+      },
+      {
+        parent_id: uploadForm.parent_id,
+        version: uploadForm.version,
+        quality_status: uploadForm.quality_status,
+        quality_notes: uploadForm.quality_notes
       }
     )
     ElMessage.success('上传成功')
@@ -467,6 +511,11 @@ watch(search, () => {
 .preview-section h4 {
   margin: 0 0 12px 0;
   font-size: 14px;
+  color: var(--el-text-color-regular);
+}
+.lineage-line {
+  margin: 0 0 6px;
+  font-size: 13px;
   color: var(--el-text-color-regular);
 }
 .preview-loading {

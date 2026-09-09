@@ -1,6 +1,5 @@
 """Public OpenAI-compatible inference proxy that applies model prompt templates."""
 import secrets
-import asyncio
 from typing import Any, Literal
 
 import httpx
@@ -11,9 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.config import get_inference_api_key, settings
+from app.config import settings
 from app.models import FinetunedModel, PromptTemplate
 from app.services.real_model_env import apply_system_prompt, xinference_endpoint
+from app.services.inference_keys import resolve_inference_caller
 
 router = APIRouter()
 inference_security = HTTPBearer(auto_error=False, scheme_name="InferenceApiKey")
@@ -36,12 +36,21 @@ class InferenceChatRequest(BaseModel):
     top_p: float | None = Field(None, gt=0, le=1)
 
 
+class InferenceCaller:
+    def __init__(self, user_id: int | None, via: str):
+        self.id = user_id or 0
+        self.via = via
+
+
 async def require_inference_api_key(
     credentials: HTTPAuthorizationCredentials | None = Depends(inference_security),
-) -> None:
-    api_key = get_inference_api_key()
-    if not credentials or not secrets.compare_digest(credentials.credentials, api_key):
+    db: AsyncSession = Depends(get_db),
+) -> InferenceCaller:
+    token = credentials.credentials if credentials else None
+    user_id, via = await resolve_inference_caller(db, token)
+    if not via:
         raise HTTPException(401, "无效的推理 API Key")
+    return InferenceCaller(user_id, via)
 
 
 @router.get(
@@ -49,7 +58,7 @@ async def require_inference_api_key(
     summary="列出可调用的已部署模型",
     description="仅返回平台管理且当前已部署的 serving UID，供公共 API 的 `model` 字段使用。需要推理 API Key。",
 )
-async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(require_inference_api_key)):
+async def list_models(db: AsyncSession = Depends(get_db), _: InferenceCaller = Depends(require_inference_api_key)):
     result = await db.execute(
         select(FinetunedModel)
         .where(FinetunedModel.deployed == 1)
@@ -70,7 +79,7 @@ async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(requ
     "/chat/completions",
     summary="公共 Chat Completions",
     description=(
-        "使用 `Authorization: Bearer <INFERENCE_API_KEY>`，不要用登录 JWT。"
+        "使用个人推理 API Key 或平台 `INFERENCE_API_KEY`，不要用登录 JWT。"
         "指定 serving UID 时注入模型绑定的系统提示词后转发；"
         "`model=auto` 或 `stream=true` 时走平台调度（strategy / capabilities / scenarios / use_rules）。"
     ),
@@ -78,7 +87,7 @@ async def list_models(db: AsyncSession = Depends(get_db), _: None = Depends(requ
 async def chat_completions(
     body: InferenceChatRequest,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_inference_api_key),
+    caller: InferenceCaller = Depends(require_inference_api_key),
 ):
     payload = body.model_dump(exclude_none=True)
     model_uid = str(payload.get("model") or "").strip()
@@ -91,8 +100,8 @@ async def chat_completions(
         from app.services.inference_router import dispatch
         try: routed=RoutedChat.model_validate(payload)
         except ValidationError as exc: raise HTTPException(422,'Unsupported routed inference parameters') from exc
-        # This API key already authorizes access to all platform-managed serving models.
-        return await dispatch(db,None,routed)
+        current = caller if caller.via == "user" else None
+        return await dispatch(db, current, routed)
     result = await db.execute(
         select(FinetunedModel)
         .where(FinetunedModel.serving_name == model_uid, FinetunedModel.deployed == 1)

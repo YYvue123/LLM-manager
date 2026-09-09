@@ -19,11 +19,31 @@ from app.services.rbac import (
     dataset_deletable_under_data_scope,
 )
 from app.services.audit import log_audit, get_client_ip
+from app.services.dataset_lineage import (
+    build_lineage_graph,
+    quality_label,
+    resolve_parent_and_version,
+)
 from app.config import settings
 
 router = APIRouter()
-
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
+def _dataset_item(d, creator_map=None):
+    creator_map = creator_map or {}
+    lineage = getattr(d, "lineage", "") or ""
+    return {
+        "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
+        "version": d.version, "sample_count": d.sample_count,
+        "parent_id": getattr(d, "parent_id", None),
+        "lineage": lineage,
+        "quality_status": getattr(d, "quality_status", "") or "draft",
+        "quality_label": quality_label(getattr(d, "quality_status", None)),
+        "quality_notes": getattr(d, "quality_notes", "") or "",
+        "created_at": d.created_at.isoformat(),
+        "created_by": getattr(d, "created_by", None),
+        "created_by_username": creator_map.get(getattr(d, "created_by", None), "-"),
+    }
 
 class DatasetCreate(BaseModel):
     name: str
@@ -94,16 +114,7 @@ async def list_datasets(
         ur = await db.execute(select(User.id, User.username).where(User.id.in_(creator_ids)))
         creator_map = {r[0]: r[1] for r in ur.all()}
     return {
-        "items": [
-            {
-                "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
-                "version": d.version, "sample_count": d.sample_count,
-                "created_at": d.created_at.isoformat(),
-                "created_by": getattr(d, "created_by", None),
-                "created_by_username": creator_map.get(getattr(d, "created_by", None), "-"),
-            }
-            for d in items
-        ],
+        "items": [_dataset_item(d, creator_map) for d in items],
         "total": total or 0,
     }
 
@@ -243,13 +254,10 @@ async def get_dataset(
         u = ur.scalar_one_or_none()
         if u:
             creator_name = u
-    return {
-        "id": d.id, "name": d.name, "description": d.description, "file_size": d.file_size,
-        "version": d.version, "sample_count": d.sample_count, "file_path": d.file_path,
-        "created_at": d.created_at.isoformat(),
-        "created_by": getattr(d, "created_by", None),
-        "created_by_username": creator_name,
-    }
+    data = _dataset_item(d, {d.created_by: creator_name} if getattr(d, "created_by", None) else {})
+    data["file_path"] = d.file_path
+    data["lineage_graph"] = await build_lineage_graph(db, d)
+    return data
 
 @router.post("/upload")
 async def upload_dataset(
@@ -257,6 +265,10 @@ async def upload_dataset(
     file: UploadFile,
     name: str = Form(""),
     description: str = Form(""),
+    parent_id: int | None = Form(None),
+    version: str = Form(""),
+    quality_status: str = Form("draft"),
+    quality_notes: str = Form(""),
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("dataset:create")),
 ):
@@ -288,21 +300,46 @@ async def upload_dataset(
         Path(path).unlink(missing_ok=True)
         raise HTTPException(400, str(exc)) from exc
 
+    ds_name = name or fname
+    status = (quality_status or "draft").strip() or "draft"
+    if status not in {"draft", "reviewed", "production"}:
+        status = "draft"
+    try:
+        parent_pk, next_version, lineage = await resolve_parent_and_version(
+            db, name=ds_name, parent_id=parent_id, version=version
+        )
+    except ValueError as exc:
+        Path(path).unlink(missing_ok=True)
+        raise HTTPException(400, str(exc)) from exc
     ds = Dataset(
-        name=name or fname,
+        name=ds_name,
         description=description,
         file_path=path,
         file_size=size,
-        version="v1.0",
+        version=next_version,
         sample_count=sample_count,
         created_by=current.id,
+        parent_id=parent_pk,
+        lineage=lineage,
+        quality_status=status,
+        quality_notes=quality_notes or "",
     )
     db.add(ds)
     await db.commit()
     await db.refresh(ds)
     await log_audit(db, "dataset", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=ds.id, detail=ds.name, ip=get_client_ip(request))
     await db.commit()
-    return {"id": ds.id, "name": ds.name, "file_size": size, "version": ds.version, "sample_count": sample_count}
+    return {
+        "id": ds.id,
+        "name": ds.name,
+        "file_size": size,
+        "version": ds.version,
+        "sample_count": sample_count,
+        "parent_id": ds.parent_id,
+        "lineage": ds.lineage,
+        "quality_status": ds.quality_status,
+        "quality_label": quality_label(ds.quality_status),
+    }
 
 @router.get("/{dataset_id}/download")
 async def download_dataset(

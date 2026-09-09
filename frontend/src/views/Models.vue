@@ -167,11 +167,18 @@
           <el-tag :type="detail.deployed ? 'success' : 'info'">{{ detail.deployed ? '已部署' : '未部署' }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="内网 Endpoint">
-          <span class="endpoint-text">{{ detail.internal_endpoint || '-' }}</span>
+          <div class="endpoint-copy-row">
+            <span class="endpoint-text">{{ detail.internal_endpoint || '-' }}</span>
+            <el-button v-if="detail.internal_endpoint" link type="primary" @click="copyEndpoint(detail, 'internal')">复制完整调用</el-button>
+          </div>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.deployed" label="外网 Endpoint">
-          <span class="endpoint-text">{{ detail.public_endpoint || '-' }}</span>
+          <div class="endpoint-copy-row">
+            <span class="endpoint-text">{{ detail.public_endpoint || '-' }}</span>
+            <el-button v-if="detail.public_endpoint" link type="primary" @click="copyEndpoint(detail, 'public')">复制完整调用</el-button>
+          </div>
         </el-descriptions-item>
+        <el-descriptions-item v-if="detail.deployed" label="模型 UID">{{ detail.serving_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="部署节点">{{ detail.deployed_node_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="占用资源 (GPU)">
           <span v-if="!detail.deployed">-</span>
@@ -342,6 +349,26 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="showDeployResult" title="部署成功，复制调用信息" width="640px">
+      <template v-if="deployResult">
+        <el-alert type="success" :closable="false" show-icon title="内网与外网 Endpoint 均含地址、个人推理 Key、模型 UID 和示例 curl。" />
+        <el-descriptions :column="1" border class="deploy-result-desc">
+          <el-descriptions-item label="模型 UID">{{ deployResult.serving_name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="内网 Endpoint">{{ deployResult.internal_endpoint || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="外网 Endpoint">{{ publicEndpointForBrowser(deployResult.public_endpoint) || '-' }}</el-descriptions-item>
+        </el-descriptions>
+        <div class="deploy-result-actions">
+          <el-button type="primary" @click="copyEndpoint(deployResult, 'internal')">复制内网完整调用</el-button>
+          <el-button type="primary" plain @click="copyEndpoint(deployResult, 'public')">复制外网完整调用</el-button>
+        </div>
+        <pre v-if="deployResult.public_call?.curl || deployResult.internal_call?.curl" class="deploy-curl-preview">{{ (deployResult.public_call && deployResult.public_call.curl) || deployResult.internal_call.curl }}</pre>
+      </template>
+      <template #footer>
+        <el-button type="primary" @click="showDeployResult = false">完成</el-button>
+      </template>
+      </template>
+    </el-dialog>
+
     <!-- 编辑元数据弹窗 -->
     <el-dialog v-model="showMetadataForm" title="编辑模型元数据（调度标签）" width="480px" @close="resetMetadataForm">
       <el-form ref="metadataFormRef" :model="metadataForm" label-width="100px">
@@ -461,6 +488,8 @@ const metadataModelId = ref(null)
 const capabilityOptions = ref([])
 const scenarioOptions = ref([])
 const showDeployDialog = ref(false)
+const showDeployResult = ref(false)
+const deployResult = ref(null)
 const deployTarget = ref(null)
 const deployNodeId = ref(null)
 const deployGpuIndexes = ref([])
@@ -817,6 +846,16 @@ async function confirmDeploy() {
     const res = await modelsApi.deploy(deployTarget.value.id, deployPayload)
     ElMessage.success('部署成功')
     showDeployDialog.value = false
+    deployResult.value = {
+      ...res,
+      name: deployTarget.value.name,
+      serving_name: res.serving_name || deployTarget.value.serving_name || deployTarget.value.name,
+      inference_api_key: res.inference_api_key || '',
+      public_endpoint: publicEndpointForBrowser(res.public_endpoint),
+      public_call: res.public_call || {},
+      internal_call: res.internal_call || {},
+    }
+    showDeployResult.value = true
     deployTarget.value = null
     deployNodeId.value = null
     deployGpuIndexes.value = []
@@ -874,18 +913,39 @@ async function copyText(text) {
 }
 
 function buildInferenceCurl(row, network) {
-  const endpoint = network === 'internal' ? row.internal_endpoint : row.public_endpoint
+  const packed = network === 'internal' ? row.internal_call : row.public_call
+  let endpoint = packed?.endpoint || (network === 'internal' ? row.internal_endpoint : row.public_endpoint)
+  if (network === 'public') endpoint = publicEndpointForBrowser(endpoint)
   const apiKey = row.inference_api_key || ''
-  const model = row.serving_name || row.name
+  const model = packed?.model || row.serving_name || row.name
   if (!endpoint || !apiKey || !model) return ''
+  const lines = [
+    `# ${network === 'internal' ? '内网' : '外网'}推理调用`,
+    `# Endpoint: ${endpoint}`,
+    `# Authorization: Bearer ${apiKey}`,
+    `# Model: ${model}`,
+    `# Content-Type: application/json`,
+  ]
   const body = JSON.stringify({ model, messages: [{ role: 'user', content: '你好' }] })
-  return `curl -X POST '${endpoint}' -H 'Authorization: Bearer ${apiKey}' -H 'Content-Type: application/json' -d '${body}'`
+  const curl = packed?.curl && network === 'internal'
+    ? packed.curl
+    : `curl -X POST '${endpoint}' \\\n  -H 'Authorization: Bearer ${apiKey}' \\\n  -H 'Content-Type: application/json' \\\n  -d '${body}'`
+  return `${lines.join('\n')}\n${curl}`
 }
 
 async function copyEndpoint(row, network) {
-  const command = buildInferenceCurl(row, network)
+  const payload = { ...row }
+  if (!payload.inference_api_key) {
+    try {
+      const ensured = await usersApi.ensureInferenceKey()
+      payload.inference_api_key = ensured.key || ''
+    } catch {
+      payload.inference_api_key = ''
+    }
+  }
+  const command = buildInferenceCurl(payload, network)
   if (!command) {
-    ElMessage.error('推理调用信息不完整，请检查 INFERENCE_API_KEY 与模型服务名配置')
+    ElMessage.error('推理调用信息不完整：需要 Endpoint、个人推理 API Key 和模型 UID。请到个人中心确认已生成密钥。')
     return
   }
   const copied = await copyText(command)
@@ -1054,10 +1114,22 @@ onMounted(async () => {
   max-height: 120px;
   overflow-y: auto;
 }
-.endpoint-text {
-  font-family: monospace;
+.endpoint-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.deploy-result-desc { margin-top: 12px; }
+.deploy-result-actions { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.deploy-curl-preview {
+  margin: 0;
+  padding: 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
   font-size: 12px;
-  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 .endpoint-stack {
   display: grid;

@@ -31,7 +31,6 @@ const routes = [
       { path: 'evaluations/:id', name: 'EvaluationDetail', component: () => import('@/views/EvaluationDetail.vue'), meta: { permission: 'model:evaluate', title: '评估报告' } },
       { path: 'notifications', name: 'NotificationManage', component: () => import('@/views/NotificationManage.vue'), meta: { permission: 'notification:list', title: '通知管理' } },
       { path: 'permissions', name: 'RolePermission', component: () => import('@/views/RolePermission.vue'), meta: { permission: 'role:list', title: '权限管理' } },
-      // 个人中心：登录即可访问，不纳入权限管理（无 meta.permission）
       { path: 'profile', name: 'Profile', component: () => import('@/views/Profile.vue'), meta: { title: '个人中心' } },
       { path: 'users', name: 'Users', component: () => import('@/views/Users.vue'), meta: { permission: 'user:list', title: '用户管理' } },
       { path: 'audit', name: 'AuditLog', component: () => import('@/views/AuditLog.vue'), meta: { permission: 'audit:list', title: '操作审计' } },

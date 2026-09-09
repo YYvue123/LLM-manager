@@ -200,6 +200,7 @@
                       :to="{ path: '/models', query: { detail: a.id } }"
                       class="usage-link"
                     >{{ a.name || `#${a.id}` }}</router-link>
+                    <span v-if="a.eta_label" class="usage-gpu">{{ a.eta_label }}</span>
                   </div>
                 </div>
                 <span v-else>-</span>
@@ -215,6 +216,7 @@
               <el-tag size="small" :type="t.status === 'running' ? 'warning' : 'info'" class="usage-status">{{ t.status }}</el-tag>
               <span class="usage-gpu">GPU 数 {{ t.gpu_count }}</span>
               <span v-if="t.gpu_indexes && t.gpu_indexes.length" class="usage-gpu">[{{ t.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
+              <span v-if="t.eta_label" class="usage-gpu">{{ t.eta_label }}</span>
             </div>
           </div>
           <span v-else class="empty-hint">暂无运行中任务</span>
@@ -226,6 +228,7 @@
               <router-link :to="{ path: '/models', query: { detail: m.id } }" class="usage-link">{{ m.name }} {{ m.version }}</router-link>
               <span v-if="m.gpu_indexes && m.gpu_indexes.length" class="usage-gpu">[{{ m.gpu_indexes.map((i) => `GPU${i}`).join(',') }}]</span>
               <span v-if="m.endpoint" class="usage-endpoint">{{ m.endpoint }}</span>
+              <span v-if="m.eta_label" class="usage-gpu">{{ m.eta_label }}</span>
             </div>
           </div>
           <span v-else class="empty-hint">暂无绑定模型</span>

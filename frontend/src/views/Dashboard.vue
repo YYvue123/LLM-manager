@@ -115,6 +115,7 @@
                     :to="{ path: '/models', query: { detail: o.id } }"
                     class="gpu-link"
                   >{{ o.name || `#${o.id}` }}</router-link>
+                  <div v-if="o.eta_label" class="gpu-eta">{{ o.eta_label }}</div>
                 </div>
               </div>
               <div v-else class="gpu-cell-empty">空闲</div>
@@ -457,9 +458,15 @@ onMounted(async () => {
 }
 .gpu-occupant {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+.gpu-eta {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 .gpu-link,
 .row-link {

@@ -11,6 +11,7 @@ from app.models import ComputeNode, User, Task, FinetunedModel
 from app.api.deps import require_permission
 from app.services.device_info import get_device_info
 from app.services.real_model_env import discover_local_node
+from app.services.gpu_eta import estimate_model_release, estimate_task_release
 
 router = APIRouter()
 
@@ -56,21 +57,31 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
     if not node_ids:
         return out
     tr = await db.execute(
-        select(Task.id, Task.name, Task.status, Task.gpu_count, Task.assigned_node_id, Task.assigned_gpu_indexes)
+        select(
+            Task.id, Task.name, Task.status, Task.gpu_count, Task.assigned_node_id, Task.assigned_gpu_indexes,
+            Task.progress, Task.training_started_at, Task.training_config,
+        )
         .where(Task.assigned_node_id.in_(node_ids), Task.status.in_(ACTIVE_TASK_STATUSES))
     )
-    for tid, tname, tstatus, tgpu, tnode, tindexes in tr.all():
+    for tid, tname, tstatus, tgpu, tnode, tindexes, tprogress, tstarted, tcfg in tr.all():
         indexes = _parse_int_list(tindexes)
+        eta = estimate_task_release(
+            status=tstatus, progress=tprogress, started_at=tstarted, training_config=tcfg,
+        )
         out[tnode]["tasks"].append({
             "id": tid,
             "name": tname,
             "status": tstatus,
             "gpu_count": tgpu or 0,
             "gpu_indexes": indexes,
+            "progress": tprogress or 0,
+            "eta_at": eta["eta_at"],
+            "eta_label": eta["eta_label"],
         })
         for idx in indexes:
             out[tnode]["gpu_assignments"].setdefault(idx, []).append({
                 "type": "task", "id": tid, "name": tname, "status": tstatus,
+                "eta_at": eta["eta_at"], "eta_label": eta["eta_label"],
             })
     mr = await db.execute(
         select(FinetunedModel.id, FinetunedModel.name, FinetunedModel.version,
@@ -80,16 +91,20 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
     )
     for mid, mname, mversion, mendpoint, mnode, mindexes in mr.all():
         indexes = _parse_int_list(mindexes)
+        meta_eta = estimate_model_release()
         out[mnode]["models"].append({
             "id": mid,
             "name": mname,
             "version": mversion or "",
             "endpoint": mendpoint or "",
             "gpu_indexes": indexes,
+            "eta_at": meta_eta["eta_at"],
+            "eta_label": meta_eta["eta_label"],
         })
         for idx in indexes:
             out[mnode]["gpu_assignments"].setdefault(idx, []).append({
                 "type": "model", "id": mid, "name": f"{mname} {mversion}".strip(),
+                "eta_at": meta_eta["eta_at"], "eta_label": meta_eta["eta_label"],
             })
     return out
 

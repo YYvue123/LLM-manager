@@ -153,11 +153,11 @@
       </el-tab-pane>
       <el-tab-pane label="公共 API" name="public-api">
         <el-card>
-          <p>供外部脚本或服务调用，使用推理 API Key（INFERENCE_API_KEY），与网页登录凭据不同。完整 OpenAPI 说明见 <router-link to="/api-docs">接口文档</router-link>。</p>
+          <p>供外部脚本或服务调用。请使用<strong>个人中心</strong>生成的推理 API Key（也兼容环境变量 INFERENCE_API_KEY）。完整 OpenAPI 说明见 <router-link to="/api-docs">接口文档</router-link>。</p>
           <p>请求地址：<code>{{ publicApiUrl }}</code></p>
-          <p>将 YOUR_API_KEY 替换后在终端运行：</p>
+          <p>将 YOUR_API_KEY 替换为个人推理 Key 后在终端运行：</p>
           <pre class="api-example">{{ publicApiExample }}</pre>
-          <p class="form-hint">model=auto 自动选择已加载模型；strategy 可选 least_busy、round_robin 或 priority。当前为共享 Key，记录无法对应到个人。401 密钥无效，429 并发已满，503 无可用模型。</p>
+          <p class="form-hint">model=auto 自动选择已加载模型；strategy 可选 least_busy、round_robin 或 priority。使用个人 Key 时调用记录对应到该用户。401 密钥无效，429 并发已满，503 无可用模型。</p>
         </el-card>
       </el-tab-pane>
     </el-tabs>

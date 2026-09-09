@@ -1,4 +1,4 @@
-from sqlalchemy import String, DateTime, Integer, Float
+from sqlalchemy import String, DateTime, Integer, Float, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
 
@@ -15,4 +15,8 @@ class Dataset(Base):
     file_size: Mapped[int] = mapped_column(Integer, default=0)  # bytes
     version: Mapped[str] = mapped_column(String(50), default="v1.0")
     sample_count: Mapped[int] = mapped_column(Integer, default=0)
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lineage: Mapped[str] = mapped_column(String(500), default="")
+    quality_status: Mapped[str] = mapped_column(String(32), default="draft")  # draft / reviewed / production
+    quality_notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

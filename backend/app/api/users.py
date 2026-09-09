@@ -14,6 +14,14 @@ from app.services.rbac import get_user_permissions, get_role_code, get_user_data
 from app.utils.auth import get_password_hash, verify_password, validate_password_strength
 from app.services.audit import log_audit, get_client_ip
 from app.config import settings
+from app.services.inference_keys import (
+    create_key,
+    get_or_create_active_key,
+    list_keys,
+    revoke_key,
+    serialize_key,
+    decrypt_key,
+)
 
 router = APIRouter()
 
@@ -138,6 +146,66 @@ def _user_to_dict(u: User, role_code: str | None = None) -> dict:
     d["avatar"] = getattr(u, "avatar", None) or ""
     d["nickname"] = getattr(u, "nickname", None) or ""
     return d
+
+
+class InferenceKeyCreate(BaseModel):
+    name: str = "default"
+
+
+@router.get("/me/inference-keys")
+async def list_my_inference_keys(
+    current: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await list_keys(db, current.id)
+    return {"items": [serialize_key(r) for r in rows]}
+
+
+@router.post("/me/inference-keys")
+async def create_my_inference_key(
+    body: InferenceKeyCreate | None = None,
+    current: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row, raw = await create_key(db, current.id, (body.name if body else "default"))
+    return serialize_key(row, include_secret=raw)
+
+
+@router.post("/me/inference-keys/ensure")
+async def ensure_my_inference_key(
+    current: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row, raw = await get_or_create_active_key(db, current.id)
+    return serialize_key(row, include_secret=raw)
+
+
+@router.get("/me/inference-keys/{key_id}")
+async def reveal_my_inference_key(
+    key_id: int,
+    current: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await list_keys(db, current.id)
+    row = next((r for r in rows if r.id == key_id), None)
+    if not row or row.revoked_at:
+        raise HTTPException(404, "密钥不存在")
+    secret = decrypt_key(row.key_enc)
+    if not secret:
+        raise HTTPException(404, "密钥无法还原，请重新生成")
+    return serialize_key(row, include_secret=secret)
+
+
+@router.delete("/me/inference-keys/{key_id}")
+async def revoke_my_inference_key(
+    key_id: int,
+    current: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ok = await revoke_key(db, current.id, key_id)
+    if not ok:
+        raise HTTPException(404, "密钥不存在或已吊销")
+    return {"message": "已吊销"}
 
 
 @router.get("/me")

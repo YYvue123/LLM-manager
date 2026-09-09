@@ -9,13 +9,15 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 
-from app.config import get_inference_api_key, settings
+from ipaddress import ip_address, ip_network
+
+from app.config import settings
 from app.database import get_db
 from app.models import FinetunedModel, Task, User, Dataset, ModelEvaluation, ComputeNode, PromptTemplate, BaseModel as BaseModelRecord
 from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope, get_user_permissions
 from app.services.audit import log_audit, get_client_ip
-from app.models import User
+from app.services.inference_keys import get_or_create_active_key
 from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint
 
 router = APIRouter()
@@ -41,6 +43,25 @@ def _parse_json_obj(s: str | None) -> dict:
         return {}
 
 
+_PRIVATE_NETS = (
+    ip_network("10.0.0.0/8"),
+    ip_network("172.16.0.0/12"),
+    ip_network("192.168.0.0/16"),
+    ip_network("127.0.0.0/8"),
+)
+
+
+def _is_lan_host(hostname: str) -> bool:
+    host = (hostname or "").split("%", 1)[0]
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    try:
+        addr = ip_address(host)
+        return any(addr in net for net in _PRIVATE_NETS)
+    except ValueError:
+        return False
+
+
 def _public_inference_endpoint(request: Request, deployed: bool) -> str:
     """Use the forwarded site origin so model links survive domain and port changes."""
     if not deployed:
@@ -54,8 +75,48 @@ def _public_inference_endpoint(request: Request, deployed: bool) -> str:
     return f"{proto}://{host}/inference/v1/chat/completions" if host else ""
 
 
-def _internal_inference_endpoint() -> str:
+def _internal_inference_endpoint(request: Request | None = None, deployed: bool = True) -> str:
+    if not deployed:
+        return ""
+    configured = (settings.HXPROJECT_INFERENCE_PROXY_ENDPOINT or "").strip()
+    if configured:
+        return f"{configured.rstrip('/')}/inference/v1/chat/completions"
+    if request is not None:
+        host = request.headers.get("host", "").split(",", 1)[0].strip()
+        hostname = host.split(":")[0] if host else ""
+        if host and _is_lan_host(hostname):
+            proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",", 1)[0].strip()
+            proto = proto if proto in {"http", "https"} else request.url.scheme
+            return f"{proto}://{host}/inference/v1/chat/completions"
     return f"{inference_proxy_advertise_endpoint()}/inference/v1/chat/completions"
+
+
+def _build_inference_call(endpoint: str, api_key: str, serving_name: str) -> dict:
+    model = (serving_name or "").strip()
+    body = json.dumps({"model": model, "messages": [{"role": "user", "content": "你好"}]}, ensure_ascii=False)
+    curl = ""
+    if endpoint and api_key and model:
+        escaped = body.replace("'", "'\"'\"'")
+        curl = (
+            f"curl -X POST '{endpoint}' \\\n"
+            f"  -H 'Authorization: Bearer {api_key}' \\\n"
+            f"  -H 'Content-Type: application/json' \\\n"
+            f"  -d '{escaped}'"
+        )
+    return {
+        "endpoint": endpoint or "",
+        "authorization": f"Bearer {api_key}" if api_key else "",
+        "model": model,
+        "content_type": "application/json",
+        "curl": curl,
+    }
+
+
+async def _user_inference_key(db: AsyncSession, current: User, can_share: bool) -> str:
+    if not can_share:
+        return ""
+    _, raw = await get_or_create_active_key(db, current.id)
+    return raw
 
 
 async def _ensure_base_models_are_deployable(db: AsyncSession) -> None:
@@ -140,6 +201,7 @@ async def list_models(
 ):
     await _ensure_base_models_are_deployable(db)
     can_share_inference_key = "model:inference" in await get_user_permissions(db, current)
+    user_key = await _user_inference_key(db, current, can_share_inference_key)
     q = select(FinetunedModel)
     scope = await get_user_data_scope(db, current)
     if scope == "own":
@@ -208,9 +270,19 @@ async def list_models(
                 "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
                 "deployed": bool(m.deployed),
                 "endpoint": m.endpoint,
-                "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
+                "internal_endpoint": _internal_inference_endpoint(request, bool(m.deployed)),
                 "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
-                "inference_api_key": get_inference_api_key() if m.deployed and can_share_inference_key else "",
+                "inference_api_key": user_key if m.deployed else "",
+                "internal_call": _build_inference_call(
+                    _internal_inference_endpoint(request, bool(m.deployed)),
+                    user_key if m.deployed else "",
+                    getattr(m, "serving_name", "") or "",
+                ) if m.deployed else {},
+                "public_call": _build_inference_call(
+                    _public_inference_endpoint(request, bool(m.deployed)),
+                    user_key if m.deployed else "",
+                    getattr(m, "serving_name", "") or "",
+                ) if m.deployed else {},
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
                 "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -366,6 +438,7 @@ async def get_model(
     current: User = Depends(require_permission("model:view")),
 ):
     can_share_inference_key = "model:inference" in await get_user_permissions(db, current)
+    user_key = await _user_inference_key(db, current, can_share_inference_key)
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
     m = result.scalar_one_or_none()
     if not m:
@@ -440,9 +513,19 @@ async def get_model(
         "version": m.version, "size_gb": m.size_gb, "lineage": m.lineage,
         "deployed": bool(m.deployed),
         "endpoint": m.endpoint,
-        "internal_endpoint": _internal_inference_endpoint() if m.deployed else "",
+        "internal_endpoint": _internal_inference_endpoint(request, bool(m.deployed)),
         "public_endpoint": _public_inference_endpoint(request, bool(m.deployed)),
-        "inference_api_key": get_inference_api_key() if m.deployed and can_share_inference_key else "",
+        "inference_api_key": user_key if m.deployed else "",
+        "internal_call": _build_inference_call(
+            _internal_inference_endpoint(request, bool(m.deployed)),
+            user_key if m.deployed else "",
+            getattr(m, "serving_name", "") or "",
+        ) if m.deployed else {},
+        "public_call": _build_inference_call(
+            _public_inference_endpoint(request, bool(m.deployed)),
+            user_key if m.deployed else "",
+            getattr(m, "serving_name", "") or "",
+        ) if m.deployed else {},
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
         "deployed_gpu_indexes": _parse_int_list(getattr(m, "deployed_gpu_indexes", None)),
@@ -729,10 +812,18 @@ async def deploy_model(
     await db.commit()
     await log_audit(db, "model", "deploy", user_id=current.id, username=getattr(current, "username", ""), target_id=model_id, detail=m.name, ip=get_client_ip(request))
     await db.commit()
+    user_key = await _user_inference_key(db, current, True)
+    serving = str(m.serving_name or "")
+    internal = _internal_inference_endpoint(request, True)
+    public = _public_inference_endpoint(request, True)
     return {
         "endpoint": m.endpoint,
-        "internal_endpoint": _internal_inference_endpoint(),
-        "public_endpoint": _public_inference_endpoint(request, True),
+        "internal_endpoint": internal,
+        "public_endpoint": public,
+        "inference_api_key": user_key,
+        "serving_name": serving,
+        "internal_call": _build_inference_call(internal, user_key, serving),
+        "public_call": _build_inference_call(public, user_key, serving),
         "deployed_node_id": deployed_node_id,
         "deployed_gpu_indexes": _parse_int_list(m.deployed_gpu_indexes),
     }

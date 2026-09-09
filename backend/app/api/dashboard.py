@@ -95,6 +95,8 @@ async def get_workbench(db: AsyncSession = Depends(get_db), _: User = Depends(re
                     "id": item.get("id"),
                     "name": item.get("name") or "",
                     "status": item.get("status"),
+                    "eta_at": item.get("eta_at"),
+                    "eta_label": item.get("eta_label") or "",
                 }
                 for item in raw
             ]

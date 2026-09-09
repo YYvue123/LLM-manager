@@ -13,6 +13,7 @@ test.describe('用户、个人中心、通知、审计与错误处理', () => {
     await page.goto('/profile')
     await expect(page.locator('.profile-page, .el-card').first()).toBeVisible()
     await expect(page.locator('label').filter({ hasText: /用户名|昵称|手机号|邮箱|原密码|新密码/ }).first()).toBeVisible()
+    await expect(page.getByText('推理 API Key')).toBeVisible()
 
     // 3. 通知管理与审计查询入口。
     await page.goto('/notifications')

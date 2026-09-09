@@ -19,6 +19,7 @@ async def init_db():
     from sqlalchemy import text
     from app.models import (  # noqa: F401
         User,
+        InferenceApiKey,
         Dataset,
         Task,
         BaseModel,
@@ -60,6 +61,10 @@ async def init_db():
             ("users", "nickname", "ALTER TABLE users ADD COLUMN nickname VARCHAR(50)"),
             ("users", "created_by", "ALTER TABLE users ADD COLUMN created_by INTEGER"),
             ("datasets", "created_by", "ALTER TABLE datasets ADD COLUMN created_by INTEGER"),
+            ("datasets", "parent_id", "ALTER TABLE datasets ADD COLUMN parent_id INTEGER"),
+            ("datasets", "lineage", "ALTER TABLE datasets ADD COLUMN lineage VARCHAR(500) DEFAULT ''"),
+            ("datasets", "quality_status", "ALTER TABLE datasets ADD COLUMN quality_status VARCHAR(32) DEFAULT 'draft'"),
+            ("datasets", "quality_notes", "ALTER TABLE datasets ADD COLUMN quality_notes TEXT DEFAULT ''"),
             ("tasks", "created_by", "ALTER TABLE tasks ADD COLUMN created_by INTEGER"),
             ("base_models", "created_by", "ALTER TABLE base_models ADD COLUMN created_by INTEGER"),
             ("finetuned_models", "created_by", "ALTER TABLE finetuned_models ADD COLUMN created_by INTEGER"),

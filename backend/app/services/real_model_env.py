@@ -61,13 +61,21 @@ def xinference_advertise_endpoint() -> str:
     return f"http://{host}:{port}"
 
 
+def lan_ipv4() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        return socket.gethostbyname(socket.gethostname()) or "127.0.0.1"
+
+
 def inference_proxy_advertise_endpoint() -> str:
+    """Intranet origin of the Nginx-fronted platform API, not the gunicorn bind port."""
     configured = (settings.HXPROJECT_INFERENCE_PROXY_ENDPOINT or "").strip()
     if configured:
         return configured.rstrip("/")
-    parsed = urlparse(xinference_advertise_endpoint())
-    host = parsed.hostname or "127.0.0.1"
-    return f"{parsed.scheme or 'http'}://{host}:8000"
+    return f"http://{lan_ipv4()}"
 
 
 def load_runner_config() -> dict[str, Any]:
