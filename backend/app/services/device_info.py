@@ -117,6 +117,68 @@ def _parse_nvidia_smi_csv(stdout: str) -> list[dict[str, Any]]:
     return gpus
 
 
+def _parse_gpu_uuid_map(stdout: str) -> dict[str, int]:
+    mapping: dict[str, int] = {}
+    for line in stdout.strip().splitlines():
+        parts = [p.strip() for p in line.split(",", 1)]
+        if len(parts) != 2:
+            continue
+        try:
+            mapping[parts[1]] = int(parts[0])
+        except ValueError:
+            continue
+    return mapping
+
+
+def _parse_compute_apps_csv(stdout: str, uuid_to_index: dict[str, int]) -> dict[int, list[dict[str, Any]]]:
+    by_index: dict[int, list[dict[str, Any]]] = {}
+    reader = csv.reader(io.StringIO(stdout.strip()))
+    for row in reader:
+        if len(row) < 4:
+            continue
+        uuid, pid_raw, name = row[0].strip(), row[1].strip(), ",".join(row[2:-1]).strip() or row[2].strip()
+        mem = _parse_nvidia_value(row[-1])
+        idx = uuid_to_index.get(uuid)
+        if idx is None:
+            continue
+        try:
+            pid = int(pid_raw)
+        except ValueError:
+            pid = 0
+        by_index.setdefault(idx, []).append({
+            "pid": pid,
+            "name": name,
+            "memory_used_mb": round(mem or 0, 1),
+        })
+    return by_index
+
+
+async def _attach_compute_apps(smi: str, gpus: list[dict[str, Any]]) -> None:
+    if not gpus:
+        return
+    try:
+        uuid_proc = await asyncio.create_subprocess_exec(
+            smi, "--query-gpu=index,uuid", "--format=csv,noheader",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        apps_proc = await asyncio.create_subprocess_exec(
+            smi,
+            "--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory",
+            "--format=csv,noheader,nounits",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        uuid_out, _ = await uuid_proc.communicate()
+        apps_out, _ = await apps_proc.communicate()
+        uuid_map = _parse_gpu_uuid_map(uuid_out.decode("utf-8", errors="ignore"))
+        by_index = _parse_compute_apps_csv(apps_out.decode("utf-8", errors="ignore"), uuid_map)
+        for gpu in gpus:
+            gpu["processes"] = by_index.get(gpu.get("index"), [])
+    except Exception:
+        logger.exception("nvidia-smi compute-apps 采集失败")
+        for gpu in gpus:
+            gpu.setdefault("processes", [])
+
+
 async def get_nvidia_gpu_info(allow_mock: bool = True, nvidia_smi_path: str | None = None) -> dict[str, Any]:
     """
     获取 NVIDIA GPU 信息。有 nvidia-smi 则返回真实数据；
@@ -163,6 +225,7 @@ async def get_nvidia_gpu_info(allow_mock: bool = True, nvidia_smi_path: str | No
                 "error": "nvidia-smi output parse failed",
                 "nvidia_smi": smi,
             }
+        await _attach_compute_apps(smi, gpus)
         return {"gpus": gpus, "available": True, "vendor": "nvidia", "mock": False, "nvidia_smi": smi}
     except Exception as e:
         logger.exception("nvidia-smi 调用异常 (%s)", smi)

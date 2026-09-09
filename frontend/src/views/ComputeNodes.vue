@@ -252,9 +252,12 @@
           <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
           <el-progress :percentage="gpuUtilization(g)" :stroke-width="12" :show-text="false" />
           <template v-if="g.memory_total_mb != null">
-            <div class="gpu-metric-heading"><span>显存占用率</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
+            <div class="gpu-metric-heading"><span>整卡显存占用</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
             <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="10" :show-text="false" color="#409eff" />
-            <span class="gpu-mem">显存 {{ formatGpuMemory(g) }}</span>
+            <span class="gpu-mem">{{ formatGpuMemory(g) }}</span>
+            <span v-if="formatGpuProcessList(g)" class="gpu-mem">{{ formatGpuProcessList(g) }}</span>
+            <span v-if="modelWeightLabel(g)" class="gpu-mem">{{ modelWeightLabel(g) }}</span>
+            <span v-if="reservedMemoryHint(g)" class="gpu-mem">{{ reservedMemoryHint(g) }}</span>
           </template>
         </div>
         <p v-if="!(nodeStats.gpus && nodeStats.gpus.length)" class="empty-hint">暂无设备数据</p>
@@ -273,7 +276,7 @@ import { Plus, Loading } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { computeNodesApi } from '@/api'
 import { taskStatusLabel } from '@/utils/status'
-import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory } from '@/utils/gpu'
+import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory, formatGpuProcess, modelWeightLabel, reservedMemoryHint } from '@/utils/gpu'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -325,6 +328,12 @@ function gpuUtilization(gpu) {
 
 function gpuMemoryPercent(gpu) {
   return calcGpuMemoryPercent(gpu)
+}
+
+function formatGpuProcessList(gpu) {
+  const procs = Array.isArray(gpu?.processes) ? gpu.processes : []
+  if (!procs.length) return ''
+  return procs.map((p) => formatGpuProcess(p)).join(' · ')
 }
 
 async function loadData() {

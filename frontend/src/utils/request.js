@@ -16,6 +16,13 @@ const request = axios.create({
   timeout: 30000
 })
 
+function shortenError(msg) {
+  const text = String(msg || '请求失败').trim()
+  if (!text.includes('Traceback')) return text
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
+  return lines[lines.length - 1] || '请求失败'
+}
+
 // 请求拦截器 - 添加 JWT
 request.interceptors.request.use(
   (config) => {
@@ -41,7 +48,7 @@ request.interceptors.response.use(
       let msg = data?.message ?? data?.detail
       if (Array.isArray(msg)) msg = msg.map((m) => m?.msg || JSON.stringify(m)).join('; ')
       else if (typeof msg !== 'string') msg = msg ? JSON.stringify(msg) : '请求失败'
-      const displayMsg = typeof msg === 'string' ? msg : JSON.stringify(msg)
+      const displayMsg = shortenError(typeof msg === 'string' ? msg : JSON.stringify(msg))
 
       if (status === 401) {
         const isAuthEndpoint = config?.url && (config.url.endsWith('auth/login') || config.url.endsWith('auth/register'))

@@ -4,6 +4,13 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
+
+
+def _ensure_loaded(runner, base_url: str, uid: str, timeout_seconds: int = 300) -> None:
+    if uid in runner.loaded_model_uids(base_url):
+        return
+    runner.wait_model_loaded(base_url, uid, timeout_seconds)
 
 
 def main():
@@ -50,15 +57,26 @@ def main():
         subprocess.run(['/usr/bin/setfacl','-m',f'u:{args.serving_user}:rwx',str(short_tmp)],check=True)
     from xinference.client import RESTfulClient
     client=RESTfulClient(base_url)
-    client.launch_model(model_name=model['model_name'],model_uid=uid,
-        model_type='LLM',model_engine='vLLM',model_format='pytorch',
-        model_size_in_billions=model['size_in_billions'],quantization='none',n_gpu=1,
-        gpu_idx=[int(model['gpu_idx'])],trust_remote_code=False,
-        model_path=model['model_path'],enable_virtual_env=False,
-        envs=envs,wait_ready=True,max_model_len=model['context_length'],
-        gpu_memory_utilization=model['gpu_memory_utilization'],
-        limit_mm_per_prompt={'image':1},enforce_eager=True)
-    runner.wait_model_loaded(base_url,uid,300)
+    launch_error=None
+    try:
+        # wait_ready=True 会把 vLLM Engine core 的瞬时误报当成失败，但副本随后仍会 READY。
+        client.launch_model(model_name=model['model_name'],model_uid=uid,
+            model_type='LLM',model_engine='vLLM',model_format='pytorch',
+            model_size_in_billions=model['size_in_billions'],quantization='none',n_gpu=1,
+            gpu_idx=[int(model['gpu_idx'])],trust_remote_code=False,
+            model_path=model['model_path'],enable_virtual_env=False,
+            envs=envs,wait_ready=False,max_model_len=model['context_length'],
+            gpu_memory_utilization=model['gpu_memory_utilization'],
+            limit_mm_per_prompt={'image':1},enforce_eager=True)
+    except Exception as exc:
+        launch_error=exc
+        print(f'launch_model reported {type(exc).__name__}: {exc}', file=sys.stderr)
+    try:
+        _ensure_loaded(runner, base_url, uid, 300)
+    except Exception:
+        if launch_error is not None:
+            raise launch_error
+        raise
     print(json.dumps({'model_uid':uid,'model_path':model['model_path'],'status':'loaded'}))
 
 if __name__=='__main__': main()

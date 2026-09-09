@@ -419,6 +419,30 @@ def _runner_python() -> str:
     return str(tinyllava_root() / ".venv/bin/python")
 
 
+def serving_uid_is_loaded(model_uid: str) -> bool:
+    if not (model_uid or "").strip():
+        return False
+    try:
+        resp = httpx.get(f"{xinference_endpoint()}/v1/models", timeout=15.0)
+        resp.raise_for_status()
+        ids = {item.get("id") for item in (resp.json().get("data") or []) if item.get("id")}
+        return model_uid in ids
+    except Exception:
+        return False
+
+
+def format_deploy_error(text: str, fallback: str = "真实部署失败") -> str:
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    if not lines:
+        return fallback
+    last = lines[-1]
+    if last.startswith("RuntimeError: "):
+        last = last[len("RuntimeError: "):]
+    if len(last) > 240:
+        last = last[:237] + "..."
+    return last
+
+
 def _runner_script() -> str:
     return str(tinyllava_root() / "run/deploy_multi_models.py")
 
@@ -454,9 +478,19 @@ def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
             capture_output=True,
             text=True,
             check=True,
-            timeout=330,
+            timeout=600,
         )
         return {"stdout": proc.stdout, "stderr": proc.stderr, "endpoint": xinference_endpoint()}
+    except subprocess.CalledProcessError as exc:
+        uid = str(model_config.get("model_uid") or "")
+        if uid and serving_uid_is_loaded(uid):
+            return {
+                "stdout": exc.stdout or "",
+                "stderr": exc.stderr or "",
+                "endpoint": xinference_endpoint(),
+                "recovered": True,
+            }
+        raise
     finally:
         try:
             os.unlink(temp_path)

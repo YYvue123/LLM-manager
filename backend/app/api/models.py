@@ -18,7 +18,7 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope, get_user_permissions
 from app.services.audit import log_audit, get_client_ip
 from app.services.inference_keys import get_or_create_active_key
-from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint, format_deploy_error
 
 router = APIRouter()
 
@@ -844,7 +844,7 @@ async def deploy_model(
         import asyncio
         deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
     except subprocess.CalledProcessError as exc:
-        raise HTTPException(500, exc.stderr or exc.stdout or "真实部署失败") from exc
+        raise HTTPException(500, format_deploy_error(exc.stderr or exc.stdout or "")) from exc
     m.deployed = 1
     m.endpoint = deploy_result["endpoint"]
     m.deployed_node_id = deployed_node_id

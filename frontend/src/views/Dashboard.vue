@@ -116,6 +116,7 @@
                     class="gpu-link"
                   >{{ o.name || `#${o.id}` }}</router-link>
                   <div v-if="o.eta_label" class="gpu-eta">{{ o.eta_label }}</div>
+                  <div v-if="o.kind === 'model' && o.size_gb" class="gpu-eta">权重 {{ Number(o.size_gb).toFixed(2) }} GB</div>
                 </div>
               </div>
               <div v-else class="gpu-cell-empty">空闲</div>
@@ -125,6 +126,61 @@
       </div>
       <el-empty v-else description="暂无算力节点，请先在算力节点页同步或添加" />
     </el-card>
+
+    <el-row :gutter="20" class="charts-row">
+      <el-col :xs="24" :lg="16">
+        <el-card shadow="hover">
+          <template #header>
+            <span>近 7 天任务趋势</span>
+          </template>
+          <div ref="trendChartRef" class="chart" style="height: 280px"></div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :lg="8">
+        <el-card shadow="hover">
+          <template #header>
+            <span>本机 GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
+          </template>
+          <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
+          <p v-else-if="gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
+          <div v-if="gpuUsage.gpus?.length" class="gpu-gauges">
+            <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
+              <div class="gpu-heading">
+                <span class="gpu-label">GPU {{ g.index }}</span>
+              </div>
+              <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
+              <div class="gpu-memory-heading">
+                <span>计算使用率</span>
+                <span class="gpu-utilization">{{ formatGpuUtilization(g) }}</span>
+              </div>
+              <el-progress
+                :percentage="getGpuUtilization(g)"
+                :color="getGpuProgressColor(g)"
+                :stroke-width="14"
+                :show-text="false"
+              />
+              <div v-if="g.memory_total_mb != null" class="gpu-memory">
+                <div class="gpu-memory-heading">
+                  <span>整卡显存占用</span>
+                  <span>{{ getGpuMemoryUtilization(g) }}%</span>
+                </div>
+                <el-progress
+                  :percentage="getGpuMemoryUtilization(g)"
+                  color="#409eff"
+                  :stroke-width="10"
+                  :show-text="false"
+                />
+                <div class="gpu-mem">{{ formatGpuMemory(g) }}</div>
+                <div v-if="formatGpuProcessList(g)" class="gpu-mem">{{ formatGpuProcessList(g) }}</div>
+                <div v-if="modelWeightLabel(g)" class="gpu-mem gpu-mem--weight">{{ modelWeightLabel(g) }}</div>
+                <div v-if="reservedMemoryHint(g)" class="gpu-mem gpu-mem--hint">{{ reservedMemoryHint(g) }}</div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="gpu-empty">暂无 GPU 数据（需本机安装 nvidia-smi）</div>
+        </el-card>
+      </el-col>
+    </el-row>
 
     <el-row :gutter="16" class="lists-row">
       <el-col :xs="24" :lg="8">
@@ -193,70 +249,22 @@
         </el-card>
       </el-col>
     </el-row>
-
-    <el-row :gutter="20" class="charts-row">
-      <el-col :xs="24" :lg="16">
-        <el-card shadow="hover">
-          <template #header>
-            <span>近 7 天任务趋势</span>
-          </template>
-          <div ref="trendChartRef" class="chart" style="height: 280px"></div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :lg="8">
-        <el-card shadow="hover">
-          <template #header>
-            <span>本机 GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
-          </template>
-          <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
-          <p v-else-if="gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
-          <div v-if="gpuUsage.gpus?.length" class="gpu-gauges">
-            <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
-              <div class="gpu-heading">
-                <span class="gpu-label">GPU {{ g.index }}</span>
-              </div>
-              <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
-              <div class="gpu-memory-heading">
-                <span>计算使用率</span>
-                <span class="gpu-utilization">{{ formatGpuUtilization(g) }}</span>
-              </div>
-              <el-progress
-                :percentage="getGpuUtilization(g)"
-                :color="getGpuProgressColor(g)"
-                :stroke-width="14"
-                :show-text="false"
-              />
-              <div v-if="g.memory_total_mb != null" class="gpu-memory">
-                <div class="gpu-memory-heading">
-                  <span>显存使用率</span>
-                  <span>{{ getGpuMemoryUtilization(g) }}%</span>
-                </div>
-                <el-progress
-                  :percentage="getGpuMemoryUtilization(g)"
-                  color="#409eff"
-                  :stroke-width="10"
-                  :show-text="false"
-                />
-                <div class="gpu-mem">
-                  显存 {{ formatGpuMemory(g) }}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div v-else class="gpu-empty">暂无 GPU 数据（需本机安装 nvidia-smi）</div>
-        </el-card>
-      </el-col>
-    </el-row>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { dashboardApi } from '@/api'
 import { statusTagType, taskStatusLabel } from '@/utils/status'
-import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory } from '@/utils/gpu'
+import {
+  gpuMemoryPercent as calcGpuMemoryPercent,
+  formatGpuMemory,
+  formatGpuProcess,
+  modelWeightLabel,
+  reservedMemoryHint
+} from '@/utils/gpu'
 
 const router = useRouter()
 
@@ -309,6 +317,12 @@ function getGpuMemoryUtilization(gpu) {
   return calcGpuMemoryPercent(gpu)
 }
 
+function formatGpuProcessList(gpu) {
+  const procs = Array.isArray(gpu?.processes) ? gpu.processes : []
+  if (!procs.length) return ''
+  return procs.map((p) => formatGpuProcess(p)).join(' · ')
+}
+
 function getGpuProgressColor(gpu) {
   const percent = getGpuUtilization(gpu)
   if (percent > 80) return '#f56c6c'
@@ -333,7 +347,6 @@ async function loadData() {
   stats.value = { ...stats.value, ...s }
   taskTrend.value = t
   const gpus = Array.isArray(g?.gpus) ? g.gpus : []
-  gpuUsage.value = { ...g, available: Boolean(g?.available) || gpus.length > 0, gpus }
   workbench.value = {
     running_tasks: w.running_tasks || [],
     failed_tasks: w.failed_tasks || [],
@@ -342,6 +355,35 @@ async function loadData() {
     gpu_used: w.gpu_used || 0,
     gpu_total: w.gpu_total || 0
   }
+  gpuUsage.value = {
+    ...g,
+    available: Boolean(g?.available) || gpus.length > 0,
+    gpus: enrichGpusFromMatrix(gpus, workbench.value.gpu_matrix)
+  }
+}
+
+function enrichGpusFromMatrix(gpus, matrix) {
+  const byIndex = {}
+  for (const node of matrix || []) {
+    for (const cell of node.gpus || []) {
+      const models = (cell.occupants || []).filter((o) => o.kind === 'model')
+      if (!models.length) continue
+      const size = models.reduce((sum, o) => sum + (Number(o.size_gb) || 0), 0)
+      const gmus = models.map((o) => Number(o.gpu_memory_utilization)).filter((n) => Number.isFinite(n) && n > 0)
+      byIndex[cell.index] = {
+        model_size_gb: size > 0 ? Number(size.toFixed(2)) : null,
+        gpu_memory_utilization: gmus.length ? Math.max(...gmus) : null
+      }
+    }
+  }
+  return gpus.map((gpu) => {
+    const extra = byIndex[gpu.index] || {}
+    return {
+      ...gpu,
+      model_size_gb: gpu.model_size_gb ?? extra.model_size_gb,
+      gpu_memory_utilization: gpu.gpu_memory_utilization ?? extra.gpu_memory_utilization
+    }
+  })
 }
 
 function initChart() {
@@ -362,6 +404,7 @@ function initChart() {
 
 onMounted(async () => {
   await loadData()
+  await nextTick()
   initChart()
 })
 </script>
@@ -391,6 +434,7 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 .matrix-card,
+.charts-row,
 .lists-row {
   margin-bottom: 16px;
 }
@@ -533,6 +577,12 @@ onMounted(async () => {
 .gpu-mem {
   font-size: 11px;
   color: var(--text-secondary);
+}
+.gpu-mem--weight {
+  color: var(--text-primary);
+}
+.gpu-mem--hint {
+  line-height: 1.4;
 }
 .gpu-empty {
   color: var(--text-secondary);

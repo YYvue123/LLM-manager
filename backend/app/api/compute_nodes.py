@@ -59,6 +59,24 @@ def _attach_assignment(out: dict[int, dict], node_id: int, indexes: list[int], p
         out[node_id]["gpu_assignments"].setdefault(idx, []).append(payload)
 
 
+def _model_vram_meta(mconfig: str | None, size_gb: float | None) -> tuple[float | None, float | None]:
+    """从部署配置取出 gpu_memory_utilization；模型权重大小用 size_gb。"""
+    gmu = None
+    try:
+        cfg = json.loads(mconfig or "{}")
+        if isinstance(cfg, dict) and cfg.get("gpu_memory_utilization") is not None:
+            gmu = float(cfg.get("gpu_memory_utilization"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        gmu = None
+    weight = None
+    try:
+        if size_gb is not None and float(size_gb) > 0:
+            weight = round(float(size_gb), 2)
+    except (TypeError, ValueError):
+        weight = None
+    return weight, gmu
+
+
 async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int, dict]:
     """
     一次性查询若干节点上的运行中任务与已部署模型，返回 {node_id: {tasks, models, gpu_assignments}}.
@@ -126,12 +144,13 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
     mr = await db.execute(
         select(FinetunedModel.id, FinetunedModel.name, FinetunedModel.version,
                FinetunedModel.endpoint, FinetunedModel.deployed_node_id,
-               FinetunedModel.deployed_gpu_indexes, FinetunedModel.deploy_config_json)
+               FinetunedModel.deployed_gpu_indexes, FinetunedModel.deploy_config_json,
+               FinetunedModel.size_gb)
         .where(FinetunedModel.deployed == 1)
         .order_by(FinetunedModel.id)
     )
     pending_models = []
-    for mid, mname, mversion, mendpoint, mnode, mindexes, mconfig in mr.all():
+    for mid, mname, mversion, mendpoint, mnode, mindexes, mconfig, msize in mr.all():
         node_id = mnode if mnode in out else default_node_id
         if node_id is None or node_id not in out:
             continue
@@ -142,6 +161,7 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
                 preferred = int(cfg.get("gpu_idx"))
         except (TypeError, ValueError, json.JSONDecodeError):
             preferred = None
+        weight_gb, gmu = _model_vram_meta(mconfig, msize)
         meta_eta = estimate_model_release()
         item = {
             "id": mid,
@@ -149,10 +169,17 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
             "version": mversion or "",
             "endpoint": mendpoint or "",
             "gpu_indexes": _parse_int_list(mindexes),
+            "size_gb": weight_gb,
+            "gpu_memory_utilization": gmu,
             "eta_at": meta_eta["eta_at"],
             "eta_label": meta_eta["eta_label"],
             "_node": node_id,
             "_preferred": preferred,
+        }
+        model_assignment = {
+            "type": "model", "id": mid, "name": f"{mname} {mversion}".strip(),
+            "size_gb": weight_gb, "gpu_memory_utilization": gmu,
+            "eta_at": meta_eta["eta_at"], "eta_label": meta_eta["eta_label"],
         }
         if item["gpu_indexes"]:
             device_count = node_map.get(node_id).device_count if node_map.get(node_id) else 0
@@ -162,10 +189,7 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
             item.pop("_node", None)
             item.pop("_preferred", None)
             out[node_id]["models"].append(item)
-            _attach_assignment(out, node_id, item["gpu_indexes"], {
-                "type": "model", "id": mid, "name": f"{mname} {mversion}".strip(),
-                "eta_at": meta_eta["eta_at"], "eta_label": meta_eta["eta_label"],
-            })
+            _attach_assignment(out, node_id, item["gpu_indexes"], model_assignment)
         else:
             pending_models.append(item)
     for item in pending_models:
@@ -178,6 +202,7 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
         out[node_id]["models"].append(item)
         _attach_assignment(out, node_id, item["gpu_indexes"], {
             "type": "model", "id": item["id"], "name": f"{item['name']} {item['version']}".strip(),
+            "size_gb": item.get("size_gb"), "gpu_memory_utilization": item.get("gpu_memory_utilization"),
             "eta_at": item["eta_at"], "eta_label": item["eta_label"],
         })
     return out
@@ -457,13 +482,25 @@ async def get_compute_node_stats(
         info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
     else:
         info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
+    usage_map = await _collect_node_usage(db, [n.id])
+    assignments = (usage_map.get(n.id) or {}).get("gpu_assignments") or {}
+    gpus = []
+    for g in info.get("gpus", []) or []:
+        idx = g.get("index", 0)
+        models = [a for a in (assignments.get(idx) or assignments.get(str(idx)) or []) if a.get("type") == "model"]
+        sizes = [float(m["size_gb"]) for m in models if m.get("size_gb")]
+        gmus = [float(m["gpu_memory_utilization"]) for m in models if m.get("gpu_memory_utilization") is not None]
+        item = dict(g)
+        item["model_size_gb"] = round(sum(sizes), 2) if sizes else None
+        item["gpu_memory_utilization"] = max(gmus) if gmus else None
+        gpus.append(item)
     return {
         "node_id": n.id,
         "available": info.get("available", False),
         "vendor": info.get("vendor", n.vendor),
         "error": info.get("error"),
         "nvidia_smi": info.get("nvidia_smi"),
-        "gpus": info.get("gpus", []),
+        "gpus": gpus,
     }
 
 

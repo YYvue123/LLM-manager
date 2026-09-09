@@ -97,6 +97,8 @@ async def get_workbench(db: AsyncSession = Depends(get_db), _: User = Depends(re
                     "status": item.get("status"),
                     "eta_at": item.get("eta_at"),
                     "eta_label": item.get("eta_label") or "",
+                    "size_gb": item.get("size_gb"),
+                    "gpu_memory_utilization": item.get("gpu_memory_utilization"),
                 }
                 for item in raw
             ]
@@ -153,8 +155,13 @@ async def get_task_trend(db: AsyncSession = Depends(get_db), _: User = Depends(r
     return {"dates": dates, "counts": counts}
 
 @router.get("/gpu-usage")
-async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view"))):
-    """仪表盘 GPU 使用率：与系统监控一致，来自真实 nvidia-smi；无 GPU 时返回 available=False"""
+async def get_gpu_usage(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_permission("dashboard:view")),
+):
+    """仪表盘 GPU 使用率：与系统监控一致，来自真实 nvidia-smi；附带该卡上的模型权重与推理预留。"""
+    import socket
+    from app.config import settings
     from app.api.system_monitor import _get_gpu_info
     gpu = await _get_gpu_info()
     if not gpu.get("available") or not gpu.get("gpus"):
@@ -166,16 +173,34 @@ async def get_gpu_usage(_: User = Depends(require_permission("dashboard:view")))
             "mock_reason": gpu.get("mock_reason"),
             "nvidia_smi": gpu.get("nvidia_smi"),
         }
+    node_rows = (await db.execute(select(ComputeNode).order_by(ComputeNode.id))).scalars().all()
+    hostname = socket.gethostname()
+    local_hosts = {hostname, settings.TRAINING_NODE_HOST or "", ""}
+    local = next((n for n in node_rows if (n.host or "") in local_hosts or (n.host or "") == hostname), None)
+    if local is None and node_rows:
+        local = node_rows[0]
+    assignments = {}
+    if local:
+        usage_map = await _collect_node_usage(db, [local.id])
+        assignments = (usage_map.get(local.id) or {}).get("gpu_assignments") or {}
     gpus = []
     for g in gpu["gpus"]:
+        idx = g.get("index", 0)
+        models = [a for a in (assignments.get(idx) or assignments.get(str(idx)) or []) if a.get("type") == "model"]
+        sizes = [float(m["size_gb"]) for m in models if m.get("size_gb")]
+        gmus = [float(m["gpu_memory_utilization"]) for m in models if m.get("gpu_memory_utilization") is not None]
         gpus.append({
-            "index": g.get("index", 0),
+            "index": idx,
             "name": g.get("name", ""),
             "utilization_percent": g.get("utilization_percent") or 0,
             "memory_used_mb": g.get("memory_used_mb"),
             "memory_total_mb": g.get("memory_total_mb"),
             "memory_free_mb": g.get("memory_free_mb"),
             "memory_percent": g.get("memory_percent"),
+            "processes": g.get("processes") or [],
+            "model_size_gb": round(sum(sizes), 2) if sizes else None,
+            "gpu_memory_utilization": max(gmus) if gmus else None,
+            "model_names": [m.get("name") or "" for m in models],
         })
     return {
         "available": True,

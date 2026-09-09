@@ -862,8 +862,8 @@ async function confirmDeploy() {
     deployNodeGpus.value = []
     deployPromptTemplateId.value = null
     loadData()
-  } catch (e) {
-    ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '部署失败')
+  } catch {
+    loadData()
   } finally {
     deployingId.value = null
   }

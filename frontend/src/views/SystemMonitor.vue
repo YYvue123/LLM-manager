@@ -142,9 +142,11 @@
           <div v-for="g in stats.gpu.gpus" :key="g.index" class="gpu-card">
             <div class="gpu-name">GPU {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></div>
             <div class="gpu-metric">
-              <div class="gpu-metric-heading"><span>显存占用率</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
+              <div class="gpu-metric-heading"><span>整卡显存占用</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
               <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="8" :show-text="false" />
               <span class="gpu-val">{{ formatGpuMemory(g) }}</span>
+              <span v-if="formatGpuProcessList(g)" class="gpu-val">{{ formatGpuProcessList(g) }}</span>
+              <span v-if="reservedMemoryHint(g)" class="gpu-val">{{ reservedMemoryHint(g) }}</span>
             </div>
             <div class="gpu-metric" v-if="g.utilization_percent != null">
               <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
@@ -176,7 +178,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { Loading, RefreshRight } from '@element-plus/icons-vue'
 import { systemApi } from '@/api'
-import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory } from '@/utils/gpu'
+import { gpuMemoryPercent as calcGpuMemoryPercent, formatGpuMemory, formatGpuProcess, reservedMemoryHint } from '@/utils/gpu'
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -224,6 +226,12 @@ function gpuUtilization(gpu) {
 
 function gpuMemoryPercent(gpu) {
   return calcGpuMemoryPercent(gpu)
+}
+
+function formatGpuProcessList(gpu) {
+  const procs = Array.isArray(gpu?.processes) ? gpu.processes : []
+  if (!procs.length) return ''
+  return procs.map((p) => formatGpuProcess(p)).join(' · ')
 }
 
 async function loadData() {
