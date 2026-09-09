@@ -1,6 +1,6 @@
 # LLM 微调平台
 
-企业内部 LLM 微调管理系统，包含完整前后端、RBAC 权限控制、数据集管理、训练任务与微调模型管理。
+企业内部 LLM 微调管理系统：数据集、RBAC、TinyLLaVA 真实训练（P0–P4 单机已验收）、产物导出部署，以及已加载模型的请求调度。
 
 ## Codex 开发助手配置
 
@@ -26,7 +26,7 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 | 数据库 | SQLite |
 | 系统监控 | psutil（跨平台）、nvidia-smi（GPU）；**无显卡时自动 Mock** |
 | **算力节点** | **注册 GPU/昇腾节点、标签、状态；任务创建时自动或指定分配节点；设备状态真实/Mock 自动切换** |
-| 训练 | Mock 模拟器（异步后台任务） |
+| 训练 | Ubuntu 上 TinyLLaVA Factory 真实训练（独立 worker + GPU 租约）；`TRAINING_BACKEND=simulated` 仅作旧开发演示 |
 | **评估** | **单模型离线评估**：已部署微调模型走真实 Xinference 推理（BLEU·ROUGE 等）；**多模型对比评估**：同输入双路输出（已部署模型/远程配置优先真实推理，否则 Mock）、三路 LLM 裁判轴、人工评审、报告与任务状态 |
 | 追踪 | Mock MLflow（模拟） |
 | 异常 | 统一异常处理（HTTPException / 422 校验 / 500 兜底） |
@@ -38,11 +38,11 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 |------|------|
 | 登录 | 表单验证、JWT 持久化、**记住我**（勾选用 localStorage 持久登录，不勾选用 sessionStorage 关浏览器即登出）、**登录后跳回未登录前访问的页面**、自动聚焦用户名、autocomplete、入场动画、401 自动跳转 |
 | 仪表盘 | 统计卡片、任务趋势图、**GPU 使用率**（有 nvidia-smi 为真实数据，无则自动 Mock，并标注 Mock 角标） |
-| 数据集 | 上传、分页、**条件搜索**（名称、版本、样本数、创建人、创建时间范围）、**点击查询**、样本预览、排序、下载、删除；显示创建人、创建时间 |
+| 数据集 | 上传图文 ZIP（`train.json` + `images/`）或纯文本监督数据（JSON/JSONL/CSV/TXT）；分页、条件搜索、样本预览、下载、删除 |
 | 基础模型 | 点击添加时从真实 `HxProject` 的 Xinference/vLLM 配置读取候选模型；仅可添加已扫描到的真实模型；查看/编辑元数据；删除仅删除数据库记录，不会删除服务器模型文件 |
-| 任务管理 | 选择基础模型或微调模型创建任务、**可选算力节点 + 具体 GPU 索引**（不选节点则调度器自动分配；选节点后可勾选 GPU0/1/…，占用/越界自动禁用）、**训练超参数配置**（含 QLoRA 4/8bit）、**显存/时间预估**、**训练脚本命令生成与查看**、**排序与筛选**（状态、GPU、**实验分组**、创建人、创建时间范围）、**点击查询**、进度条、**训练时长**、**分配节点 + 分配 GPU** 展示、详情（Loss/Eval 曲线、日志、训练参数）、停止/删除；**实验分组**可选、**保存为模板**/从模板创建；显示创建人 |
+| 任务管理 | 选择可训练的 TinyLLaVA 源模型创建任务、**可选算力节点 + 具体 GPU**（原子占卡，训练与部署共用租约）、Factory 超参（LoRA/全量/连接器/8-bit QLoRA、验证集、早停、断点续训）、真实 loss/日志/checkpoint、导出状态、停止/删除/重试导出；**实验分组**与任务模板 |
 | **实验与可复现** | **实验分组**：按实验分组任务，查看同一实验下多次 run；**实验对比**：按实验或数据集筛选，对比多 run 的超参与指标；**任务模板**：保存常用配置为模板，一键创建新任务；需 task:list 权限 |
-| 微调模型 | 同步真实微调产物和可部署的基础模型；版本连续、lineage 溯源、训练参数与 Metrics 展示；**真实 Xinference/vLLM 一键部署/停止与在线推理**；部署可选节点、GPU、提示词模板；列表与详情同时展示内网/外网 OpenAI 兼容 Endpoint，并可分别复制 |
+| 微调模型 | 训练完成后自动导出 vLLM 版本并注册独立 UID；**真实 Xinference 一键部署/停止与图文推理**；部署可选节点、GPU、提示词模板；列表与详情展示内网/外网 Endpoint |
 | **提示词模板管理** | **System 提示词** CRUD（分类、模型族、启用/停用）；预置通用对话/指令问答/RAG 等模板；**一键部署**与**元数据编辑**时可绑定；用户侧消息由推理调用方传入，不在模板中配置；需 `prompt_template:list` 等权限 |
 | **模型评估** | **在已部署微调模型上发起离线评估**：选择评估集、配置 Prompt/答案字段、最大样本数、Batch、指标（BLEU/ROUGE/准确率/Exact Match/长度比等）、生成参数；调用真实 Xinference 推理；**独立评估列表页**（状态筛选、2s 轮询运行中任务）、**评估报告页**（汇总指标、样本预测表）；**模型详情**与**任务详情**双入口；评估完成/失败/取消时**自动推送通知**；Checkpoint 需先部署为微调模型后再评估 |
 | **对比评估** | **多模型 A/B 工作台**（`/comparative-eval`）：任务列表（状态/数据集/名称筛选、删除确认、后台灌入进度）；**远程 OpenAI 兼容配置** CRUD 与连通测试；从数据集灌入多模态样本；**已部署模型/远程配置走真实双路推理**，未绑定则 Mock；三路裁判轴与人工评审、报告。权限：`model:comparative_eval`、`model:eval_review`（提交评审）。**详细说明**：[docs/comparative-evaluation-overview.md](docs/comparative-evaluation-overview.md) |
@@ -56,17 +56,18 @@ powershell -ExecutionPolicy Bypass -File .codex\install.ps1
 
 ### 模型能力与调度
 
-本模块实现「多层级模型能力映射」与「能力匹配 + 负载感知调度」，便于按业务场景与能力筛选、推荐模型，并支持语义路由与多模型协作链。
+能力/场景标签仍用于筛选候选。调度页的「统一推理」会把请求转发到 **当前已加载且用户可访问** 的 Xinference 模型，而不是只给推荐名单。
 
 | 子模块 | 说明 |
 |--------|------|
-| **能力分类** | 维护能力 Taxonomy（如语义解析、文本生成、问答、指令遵循、逻辑推理）。基础模型与微调模型可绑定多个能力标签（code），用于调度检索。 |
-| **业务场景** | 维护业务场景（如维修决策、调度指令、手册查询、电报解析）。模型可绑定场景标签，与能力一起构成「任务—场景—能力—模型」映射。 |
-| **基础/微调模型扩展** | 模型支持 **显存(GB)**、**量化类型**（无/AWQ/GPTQ）、**硬件类型**（NVIDIA/昇腾）、**能力标签**、**场景标签**、**提示词模板**（微调模型部署或编辑元数据时绑定）。基础模型在新增/编辑时配置调度标签；微调模型在详情中通过「编辑元数据」配置。 |
-| **提示词模板** | 独立菜单维护 System 提示词；部署与推理时注入 system 角色，user 内容由业务/推理端自行组织。 |
-| **模型调度** | 「模型调度」页提供 **能力调度**：按能力、场景、来源（基础/微调/全部）、最大显存筛选候选模型，并按「已部署优先、显存更小优先」排序，同时展示当前 GPU 负载。 |
-| **语义路由** | 同一页提供 **语义路由**：输入业务文本后，根据关键词规则匹配建议的**场景**与**能力**；若规则配置了**模型链**，则返回有序的推荐模型列表（多模型协作链）。未配置模型链时，提示可前往「能力调度」按场景与能力获取推荐。 |
-| **语义路由规则** | 在「模型调度」页下方可对 **语义路由规则** 进行增删改：规则包含名称、关键词（逗号分隔）、建议场景、建议能力、**模型链**（按顺序选择基础模型/微调模型）、排序。命中规则后即可返回对应场景、能力与模型链。 |
+| **能力分类** | 维护能力 Taxonomy（如语义解析、文本生成、问答）。模型可绑定多个能力标签。 |
+| **业务场景** | 维护业务场景（如维修决策、调度指令、手册查询、电报解析）。 |
+| **基础/微调模型扩展** | 显存、量化、硬件类型、能力/场景标签、提示词模板。 |
+| **提示词模板** | 独立菜单维护 System 提示词；调度和部署推理都会注入。 |
+| **统一推理** | `POST /api/schedule/chat/completions`（`model=auto`）。实时探测已加载 UID、最少并发/轮询/优先级、跨进程并发上限、超时、熔断、失败切换（切换发生在尚未向用户输出内容时）。页面可输入文本并可选上传一张 PNG/JPEG/WebP（最大 5 MiB）；带图只转发视觉模型。`stream=true` 返回 SSE；TinyLLaVA 的 Xinference 原生流式不可用，平台先完成非流式再转成 SSE。调度入口和公共推理入口均支持该兼容模式，并通过 `X-Stream-Mode=buffered_completion` 标明；支持原生流式的模型直接转发 SSE。模型页推理测试、评估和公共推理入口共用并发配额。无匹配模型返回 503，并发占满返回 429；**不会自动部署或挤占训练 GPU**。需要 `schedule:view` + `model:inference`。 |
+| **能力调度** | 按能力、场景、来源筛选，展示健康状态、当前并发、熔断和 GPU 负载。 |
+| **关键词路由** | 关键词规则可限定候选池（规则中的模型列表是候选，不顺序串接回答）。规则增删改仍在本页。 |
+| **调用记录** | `GET /api/schedule/requests`：只记实际模型、结果、耗时、请求 ID，不保存问题或回答正文。 |
 
 ## 目录结构
 
@@ -94,11 +95,12 @@ LLM-manager/
 │   │   │   ├── compute_node.py    # 算力节点表
 │   │   │   ├── prompt_template.py   # 提示词模板表
 │   │   │   └── model_evaluation.py   # 评估任务表
-│   │   ├── services/         # RBAC、权限加载、训练模拟、评估执行、算力采集与调度
-│   │   │   ├── device_info.py      # GPU/昇腾设备信息（真实或 Mock 自动切换）
-│   │   │   ├── compute_scheduler.py # 任务与节点分配
-│   │   │   ├── training_simulator.py
-│   │   │   └── evaluation_runner.py  # 评估执行（可换真实推理与指标）
+│   │   ├── services/         # RBAC、TinyLLaVA worker、推理调度、评估、算力采集
+│   │   │   ├── device_info.py
+│   │   │   ├── compute_scheduler.py
+│   │   │   ├── training_worker.py / tinyllava_runner.py / training_artifacts.py
+│   │   │   ├── model_scheduler.py / inference_router.py / routing_runtime.py
+│   │   │   └── evaluation_runner.py
 │   │   ├── middleware/       # 中间件
 │   │   │   └── logging_middleware.py  # 请求日志
 │   │   ├── training_params.py   # 训练参数规格、预设、校验
@@ -129,10 +131,12 @@ LLM-manager/
 │   ├── scripts/
 │   │   └── collect-permissions.js  # 权限自动收集
 │   └── package.json
+├── training/tinyllava/      # Factory 训练入口、导出转换、阶段报告与补丁
 ├── docs/
-│   ├── comparative-evaluation-overview.md   # 对比评估：能力、API、数据与权限
-│   ├── api-and-cicd.md       # 对外 API 文档与 CI/CD 集成示例
-│   ├── gap-analysis-requirements-vs-current.md
+│   ├── tinyllava-training-integration-plan.md
+│   ├── tinyllava-p1-operations.md / tinyllava-p2-operations.md / tinyllava-p3-p4-operations.md
+│   ├── comparative-evaluation-overview.md
+│   ├── api-and-cicd.md
 │   └── ...
 └── README.md
 ```
@@ -197,16 +201,24 @@ npm run dev          # 启动前端（predev 自动收集权限），默认 http
 | `HXPROJECT_RUNNER_CONFIG` | TinyLLaVA Xinference/vLLM 模型配置 | `/data/HxProject/Tinyllava_vllm/run/models.json` |
 | `HXPROJECT_XINFERENCE_ENDPOINT` | 后端访问 Xinference 的内网地址 | `http://127.0.0.1:10003` |
 | `HXPROJECT_INFERENCE_PROXY_ENDPOINT` | 内网访问平台推理代理的地址；为空时自动使用服务器内网 IP 的 `8000` 端口 | 空 |
-| `INFERENCE_API_KEY` | OpenAI 兼容推理入口的 Bearer Token；为空时从 `SECRET_KEY` 稳定派生，生产建议显式设为随机长字符串 | 空 |
+| `INFERENCE_API_KEY` | OpenAI 兼容推理入口的 Bearer Token；为空时从 `SECRET_KEY` 稳定派生 | 空 |
+| `TRAINING_BACKEND` | `tinyllava` 走真实 worker；`simulated` 仅旧演示 | `simulated`（仓库默认）；生产 `.env` 为 `tinyllava` |
+| `TINYLLAVA_TRAIN_PYTHON` | Factory 独立 Python，勿与后端 venv 混用 | `/data/HxProject/envs/tinyllava_factory/bin/python` |
+| `TRAINING_RUNS_ROOT` / `TRAINING_DATA_ROOT` | 运行快照、checkpoint、导出与上传数据（数据盘） | `/data/HxProject/training/platform` / `uploads` |
+| `TRAINING_NODE_HOST` | 必须与算力节点 `host` 完全一致 | `yunhao` |
+| `TRAINING_SERVING_USER` | 推理 Linux 账户，用于 serving 权限 | `yunhao` |
+| `TINYLLAVA_MODEL_PROFILES` | 旧 serving 路径到原生训练目录的映射 | `training/tinyllava/model-profiles.json` |
+| `ROUTING_MAX_INFLIGHT_PER_MODEL` 等 | 调度并发、超时、熔断、调用记录保留天数 | 见 `.env.example` |
 
 ### 真实模型与公网推理
 
 Ubuntu 服务器部署时，在 `backend/.env` 配置上述 `HXPROJECT_*` 变量后重启后端。
 
 1. 在「基础模型」点击“添加模型”，系统会读取真实 `models.json`，仅可选择并添加真实存在的模型。
-2. 已添加的基础模型会自动显示为「微调模型」中的可部署项，无需手动同步。真实环境中外部完成的训练产物仍需通过平台接入流程入库；当前平台训练任务仍由 `TrainingSimulator` 模拟执行。
+2. 在本平台创建 TinyLLaVA 训练任务；完成后 worker 自动导出并注册独立微调版本。不要把原始 adapter 直接当 vLLM 权重部署。
 3. 在「算力节点」点击“同步真实节点”，读取本机 `nvidia-smi`。双卡 4090 服务器应显示 2 张 GPU。
-4. 在「微调模型」执行一键部署/停止；部署调用 `Tinyllava_vllm/run/deploy_multi_models.py` 管理 Xinference/vLLM，在线推理调用 Xinference 的 OpenAI 兼容接口。
+4. 在「微调模型」执行一键部署/停止；部署调用 Xinference/vLLM runner。训练产物走 `training/tinyllava/deploy_serving.py`。
+5. 已加载的模型可通过「模型调度 → 统一推理」或 `POST /api/schedule/chat/completions` 调用。公共 API Key 入口 `POST /inference/v1/chat/completions` 支持 `model=auto` 自动调度；详见[模型调度部署与验收说明](docs/model-scheduling.md)。
 
 已部署模型返回两种真实可调用地址：`internal_endpoint` 是内网平台代理地址，`public_endpoint` 由当前请求的协议、域名和端口动态生成。例如站点 `http://8843843nmph5.vicp.fun:54278/` 对应 `http://8843843nmph5.vicp.fun:54278/inference/v1/chat/completions`。两者都会应用模型绑定的提示词模板，并要求 `INFERENCE_API_KEY`。更换服务器、域名或端口后无需更新数据库，Nginx 将保留的 `Host`/`X-Forwarded-*` 请求头用于自动生成新地址。`sudo bash deploy/deploy.sh` 和 `sudo bash deploy/deploy.sh --update` 都会自动安装或同步包含 `/inference/` 的 Nginx 配置并执行 `nginx -t` 后重载，无需单独手工操作。
 
@@ -342,10 +354,10 @@ python init_db.py
 
 | 分组 | 参数 |
 |------|------|
-| 基础参数 | Batch Size、梯度累积步数、训练轮数、最大序列长度 |
+| 基础参数 | Batch Size、梯度累积、轮数、`model_max_length`、对话模板 `conv_version` |
 | 学习率 | 学习率、预热比例、学习率调度 |
-| LoRA / QLoRA | 启用 LoRA、**量化位数**（4bit/8bit QLoRA）、LoRA Rank、LoRA Alpha、LoRA Dropout |
-| 评估与保存 | **评估策略**（不评估/按步数/按 epoch）、**评估间隔步数**、**保存间隔步数**、**最多保留 checkpoint 数**、**梯度检查点**、**早停 patience**、**早停监控指标**（eval_loss/train_loss/loss） |
+| LoRA / QLoRA | `training_recipe`（lora / 全量 / qlora）、`tune_type_llm` / 连接器、**8-bit QLoRA**（4-bit 未开放） |
+| 评估与保存 | `evaluation_strategy`、评估间隔、保存间隔、checkpoint 上限、早停 patience |
 | 高级参数（折叠） | 权重衰减、随机种子、BF16/FP16 混合精度 |
 
 **预设配置：**
@@ -353,8 +365,8 @@ python init_db.py
 - **LoRA 默认**：常用 LoRA 微调参数
 - **全量微调默认**：关闭 LoRA，全参数微调
 - **轻量微调**：小 batch、少 epoch，适合快速试验
-- **QLoRA 4bit**：4bit 量化 + LoRA，显存占用低，适合大模型
-- **QLoRA 8bit**：8bit 量化 + LoRA
+- **QLoRA 4bit**：4bit 量化 + LoRA（仅模拟后端；TinyLLaVA 真实训练未开放 4-bit）
+- **QLoRA 8bit**：8bit 量化 + LoRA（TinyLLaVA 真实训练已验收）
 - **自定义**：手动调整各参数
 
 **显存/时间预估**：创建任务时根据模型大小、样本数、batch、**梯度检查点**等参数实时预估单卡显存、预计步数、预计耗时。API：`GET /tasks/estimate`。
@@ -374,82 +386,40 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 ---
 
-## 训练模拟与脚本
+## TinyLLaVA 真实训练（P0–P4，单机）
 
-训练采用 Mock 模拟器，不执行真实训练脚本，但完整模拟真实流程：
+Ubuntu 生产环境设置 `TRAINING_BACKEND=tinyllava`。页面提交任务后入队，独立 `llm-training-worker` 在 Factory 环境里跑真实训练，不占用 FastAPI 进程。GPU 与推理部署共用独占租约。
 
-| 步骤 | 说明 |
-|------|------|
-| 1. 创建任务 | 根据模型、数据集、`training_config` 生成训练命令，存入 `script_command` |
-| 2. 执行训练 | 模拟训练过程，生成真实风格的 loss、learning_rate 等 |
-| 3. 记录过程 | 模拟 MLflow 格式的 metrics（train_loss、eval_loss、learning_rate）入库 |
-| 4. 训练完成 | 在 `MODELS_DIR/task_{id}/` 下生成占位文件：`adapter_config.json`、`adapter_model.safetensors`、`README.md` |
-| 5. 定期保存 | 模拟按 `save_steps` 在 `task_{id}/checkpoint-{步数}/` 下创建目录，内含 `checkpoint_meta.json`、`README.md`（断点续训说明） |
-| 6. 最佳步数 | 任务表记录 `checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`；输出目录下生成 `best_checkpoint_step.txt` |
-| 7. 部署 | 微调模型记录 `path`，结构便于切换为真实 LMFlow/MLflow 数据源 |
+| 阶段 | 内容 | 验收 |
+|------|------|------|
+| **P0** | 独立 Factory 环境、0.5B 小样本 LoRA、合并导出、vLLM 图文对照 | `training/tinyllava/p0-report.json` |
+| **P1** | 图文 ZIP、持久化队列、真实日志/loss/checkpoint、取消与重试、worker 重启恢复 | `p1-report.json`；[操作说明](docs/tinyllava-p1-operations.md) |
+| **P2** | 合并→vLLM 转换、逐 tensor 校验、独立 UID 注册、导出失败可重试、平台图文推理 | `p2-report.json`；[操作说明](docs/tinyllava-p2-operations.md) |
+| **P3** | 纯文本监督、真实验证集与 eval loss、早停、checkpoint 续训、双卡 LoRA、Qwen2.5-3B | `p3-report.json` |
+| **P4** | 全量微调、连接器训练/预训练、8-bit QLoRA（训完合并 BF16） | `p4-report.json`；[操作说明](docs/tinyllava-p3-p4-operations.md) |
 
-- **查看命令**：任务列表/详情中「查看命令」可查看并复制生成的训练脚本
-- **模型输出**：训练完成后，`backend/models/task_{任务ID}/` 下可见模拟的 adapter 权重占位文件
-- **Checkpoint 与最佳步数（如何验证）**：
-  1. 若刚加过新字段，请先执行一次 `cd backend && python init_db.py` 做表结构迁移（已有库会自动补列）
-  2. **新建并跑完一个训练任务**（不要用旧任务；旧任务没有 checkpoint 数据）
-  3. 模拟步数默认 600（`training_simulator.py` 中 `MAX_SIM_STEPS`），与用户配置的 `save_steps`/`eval_steps` 一致使用，无缩短逻辑
-  4. 在 **任务详情** 中应看到：「Loss 曲线」下的最佳 eval/早停说明、竖线标记；「保存的 Checkpoint」区块中的步数列表与「最佳 eval」标签
-  5. 在 **backend/models/task_{任务ID}/** 下应看到：按 `save_steps` 生成的 `checkpoint-{步数}` 目录（如 save_steps=500 时有 checkpoint-500），每个目录内有 `checkpoint_meta.json`、`README.md`；根目录下有 `best_checkpoint_step.txt`
-- **模型文件下载**：微调模型操作区「下载」下拉可下载 adapter_config.json、adapter_model.safetensors、README.md
-- **训练完成通知**：任务完成或失败时，自动向创建者推送通知（出现在通知中心）
+数据：图文 ZIP 根目录为 `train.json` + `images/`；纯文本支持 conversations / prompt-response / instruction-output。参数使用 Factory 字段（`training_recipe`、`tune_type_llm`、`tune_type_connector`、`model_max_length`、`conv_version`、`evaluation_strategy` 等）。短任务若未跨过 `save_steps`，结束时仍会保存最终 checkpoint，并可下载。
+
+训练完成/失败、导出注册模型会写通知中心。历史 `training_backend=simulated` 的任务不会被 worker 重新执行。
+
+**边界（未做）**：多节点训练；4-bit QLoRA；视觉塔微调；非 Qwen2/Qwen2.5+SigLIP 架构。验收用合成色块，只证明工程链路，不代表业务效果。计划见 [tinyllava-training-integration-plan.md](docs/tinyllava-training-integration-plan.md)。
+
+`TRAINING_BACKEND=simulated` 仍保留旧模拟器，仅供无 GPU 的开发演示。
 
 ---
 
-## 对接真实训练：需修改的模块与要点
+## 真实训练已落地后的扩展点
 
-当需要对接**真实训练服务器**和**真实模型微调**、把真实训练过程与数据持久化到本平台时，只需改以下模块，其余（前端、任务/模型 API、权限、数据库表结构）可保持不变。
+单机 TinyLLaVA 链路已按上节接入。若要扩展，优先改这些位置，而不是再接一套模拟器：
 
-### 1. 训练脚本生成：`backend/app/training_script.py`
+| 目标 | 位置 |
+|------|------|
+| 新模型架构 | `training/tinyllava/model-profiles.json`、导出/转换脚本，并做一次训练→导出→图文推理验收 |
+| 多节点 worker | 远程执行与产物回传；当前只保证与 GPU 同机的 `/opt/llm-manager` worker |
+| 4-bit QLoRA | Factory `qlora` recipe 需单独验证量化加载与合并，现只开放 8-bit |
+| 模拟器 | `training_simulator.py` 仅 `TRAINING_BACKEND=simulated` |
 
-- **作用**：根据任务参数生成真实可执行的启动命令（当前已是 HuggingFace/LMFlow 风格）。
-- **要改的**：
-  - 若使用 **LMFlow / 自研脚本**：把参数名和命令行格式改成你实际用的（如 `--data_path` → `--dataset`，或增加 `--master_port` 等）。
-  - **路径**：`model_path`、`dataset_path`、`output_dir`、`val_dataset_path` 必须是真实训练节点能访问的路径（如 NFS、对象存储挂载路径），可从「基础模型」「数据集」表里的路径字段读取或拼成绝对路径。
-- **不必改**：前端、任务创建 API 已把 `training_config` 传进来，脚本生成只消费这份配置即可。
-
-### 2. 任务执行入口：`backend/app/services/training_simulator.py` → 换成真实执行器
-
-- **当前**：`TrainingSimulator.run_task` 在进程内异步“模拟”步进，并调用 `db_update_callback` 更新任务状态、进度、loss、日志、checkpoint 列表等。
-- **对接真实训练时**：这里不再跑模拟循环，而是：
-  - **方式 A（子进程）**：在本机用 `subprocess` / `asyncio.create_subprocess_exec` 执行 `training_script.py` 生成的命令，输出目录设为 `MODELS_DIR/task_{id}`；再起一个异步任务轮询该目录下的 `trainer_state.json`、`training_log.txt` 或你框架的日志/回调，解析进度与 loss，调用现有的 `db_update_callback(task_id, {"progress": ..., "mlflow_metrics": ..., "logs": ..., "checkpoint_steps": ..., "best_checkpoint_step": ...})` 写回数据库。
-  - **方式 B（远程作业）**：把生成好的命令提交到 **K8s Job / Slurm / 内部任务队列**，任务提交时把 `task_id`、`output_dir`、回调 URL 等传给训练镜像；训练镜像内脚本在关键步（如每 N 步、或结束时）请求平台提供的 **回调 API**（见下），上报 progress、loss、checkpoint 列表、best_checkpoint_step、早停步数、日志片段等，由回调 API 更新任务表并写库。
-- **数据落库**：仍用现有 Task 表字段：`status`、`progress`、`loss_history`、`mlflow_metrics`、`logs`、`checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`、`error_message`、`training_duration_seconds` 等；真实训练进程或回调里把“真实数据”填进同名字段即可，前端无需改。
-
-### 3. 回调 API（若用方式 B）：新增 `backend/app/api/tasks.py` 或单独 router
-
-- **作用**：供训练容器/脚本在运行中或结束时上报状态，避免平台轮询。
-- **要做的**：例如新增 `POST /api/tasks/{task_id}/report`，接收 JSON：`progress`、`mlflow_metrics`、`logs`、`checkpoint_steps`、`best_checkpoint_step`、`early_stopped_at_step`、`status`（running/completed/failed）、`error_message` 等；接口内校验 `task_id` 与权限后，调用与当前 `_update_task_callback` 相同的更新逻辑写入 Task 表（可抽成共用的 `update_task_from_training` 函数）。认证可用固定 token 或任务级 secret，放在请求头或 query。
-
-### 4. 路径与存储：`backend/app/config.py`、数据集/基础模型表
-
-- **MODELS_DIR / UPLOAD_DIR**：真实训练时通常改为**共享存储**路径（如 NFS、PVC 挂载），保证 API 进程和训练进程都能读写同一目录；训练脚本里的 `output_dir` 与数据集路径也指向同一存储。
-- **数据集**：`Dataset.file_path` 需是训练节点可读的路径（或对象存储 URL，由训练脚本内下载）；创建任务时已把 `dataset_id`、`val_dataset_id` 传给脚本生成器，脚本里只需把 `file_path` 换成真实路径。
-- **基础模型**：`BaseModel.source_path` 同理，改为真实权重目录或 HuggingFace 模型 ID；训练脚本中的 `--model_name_or_path` 已从该字段来。
-
-### 5. 训练完成后“真实模型”的落库
-
-- **当前**：模拟器在任务完成时在 `task_{id}/` 下写占位 adapter 文件，并创建一条 `FinetunedModel`，`path` 指向 `MODELS_DIR/task_{id}`。
-- **真实训练**：真实训练框架（如 HuggingFace Trainer）会在 `output_dir` 下写出真实 checkpoint 与最终 adapter；你只需保证：
-  - 任务结束时仍创建/更新一条 `FinetunedModel`，`path` 指向同一 `MODELS_DIR/task_{id}`（或最终选定的 `checkpoint-{best_step}` 路径，若你希望“最佳步数”作为正式模型路径）；
-  - 若用 `load_best_model_at_end`，最终权重通常在 `output_dir` 根目录，与当前设计一致；若希望“最佳”指向 `checkpoint-{best_checkpoint_step}`，可在回调或完成逻辑里把 `FinetunedModel.path` 设为该子目录。
-
-### 6. 小结表
-
-| 模块 | 文件/位置 | 修改内容 |
-|------|------------|----------|
-| 脚本生成 | `training_script.py` | 按真实框架改参数名与路径；路径用表里/配置里的真实可访问路径 |
-| 任务执行 | `training_simulator.py` | 改为真实执行：子进程执行脚本并轮询结果，或提交远程 Job + 回调 |
-| 回调上报 | `api/tasks.py` 或新 router | 新增 report 接口，接收训练进程上报，写 Task 表（与现有 callback 逻辑一致） |
-| 存储与路径 | `config.py`、Dataset/BaseModel | MODELS_DIR/UPLOAD_DIR 改为共享存储；数据集/模型 path 为训练节点可访问 |
-| 完成时写库 | 同 `_update_task_callback` 完成分支 | 真实训练完成后用真实 metrics/checkpoint 列表/best_step 调同一更新逻辑，并写 FinetunedModel |
-
-前端、任务/模型 CRUD、权限、Loss 曲线与 checkpoint 展示、显存预估等**无需改**；只要后端把真实数据写入现有 Task/FinetunedModel 字段，真实训练就会完整体现在平台上并持久化保存。
+Factory 仅打了 `lora_recipe.py` 的 `peft_config` 兼容补丁（`training/tinyllava/factory-compat.patch`）。新训练 UID 的 Xinference 提示词补丁见 `patch_serving_template.py`。
 
 ---
 
@@ -513,7 +483,7 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 **推理部署与网关（5.1/5.3 骨架）**
 
 - **部署与节点 + GPU 绑定**：微调模型表新增 `deployed_node_id`、`deployed_gpu_indexes`、`last_inference_at/prompt/result`；部署时可选算力节点 + 具体 GPU 索引，endpoint 按节点 host 生成；列表/详情展示「Endpoint / 源训练任务 / 占用资源 (GPU) / 推理测试结果」。
-- **网关路由**：`POST /models/{id}/chat` 按模型部署信息校验节点在线，仅在线时返回 Mock 并带 `routed_node_id`、`routed_node_name`；节点离线返回 503；调用结果自动写回模型最近一次推理记录。
+- **网关路由**：`POST /models/{id}/chat` 校验节点在线后调用真实 Xinference（支持图文）；节点离线返回 503。已加载模型也可走「模型调度」统一入口。
 - **前端**：部署弹窗可选节点 + 具体 GPU（已占用与未指定节点时禁用）；推理测试结果展示「网关路由至节点」并刷新模型最近推理回显；模型列表增加 Endpoint / 来源任务 / 占用 GPU / 推理结果 四列。
 
 ## API 文档
@@ -525,12 +495,20 @@ API：`GET /tasks/training-params-spec` 返回参数规格、分组与预设。
 
 ## 更新记录
 
+### 2026-09-08
+
+**TinyLLaVA 真实训练 P0–P4（单机）与模型调度**
+
+- **P0–P4**：Ubuntu 双卡 4090 上完成 TinyLLaVA Factory 真实训练接入。独立 worker、图文/纯文本数据、GPU 租约、真实日志与 checkpoint、导出转换与逐 tensor 校验、独立模型版本、图文推理。P3 含验证集、早停、断点续训、双卡、3B；P4 含全量、连接器、8-bit QLoRA。多节点未做。操作说明见 `docs/tinyllava-p*-operations.md`。
+- **通知与短任务 checkpoint**：真实 worker 完成/失败会推送通知；训练结束若还没有对应 `checkpoint-{step}` 会补存一份，短跑任务也可下载。
+- **模型调度**：由推荐名单改为对已加载模型的真实转发。统一推理入口支持最少并发/轮询/优先级、并发上限、熔断、失败切换、调用记录，以及可选图片上传。`stream=true` 在 TinyLLaVA 上游不支持流式时由平台完成整次生成后转成 SSE；其他支持原生流式的模型直接转发。公共 API 支持 `model=auto`，模型页推理测试、评估及公共入口共用并发配额。
+
 ### 2026-09-04
 
 **真实模型、真实算力与外网推理 Endpoint**
 
 - 基础模型在点击添加时读取 `/data/HxProject/Tinyllava_vllm/run/models.json`，仅允许添加真实存在的候选项；删除不会修改服务器模型文件。
-- 已添加的基础模型会自动作为可部署项显示在微调模型列表；真实部署、停止部署和在线推理接入 Xinference/vLLM。平台训练任务仍为模拟训练，外部完成的训练产物需通过平台接入流程入库。
+- 已添加的基础模型会自动作为可部署项显示在微调模型列表；真实部署、停止部署和在线推理接入 Xinference/vLLM。此后训练任务已改为 TinyLLaVA 真实 worker（见 2026-09-08）。
 - 算力节点支持同步真实服务器节点和 GPU；双卡 4090 环境会按实际 `nvidia-smi` 结果识别为 2 卡，不再生成节点模拟数据。
 - 模型列表和详情展示内网与外网 Endpoint；外网地址由 Nginx 转发头动态生成，站点迁移到其他域名或端口后自动生效。新增 `/inference/v1` OpenAI 兼容入口，生产环境需自行配置访问控制。
 

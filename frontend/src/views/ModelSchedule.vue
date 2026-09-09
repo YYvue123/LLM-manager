@@ -246,6 +246,8 @@ async function runInference() {
     inferenceResult.value = await scheduleApi.chat({
       model: 'auto',
       messages: [{ role: 'user', content }],
+      capabilities: inferenceCapability.value ? [inferenceCapability.value] : [],
+      scenarios: inferenceScenario.value ? [inferenceScenario.value] : [],
       strategy: inferenceStrategy.value,
       use_rules: inferenceRules.value,
     })
