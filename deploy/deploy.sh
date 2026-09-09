@@ -445,7 +445,7 @@ setup_frontend() {
         log "使用已有前端产物"; return
     fi
     log "构建前端..."
-    as_user "cd '$APP_DIR/frontend' && npm ci && npm run build"
+    as_user "cd '$APP_DIR/frontend' && npm ci --no-audit --no-fund && npm run build"
     ensure_static_access
 }
 
