@@ -35,7 +35,20 @@
           <p class="form-hint">接口：POST /api/schedule/chat/completions；model=auto。需要登录及推理权限。当前 TinyLLaVA 使用完整答案 SSE 兼容模式，其他模型保留原生逐步输出；响应头 X-Stream-Mode 标识实际模式。不会自动部署模型。</p>
         </el-card>
         <el-card class="rules-card"><template #header><span>最近调用（不保存问题或回答正文）</span><el-button v-if="userStore.hasPermission('schedule:view')" link @click="loadRequests">刷新</el-button></template>
-          <el-table :data="requestHistory"><el-table-column prop="model_uid" label="实际模型" min-width="180" /><el-table-column prop="status" label="结果" width="130" /><el-table-column prop="latency_ms" label="耗时 ms" width="130" /><el-table-column prop="request_id" label="请求 ID" min-width="160" /></el-table>
+          <p class="form-hint">每条记录代表一次模型尝试，失败切换可能产生相同请求 ID 的多条记录。调用时间按浏览器所在时区显示；公共 API / 系统调用无法对应到具体登录用户。</p>
+          <el-table v-loading="historyLoading" :data="requestHistory">
+            <el-table-column prop="caller" label="调用者" min-width="160" show-overflow-tooltip />
+            <el-table-column label="调用时间" width="190"><template #default="{ row }">{{ formatCallTime(row.created_at) }}</template></el-table-column><el-table-column prop="model_uid" label="实际模型" min-width="180" /><el-table-column prop="status" label="结果" width="130" /><el-table-column prop="latency_ms" label="耗时 ms" width="130" /><el-table-column prop="request_id" label="请求 ID" min-width="160" /></el-table>
+          <el-pagination v-model:current-page="historyPage" v-model:page-size="historyPageSize" :total="historyTotal" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" class="result-table" @current-change="loadRequests" @size-change="resetHistory" />
+        </el-card>
+        <el-card class="rules-card">
+          <template #header>公共 API 使用说明</template>
+          <p>供外部脚本、应用或后端服务调用的平台推理接口，需要 API Key 鉴权。请向管理员获取推理 API Key（INFERENCE_API_KEY），它与网页登录凭据不同。</p>
+          <p>请求地址：<code>{{ publicApiUrl }}</code></p>
+          <p>将下面的 YOUR_API_KEY 替换为密钥后，在终端运行（curl 示例）：</p>
+          <pre class="api-example">{{ publicApiExample }}</pre>
+          <p class="form-hint">model=auto 自动选择已加载模型；strategy 可选 least_busy（最少并发）、round_robin（轮询）或 priority（固定顺序）。可通过 capabilities、scenarios 数组填写能力、场景 code 缩小候选范围。</p>
+          <p class="form-hint">此 Key 可调用平台管理的模型，应仅保存在可信服务端。当前使用共享 Key，记录不会识别具体个人。401 表示 Key 无效，429 表示并发已满，503 表示无可用模型或上游不可用。stream=true 启用 SSE；TinyLLaVA 当前会在完整生成后返回答案。</p>
         </el-card>
       </el-tab-pane>
       <!-- 能力调度 -->
@@ -204,6 +217,24 @@ const inferenceScenario = ref('')
 const inferenceLoading = ref(false)
 const inferenceResult = ref(null)
 const requestHistory = ref([])
+const historyPage = ref(1)
+const historyPageSize = ref(20)
+const historyTotal = ref(0)
+const historyLoading = ref(false)
+let historyRequestVersion = 0
+const publicApiUrl = `${window.location.origin}/inference/v1/chat/completions`
+const publicApiExample = `curl '${publicApiUrl}' \\
+  -H 'Authorization: Bearer YOUR_API_KEY' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"model":"auto","strategy":"least_busy","messages":[{"role":"user","content":"你好"}],"max_tokens":256,"stream":false}'`
+function formatCallTime(timestamp) {
+  if (timestamp == null) return '-'
+  return new Date(timestamp * 1000).toLocaleString('zh-CN', { hour12: false })
+}
+function resetHistory() {
+  historyPage.value = 1
+  return loadRequests()
+}
 function clearInferenceImage() {
   inferenceImage.value = ''
   inferenceImageName.value = ''
@@ -230,7 +261,23 @@ async function selectInferenceImage(event) {
   }
 }
 async function loadRequests() {
-  try { requestHistory.value = (await scheduleApi.requests()).items || [] } catch { requestHistory.value = [] }
+  const version = ++historyRequestVersion
+  historyLoading.value = true
+  try {
+    const result = await scheduleApi.requests({ page: historyPage.value, limit: historyPageSize.value })
+    if (version !== historyRequestVersion) return
+    historyTotal.value = result.total || 0
+    const lastPage = Math.max(1, Math.ceil(historyTotal.value / historyPageSize.value))
+    if (historyPage.value > lastPage) {
+      historyPage.value = lastPage
+      return loadRequests()
+    }
+    requestHistory.value = result.items || []
+  } catch {
+    if (version === historyRequestVersion) ElMessage.error('调用记录加载失败，请重试')
+  } finally {
+    if (version === historyRequestVersion) historyLoading.value = false
+  }
 }
 async function runInference() {
   if (!inferenceText.value.trim()) return ElMessage.warning('请输入问题')
@@ -252,7 +299,7 @@ async function runInference() {
       use_rules: inferenceRules.value,
     })
   } catch (e) { ElMessage.error(e?.response?.data?.detail || e?.response?.data?.message || '调度调用失败') }
-  finally { inferenceLoading.value = false; await loadRequests() }
+  finally { inferenceLoading.value = false; await resetHistory() }
 }
 const capabilityOptions = ref([])
 const scenarioOptions = ref([])
@@ -444,6 +491,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.api-example { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--el-fill-color-light); border-radius: 6px; line-height: 1.7; }
 .answer-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .page-header { margin-bottom: 16px; }
 .page-title { margin: 0 0 4px 0; font-size: 18px; }

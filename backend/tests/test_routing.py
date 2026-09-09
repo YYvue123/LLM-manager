@@ -18,6 +18,36 @@ class RoutingStateTests(unittest.IsolatedAsyncioTestCase):
         async with async_session() as db:
             for cls in (RoutingLease,RoutingAttempt,RoutingState): await db.execute(delete(cls))
             await db.commit()
+    async def test_request_history_pagination_and_scope(self):
+        from app.api.schedule import routing_requests
+        async with async_session() as db:
+            user=User(username='routing-history-user',password_hash='unused')
+            db.add(user)
+            await db.flush()
+            uid=user.id
+            for caller in (uid,0,987654321,uid):
+                db.add(RoutingAttempt(request_id='history',user_id=caller,uid='test',
+                                      status='success',latency_ms=10,created_at=1700000000))
+            await db.commit()
+            with patch('app.api.schedule.get_user_data_scope',AsyncMock(return_value='all')):
+                first=await routing_requests(limit=2,page=1,db=db,current=user)
+                second=await routing_requests(limit=2,page=2,db=db,current=user)
+                self.assertEqual(first['total'],4)
+                self.assertEqual(first['items'][0]['caller'],'routing-history-user')
+                self.assertEqual(first['items'][1]['caller'],'已删除用户 #987654321')
+                self.assertEqual(second['items'][0]['caller'],'公共 API / 系统调用')
+                self.assertFalse({x['id'] for x in first['items']} & {x['id'] for x in second['items']})
+                self.assertEqual(first['items'][0]['created_at'],1700000000)
+            with patch('app.api.schedule.get_user_data_scope',AsyncMock(return_value='own')):
+                own=await routing_requests(limit=1,page=2,db=db,current=user)
+                self.assertEqual(own['total'],2)
+                self.assertEqual(len(own['items']),1)
+                self.assertEqual(own['items'][0]['user_id'],uid)
+                empty=await routing_requests(limit=1,page=3,db=db,current=user)
+                self.assertEqual(empty['items'],[])
+            await db.delete(user)
+            await db.commit()
+
     async def test_concurrent_limit_and_expired_lease(self):
         with patch.object(settings,'ROUTING_MAX_INFLIGHT_PER_MODEL',2):
             tokens=await asyncio.gather(*(acquire('test-limit',time.time()+30) for _ in range(8)))

@@ -54,7 +54,7 @@ async def api_gpu_load(
 
 
 from pydantic import BaseModel, Field, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, func
 from app.models.routing import RoutingAttempt
 from app.services.rbac import get_user_data_scope
 from app.services.inference_router import dispatch
@@ -84,10 +84,18 @@ async def routed_chat(body:RoutedChat,db:AsyncSession=Depends(get_db),
     return await dispatch(db,current,body)
 
 @router.get('/requests')
-async def routing_requests(limit:int=Query(20,ge=1,le=100),db:AsyncSession=Depends(get_db),
+async def routing_requests(limit:int=Query(20,ge=1,le=100),page:int=Query(1,ge=1),
+                           db:AsyncSession=Depends(get_db),
                            current:User=Depends(require_permission('schedule:view'))):
-    query=select(RoutingAttempt)
-    if await get_user_data_scope(db,current)=='own': query=query.where(RoutingAttempt.user_id==current.id)
-    rows=(await db.scalars(query.order_by(RoutingAttempt.id.desc()).limit(limit))).all()
+    filters=[]
+    if await get_user_data_scope(db,current)=='own':
+        filters.append(RoutingAttempt.user_id==current.id)
+    total=await db.scalar(select(func.count()).select_from(RoutingAttempt).where(*filters))
+    query=(select(RoutingAttempt,User.username).outerjoin(User,User.id==RoutingAttempt.user_id)
+           .where(*filters).order_by(RoutingAttempt.id.desc()).offset((page-1)*limit).limit(limit))
+    rows=(await db.execute(query)).all()
     return {'items':[dict(id=row.id,request_id=row.request_id,model_uid=row.uid,status=row.status,
-                    latency_ms=row.latency_ms,created_at=row.created_at) for row in rows]}
+                    user_id=row.user_id,
+                    caller=username or ('公共 API / 系统调用' if row.user_id==0 else f'已删除用户 #{row.user_id}'),
+                    latency_ms=row.latency_ms,created_at=row.created_at) for row,username in rows],
+            'total':total,'page':page,'page_size':limit}
