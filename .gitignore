@@ -87,3 +87,5 @@ nul
 
 # Server-specific deployment options
 /deploy-settings.json
+
+/.deploy-backups/
