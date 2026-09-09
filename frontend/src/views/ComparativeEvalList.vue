@@ -1,6 +1,10 @@
 <template>
   <div class="ce-page">
-    <div class="page-header" style="justify-content: flex-end">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">人工评估</h2>
+        <p class="page-desc">远程强模型与平台微调模型对比</p>
+      </div>
       <div class="header-actions">
         <el-button v-if="userStore.hasPermission('model:comparative_eval')" type="primary" plain @click="loadData">
           刷新
@@ -24,11 +28,15 @@
       </div>
     </div>
     <el-card>
-      <p class="hint">
-        典型对比：<strong>远程强模型（API，如 GPT-4o）</strong> 对 <strong>平台内已部署的待评估微调模型</strong>。
-        绑定数据集后将在后台灌入样本；若已选择已部署模型与远程配置，则调用真实推理，否则回退模拟输出。列表中状态为「灌入/推理中」时请稍候并点击刷新；基线也可改为「平台内另一条微调模型」做消融。
-        列表与详情中的「基线」对应接口角色名 <code>baseline</code>，「微调侧」对应 <code>finetuned</code>。
-      </p>
+      <el-alert
+        v-if="showHint"
+        class="hint-alert"
+        type="info"
+        show-icon
+        closable
+        @close="dismissHint"
+        title="典型对比：远程 API（如 GPT-4o）对照平台内已部署微调模型。绑定数据集后后台灌入；未绑定真实推理时回退模拟。「基线」对应 baseline，「微调侧」对应 finetuned。"
+      />
       <div v-if="userStore.hasPermission('model:comparative_eval')" class="list-toolbar">
         <el-select
           v-model="listFilters.status"
@@ -254,6 +262,13 @@ const listFilters = ref({
   dataset_id: null,
   q: ''
 })
+const HINT_KEY = 'llm_ce_hint_dismissed'
+const showHint = ref(localStorage.getItem(HINT_KEY) !== '1')
+
+function dismissHint() {
+  showHint.value = false
+  localStorage.setItem(HINT_KEY, '1')
+}
 
 const defaultCreateForm = () => ({
   name: '',
@@ -510,11 +525,8 @@ onUnmounted(clearListPoll)
   align-items: center;
   margin-bottom: 12px;
 }
-.hint {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  margin: 0 0 12px;
-  line-height: 1.5;
+.hint-alert {
+  margin-bottom: 12px;
 }
 .mr4 {
   margin-right: 4px;

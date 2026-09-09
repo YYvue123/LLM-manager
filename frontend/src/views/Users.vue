@@ -1,6 +1,9 @@
 <template>
   <div class="users-page">
-    <div class="page-header" style="justify-content: flex-end">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">用户管理</h2>
+      </div>
       <el-button v-if="userStore.hasPermission('user:create')" type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         新增用户
@@ -20,6 +23,11 @@
           <el-option label="研究员" value="researcher" />
           <el-option label="访客" value="viewer" />
         </el-select>
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-if="userStore.hasPermission('user:list')" v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="creatorFilter" placeholder="创建人" clearable style="width: 120px">
           <el-option label="全部" :value="null" />
           <el-option v-for="u in creatorOptions" :key="u.id" :label="u.username" :value="u.id" />
@@ -35,7 +43,6 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -137,7 +144,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { usersApi } from '@/api'
@@ -160,6 +167,9 @@ const creatorOptions = ref([])
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const showForm = ref(false)
 const formRef = ref()
@@ -336,7 +346,25 @@ onMounted(async () => {
       creatorOptions.value = await usersApi.listOptions() || []
     } catch { creatorOptions.value = [] }
   }
-  loadData()
+  await loadData()
+  listReady.value = true
+})
+
+watch(
+  () => [roleFilter.value, creatorFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
@@ -347,7 +375,8 @@ onMounted(async () => {
   align-items: center;
   margin-bottom: 20px;
 }
-.toolbar { margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.toolbar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.toolbar-more { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 .password-strength { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
 .password-strength .strength-label { color: var(--text-secondary); }

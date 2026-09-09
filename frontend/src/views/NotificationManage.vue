@@ -1,6 +1,9 @@
 <template>
   <div class="notification-manage">
-    <div class="page-header" style="justify-content: flex-end">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">通知管理</h2>
+      </div>
       <el-button v-if="userStore.hasPermission('notification:create')" type="primary" @click="showCreate = true">
         <el-icon><Plus /></el-icon>
         发送通知
@@ -21,6 +24,11 @@
           <el-option label="警告" value="warning" />
           <el-option label="错误" value="error" />
         </el-select>
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-select v-model="targetFilter" placeholder="目标筛选" clearable style="width: 130px">
           <el-option label="全部" value="" />
           <el-option label="广播（全体用户）" value="all" />
@@ -37,7 +45,6 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" plain @click="handleQuery">查询</el-button>
       </div>
       <el-table v-loading="loading" :data="items" stripe @sort-change="onSortChange">
         <template #empty>
@@ -116,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, watch, onMounted } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
@@ -135,6 +142,9 @@ const targetFilter = ref('')
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const showCreate = ref(false)
 const formRef = ref()
@@ -220,9 +230,27 @@ async function handleDelete(id) {
   } catch (_) {}
 }
 
-onMounted(() => {
-  loadData()
+onMounted(async () => {
+  await loadData()
   loadUsers()
+  listReady.value = true
+})
+
+watch(
+  () => [typeFilter.value, targetFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
@@ -233,6 +261,7 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 20px;
 }
-.toolbar { margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.toolbar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.toolbar-more { margin-bottom: 16px; }
 .pagination { margin-top: 16px; justify-content: flex-end; }
 </style>

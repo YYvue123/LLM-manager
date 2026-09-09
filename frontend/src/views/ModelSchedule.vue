@@ -7,7 +7,7 @@
     <el-tabs v-model="activeTab">
       <el-tab-pane label="统一推理" name="inference">
         <el-card>
-          <el-alert title="只向已加载且可访问的模型转发。无匹配模型返回 503，并发已满返回 429；不会自动挤占训练 GPU 或部署模型。" type="info" :closable="false" />
+          <el-alert title="只向已加载且可访问的模型转发。无匹配模型返回 503，并发已满返回 429；不会自动挤占训练 GPU 或部署模型。" type="info" show-icon />
           <el-form label-width="110px" class="result-table">
             <el-form-item label="选择策略"><el-select v-model="inferenceStrategy">
               <el-option label="最少并发" value="least_busy" /><el-option label="轮询" value="round_robin" /><el-option label="固定顺序（模型 ID）" value="priority" />
@@ -32,23 +32,24 @@
             <el-descriptions :column="2" border><el-descriptions-item label="实际模型">{{ inferenceResult.routing?.model_uid }}</el-descriptions-item><el-descriptions-item label="尝试次数">{{ inferenceResult.routing?.attempts }}</el-descriptions-item></el-descriptions>
             <pre class="answer-text">{{ inferenceResult.choices?.[0]?.message?.content }}</pre>
           </div>
-          <p class="form-hint">接口：POST /api/schedule/chat/completions；model=auto。需要登录及推理权限。当前 TinyLLaVA 使用完整答案 SSE 兼容模式，其他模型保留原生逐步输出；响应头 X-Stream-Mode 标识实际模式。不会自动部署模型。</p>
         </el-card>
-        <el-card class="rules-card"><template #header><span>最近调用（不保存问题或回答正文）</span><el-button v-if="userStore.hasPermission('schedule:view')" link @click="loadRequests">刷新</el-button></template>
+      </el-tab-pane>
+      <el-tab-pane label="调用记录" name="history">
+        <el-card>
+          <template #header>
+            <span>最近调用（不保存问题或回答正文）</span>
+            <el-button v-if="userStore.hasPermission('schedule:view')" link @click="loadRequests">刷新</el-button>
+          </template>
           <p class="form-hint">每条记录代表一次模型尝试，失败切换可能产生相同请求 ID 的多条记录。调用时间按浏览器所在时区显示；公共 API / 系统调用无法对应到具体登录用户。</p>
           <el-table v-loading="historyLoading" :data="requestHistory">
             <el-table-column prop="caller" label="调用者" min-width="160" show-overflow-tooltip />
-            <el-table-column label="调用时间" width="190"><template #default="{ row }">{{ formatCallTime(row.created_at) }}</template></el-table-column><el-table-column prop="model_uid" label="实际模型" min-width="180" /><el-table-column prop="status" label="结果" width="130" /><el-table-column prop="latency_ms" label="耗时 ms" width="130" /><el-table-column prop="request_id" label="请求 ID" min-width="160" /></el-table>
+            <el-table-column label="调用时间" width="190"><template #default="{ row }">{{ formatCallTime(row.created_at) }}</template></el-table-column>
+            <el-table-column prop="model_uid" label="实际模型" min-width="180" />
+            <el-table-column prop="status" label="结果" width="130" />
+            <el-table-column prop="latency_ms" label="耗时 ms" width="130" />
+            <el-table-column prop="request_id" label="请求 ID" min-width="160" />
+          </el-table>
           <el-pagination v-model:current-page="historyPage" v-model:page-size="historyPageSize" :total="historyTotal" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" class="result-table" @current-change="loadRequests" @size-change="resetHistory" />
-        </el-card>
-        <el-card class="rules-card">
-          <template #header>公共 API 使用说明</template>
-          <p>供外部脚本、应用或后端服务调用的平台推理接口，需要 API Key 鉴权。请向管理员获取推理 API Key（INFERENCE_API_KEY），它与网页登录凭据不同。</p>
-          <p>请求地址：<code>{{ publicApiUrl }}</code></p>
-          <p>将下面的 YOUR_API_KEY 替换为密钥后，在终端运行（curl 示例）：</p>
-          <pre class="api-example">{{ publicApiExample }}</pre>
-          <p class="form-hint">model=auto 自动选择已加载模型；strategy 可选 least_busy（最少并发）、round_robin（轮询）或 priority（固定顺序）。可通过 capabilities、scenarios 数组填写能力、场景 code 缩小候选范围。</p>
-          <p class="form-hint">此 Key 可调用平台管理的模型，应仅保存在可信服务端。当前使用共享 Key，记录不会识别具体个人。401 表示 Key 无效，429 表示并发已满，503 表示无可用模型或上游不可用。stream=true 启用 SSE；TinyLLaVA 当前会在完整生成后返回答案。</p>
         </el-card>
       </el-tab-pane>
       <!-- 能力调度 -->
@@ -122,37 +123,44 @@
           </el-descriptions>
           <div v-else-if="!routeLoading && !routeResult" class="tip">输入文本后点击「路由」获取建议场景、能力与模型链</div>
         </el-card>
+        <el-card v-if="userStore.hasPermission('capability:list')" class="rules-card">
+          <template #header>
+            <span>关键词路由规则</span>
+            <el-button v-if="userStore.hasPermission('capability:create')" type="primary" size="small" @click="openRuleForm()">添加规则</el-button>
+          </template>
+          <el-table :data="routeRules" stripe size="small">
+            <el-table-column prop="name" label="名称" width="140" />
+            <el-table-column prop="keyword_pattern" label="关键词" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="scenario_code" label="场景" width="120" />
+            <el-table-column prop="capability_code" label="能力" width="120" />
+            <el-table-column prop="sort_order" label="排序" width="80" />
+            <el-table-column v-if="userStore.hasPermission('capability:edit') || userStore.hasPermission('capability:delete')" label="操作" width="140" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="userStore.hasPermission('capability:edit')" link type="primary" size="small" @click="openRuleForm(row)">编辑</el-button>
+                <el-popconfirm
+                  v-if="userStore.hasPermission('capability:delete')"
+                  title="确定删除该规则吗？"
+                  @confirm="deleteRule(row.id)"
+                >
+                  <template #reference>
+                    <el-button link type="danger" size="small">删除</el-button>
+                  </template>
+                </el-popconfirm>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-tab-pane>
+      <el-tab-pane label="公共 API" name="public-api">
+        <el-card>
+          <p>供外部脚本或服务调用，使用推理 API Key（INFERENCE_API_KEY），与网页登录凭据不同。完整 OpenAPI 说明见 <router-link to="/api-docs">接口文档</router-link>。</p>
+          <p>请求地址：<code>{{ publicApiUrl }}</code></p>
+          <p>将 YOUR_API_KEY 替换后在终端运行：</p>
+          <pre class="api-example">{{ publicApiExample }}</pre>
+          <p class="form-hint">model=auto 自动选择已加载模型；strategy 可选 least_busy、round_robin 或 priority。当前为共享 Key，记录无法对应到个人。401 密钥无效，429 并发已满，503 无可用模型。</p>
+        </el-card>
       </el-tab-pane>
     </el-tabs>
-
-    <!-- 关键词路由规则管理（仅在有权限时显示） -->
-    <el-card v-if="userStore.hasPermission('capability:list')" class="rules-card">
-      <template #header>
-        <span>关键词路由规则</span>
-        <el-button v-if="userStore.hasPermission('capability:create')" type="primary" size="small" @click="openRuleForm()">添加规则</el-button>
-      </template>
-      <el-table :data="routeRules" stripe size="small">
-        <el-table-column prop="name" label="名称" width="140" />
-        <el-table-column prop="keyword_pattern" label="关键词" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="scenario_code" label="场景" width="120" />
-        <el-table-column prop="capability_code" label="能力" width="120" />
-        <el-table-column prop="sort_order" label="排序" width="80" />
-        <el-table-column v-if="userStore.hasPermission('capability:edit') || userStore.hasPermission('capability:delete')" label="操作" width="140" fixed="right">
-          <template #default="{ row }">
-            <el-button v-if="userStore.hasPermission('capability:edit')" link type="primary" size="small" @click="openRuleForm(row)">编辑</el-button>
-            <el-popconfirm
-              v-if="userStore.hasPermission('capability:delete')"
-              title="确定删除该规则吗？"
-              @confirm="deleteRule(row.id)"
-            >
-              <template #reference>
-                <el-button link type="danger" size="small">删除</el-button>
-              </template>
-            </el-popconfirm>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
 
     <!-- 规则新增/编辑弹窗 -->
     <el-dialog v-model="showRuleForm" :title="ruleFormId ? '编辑规则' : '添加规则'" width="560px" @close="resetRuleForm">

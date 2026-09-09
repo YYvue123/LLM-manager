@@ -41,10 +41,8 @@ test.describe('数据集管理', () => {
     // 4. 数据集列表筛选、排序、分页与点击查询模式。
     const searchInput = page.locator('.el-input__inner').first()
     await searchInput.fill(datasetName)
-    await page.getByRole('button', { name: /查询/ }).first().click()
-    await expect(page.locator('.el-table, .empty-state').first()).toBeVisible()
     const uploadedRow = page.locator('.el-table__body-wrapper tbody tr', { hasText: datasetName }).first()
-    await expect(uploadedRow).toBeVisible()
+    await expect(uploadedRow).toBeVisible({ timeout: 10_000 })
 
     // 5. 下载数据集文件。
     const download = await Promise.all([
@@ -67,7 +65,6 @@ test.describe('数据集管理', () => {
       page.locator('.el-popconfirm').getByRole('button', { name: /删除/ }).click()
     ])
     await expect(page.getByText(/删除成功/).first()).toBeVisible()
-    await page.getByRole('button', { name: /查询/ }).first().click()
     await expect(page.locator('.el-table__body-wrapper tbody tr', { hasText: datasetName })).toHaveCount(0)
     expect(apiFailures, 'dataset API failures').toEqual([])
   })

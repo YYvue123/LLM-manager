@@ -7,7 +7,12 @@ test.describe('模型调度、语义路由与算力节点', () => {
     await login(page)
     await page.goto('/schedule')
     await expect(page.locator('.el-card, .el-table').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /调度|路由/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /调度|路由|调用模型/ }).first()).toBeVisible()
+
+    const routeTab = page.getByRole('tab', { name: '关键词路由' })
+    if (await routeTab.count()) {
+      await routeTab.click()
+    }
 
     // 2. 语义路由规则 CRUD 与模型链维护入口。
     const addRule = page.getByRole('button', { name: /添加规则|新增规则|添加/ }).first()

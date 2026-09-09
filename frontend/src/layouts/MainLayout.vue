@@ -17,16 +17,22 @@
         text-color="#bfcbd9"
         active-text-color="var(--color-primary)"
       >
-        <el-sub-menu v-for="group in visibleMenuGroups" :key="group.index" :index="group.index">
-          <template #title>
-            <el-icon><component :is="group.icon" /></el-icon>
-            <span>{{ group.title }}</span>
-          </template>
-          <el-menu-item v-for="item in group.children" :key="item.index" :index="item.index">
-            <el-icon><component :is="item.icon" /></el-icon>
-            <span>{{ item.title }}</span>
+        <template v-for="group in visibleMenuGroups" :key="group.index">
+          <el-menu-item v-if="group.flat && group.children[0]" :index="group.children[0].index">
+            <el-icon><component :is="group.children[0].icon || group.icon" /></el-icon>
+            <span>{{ group.children[0].title }}</span>
           </el-menu-item>
-        </el-sub-menu>
+          <el-sub-menu v-else :index="group.index">
+            <template #title>
+              <el-icon><component :is="group.icon" /></el-icon>
+              <span>{{ group.title }}</span>
+            </template>
+            <el-menu-item v-for="item in group.children" :key="item.index" :index="item.index">
+              <el-icon><component :is="item.icon" /></el-icon>
+              <span>{{ item.title }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+        </template>
       </el-menu>
       </div>
     </el-aside>
@@ -140,10 +146,11 @@ const openedMenus = computed(() => {
 const breadcrumbs = computed(() => {
   const ctx = findMenuContext(route.path)
   if (ctx) {
-    const crumbs = [
-      { title: ctx.group.title, path: ctx.child.index },
-      { title: ctx.child.title, path: ctx.child.index }
-    ]
+    const crumbs = []
+    if (!ctx.group.flat && ctx.group.title !== ctx.child.title) {
+      crumbs.push({ title: ctx.group.title, path: ctx.child.index })
+    }
+    crumbs.push({ title: ctx.child.title, path: ctx.child.index })
     if (route.meta?.title && route.meta.title !== ctx.child.title) {
       crumbs.push({ title: route.meta.title, path: route.path })
     }
@@ -163,7 +170,7 @@ watch(
   () => [route.path, visibleMenuGroups.value.length],
   () => {
     const ctx = findMenuContext(route.path)
-    if (ctx && menuRef.value?.open) {
+    if (ctx && !ctx.group.flat && menuRef.value?.open) {
       menuRef.value.open(ctx.group.index)
     }
   },

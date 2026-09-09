@@ -12,7 +12,7 @@
         <el-descriptions :column="2" border>
           <el-descriptions-item label="ID">{{ detail.id }}</el-descriptions-item>
           <el-descriptions-item label="状态">
-            <el-tag :type="statusType(detail.status)">{{ detail.status }}</el-tag>
+            <el-tag :type="statusType(detail.status)">{{ evalStatusLabel(detail.status) }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="目标类型">{{ detail.target_type === 'model' ? '微调模型' : '任务 Checkpoint' }}</el-descriptions-item>
           <el-descriptions-item label="评估集">{{ detail.dataset_name }}</el-descriptions-item>
@@ -69,6 +69,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { evaluationsApi } from '@/api'
+import { evalStatusLabel, statusTagType } from '@/utils/status'
 
 const route = useRoute()
 const router = useRouter()
@@ -82,8 +83,7 @@ const numericReport = computed(() => {
 let pollTimer = null
 
 function statusType(s) {
-  const map = { pending: 'info', running: 'warning', completed: 'success', failed: 'danger', cancelled: 'info' }
-  return map[s] || 'info'
+  return statusTagType(s)
 }
 
 function formatDate(s) {

@@ -4,8 +4,9 @@ export const MENU_GROUPS = [
     index: 'overview',
     title: '工作台',
     icon: 'DataAnalysis',
+    flat: true,
     children: [
-      { index: '/dashboard', title: '仪表盘', icon: 'DataAnalysis', permission: 'dashboard:view' }
+      { index: '/dashboard', title: '工作台', icon: 'DataAnalysis', permission: 'dashboard:view' }
     ]
   },
   {

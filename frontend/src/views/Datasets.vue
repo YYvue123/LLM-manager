@@ -1,6 +1,10 @@
 <template>
   <div class="datasets-page">
-    <div class="page-header" style="justify-content: flex-end">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">数据集</h2>
+        <p class="page-desc">上传图文或文本监督数据，供训练与评估使用</p>
+      </div>
       <el-button v-if="userStore.hasPermission('dataset:create')" type="primary" @click="showUpload = true">
         <el-icon><Upload /></el-icon>
         上传数据集
@@ -12,8 +16,26 @@
           v-model="search"
           placeholder="名称或描述"
           clearable
-          style="width: 140px"
+          style="width: 180px"
         />
+        <el-button type="primary" link @click="showMoreFilters = !showMoreFilters">
+          {{ showMoreFilters ? '收起筛选' : '更多筛选' }}
+        </el-button>
+        <el-popconfirm
+          v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
+          :title="`确定要删除选中的 ${selectedIds.length} 个数据集吗？`"
+          confirm-button-text="删除"
+          cancel-button-text="取消"
+          @confirm="handleBatchDelete"
+        >
+          <template #reference>
+            <el-button type="danger" plain :loading="batchDeleting">
+              批量删除 ({{ selectedIds.length }})
+            </el-button>
+          </template>
+        </el-popconfirm>
+      </div>
+      <div v-show="showMoreFilters" class="toolbar toolbar-more">
         <el-input
           v-model="versionFilter"
           placeholder="版本关键词"
@@ -50,20 +72,6 @@
           <el-option label="倒序" value="desc" />
           <el-option label="正序" value="asc" />
         </el-select>
-        <el-button type="primary" @click="handleQuery">查询</el-button>
-        <el-popconfirm
-          v-if="userStore.hasPermission('dataset:delete') && selectedIds.length > 0"
-          :title="`确定要删除选中的 ${selectedIds.length} 个数据集吗？`"
-          confirm-button-text="删除"
-          cancel-button-text="取消"
-          @confirm="handleBatchDelete"
-        >
-          <template #reference>
-            <el-button type="danger" plain :loading="batchDeleting">
-              批量删除 ({{ selectedIds.length }})
-            </el-button>
-          </template>
-        </el-popconfirm>
       </div>
       <el-table
         ref="tableRef"
@@ -193,9 +201,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Loading } from '@element-plus/icons-vue'
+import { Loading, Upload } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { datasetsApi, usersApi } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
@@ -215,6 +223,9 @@ const creatorOptions = ref([])
 const createdAtRange = ref(null)
 const sortBy = ref('created_at')
 const sortOrder = ref('desc')
+const showMoreFilters = ref(false)
+const listReady = ref(false)
+let searchTimer = null
 
 const showUpload = ref(false)
 const uploadRef = ref()
@@ -404,7 +415,25 @@ onMounted(async () => {
   } catch {
     creatorOptions.value = []
   }
-  loadData()
+  await loadData()
+  listReady.value = true
+})
+
+watch(
+  () => [versionFilter.value, sampleCountMin.value, sampleCountMax.value, creatorFilter.value, createdAtRange.value, sortBy.value, sortOrder.value],
+  () => {
+    if (!listReady.value) return
+    page.value = 1
+    loadData()
+  }
+)
+watch(search, () => {
+  if (!listReady.value) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadData()
+  }, 300)
 })
 </script>
 
@@ -417,11 +446,14 @@ onMounted(async () => {
   white-space: normal;
 }
 .toolbar {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+.toolbar-more {
+  margin-bottom: 16px;
 }
 .upload-progress {
   margin-top: 12px;
