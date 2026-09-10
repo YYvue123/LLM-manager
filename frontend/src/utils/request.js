@@ -16,6 +16,13 @@ const request = axios.create({
   timeout: 30000
 })
 
+export function buildApiUrl(path, params = {}) {
+  const normalizedBase = baseURL.endsWith('/') ? baseURL : `${baseURL}/`
+  const url = new URL(String(path || '').replace(/^\/+/, ''), new URL(normalizedBase, window.location.origin))
+  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)))
+  return url.toString()
+}
+
 function shortenError(msg) {
   const text = String(msg || '请求失败').trim()
   if (!text.includes('Traceback')) return text
@@ -41,9 +48,20 @@ request.interceptors.response.use(
   (response) => {
     return response.data
   },
-  (error) => {
+  async (error) => {
     if (error.response) {
-      const { status, data, config } = error.response
+      const { status, config } = error.response
+      let data = error.response.data
+      // blob 下载接口失败时，Axios 仍会把后端 JSON 错误包装成 Blob。
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text()
+          data = JSON.parse(text)
+          error.response.data = data
+        } catch {
+          // 非 JSON 响应继续使用统一兜底文案。
+        }
+      }
       // 后端 HTTPException 返回 message，部分接口返回 detail，兼容两种格式
       let msg = data?.message ?? data?.detail
       if (Array.isArray(msg)) msg = msg.map((m) => m?.msg || JSON.stringify(m)).join('; ')

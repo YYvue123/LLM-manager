@@ -71,8 +71,13 @@ export const tasksApi = {
   stopExport: (id, exportId) => request.post(`/tasks/${id}/exports/${exportId}/stop`),
   exportLogs: (id, exportId, offset = 0) => request.get(`/tasks/${id}/exports/${exportId}/logs`, { params: { offset } }),
   delete: (id) => request.delete(`/tasks/${id}`),
+  createCheckpointDownloadTicket: (taskId, step) =>
+    request.post(`/tasks/${taskId}/checkpoint/${step}/download-ticket`),
   downloadCheckpoint: (taskId, step) =>
-    request.get(`/tasks/${taskId}/checkpoint/${step}/download`, { responseType: 'blob' }),
+    request.get(`/tasks/${taskId}/checkpoint/${step}/download`, {
+      responseType: 'blob',
+      timeout: 3600000
+    }),
   getCheckpoints: (taskId) => request.get(`/tasks/${taskId}/checkpoints`)
 }
 
@@ -130,7 +135,16 @@ export const modelsApi = {
   syncReal: () => request.post('/models/sync-real'),
   get: (id) => request.get(`/models/${id}`),
   listFiles: (id) => request.get(`/models/${id}/files`),
-  downloadFile: (id, file) => request.get(`/models/${id}/download`, { params: { file }, responseType: 'blob' }),
+  downloadFile: (id, file) => request.get(`/models/${id}/download`, {
+    params: { file },
+    responseType: 'blob',
+    timeout: 3600000
+  }),
+  downloadArchive: (id) => request.get(`/models/${id}/download`, {
+    responseType: 'blob',
+    timeout: 3600000
+  }),
+  createDownloadTicket: (id) => request.post(`/models/${id}/download-ticket`),
   chat: (id, data) => request.post(`/models/${id}/chat`, data, { timeout: 180000 }),
   deploy: (id, data) => request.post(`/models/${id}/deploy`, data || {}, { timeout: 360000 }),
   undeploy: (id) => request.post(`/models/${id}/undeploy`),

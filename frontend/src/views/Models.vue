@@ -125,15 +125,24 @@
               <el-button link type="primary" size="small" @click="openDetail(row.id)">查看</el-button>
               <el-button v-if="userStore.hasPermission('model:deploy') && !row.deployed" link type="success" size="small" :loading="deployingId === row.id" @click="handleDeploy(row)">部署</el-button>
               <el-button v-else-if="userStore.hasPermission('model:undeploy') && row.deployed" link type="warning" size="small" :loading="undeployingId === row.id" :disabled="undeployingId !== null" @click="handleUndeploy(row)">停止</el-button>
-              <el-dropdown trigger="click" @visible-change="(v) => v && userStore.hasPermission('model:download') && loadModelFiles(row.id)">
+              <el-dropdown
+                trigger="click"
+                popper-class="model-more-dropdown"
+                @visible-change="(v) => v && userStore.hasPermission('model:download') && loadModelFiles(row.id)"
+              >
                 <el-button link type="primary" size="small">更多</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item v-if="userStore.hasPermission('model:inference') && row.deployed" @click="openInference(row)">推理测试</el-dropdown-item>
                     <template v-if="userStore.hasPermission('model:download')">
-                      <el-dropdown-item v-if="!modelFiles[row.id]?.length" disabled>暂无下载文件</el-dropdown-item>
-                      <el-dropdown-item v-for="f in (modelFiles[row.id] || [])" :key="f.name" @click="handleDownloadFile(row, f.name)">
-                        下载 {{ f.name }}
+                      <el-dropdown-item v-if="modelFileErrors[row.id]" disabled>文件列表加载失败</el-dropdown-item>
+                      <el-dropdown-item v-else-if="!modelFiles[row.id]?.length" disabled>暂无下载文件</el-dropdown-item>
+                      <el-dropdown-item
+                        v-else
+                        :disabled="modelArchiveDownloadingId !== null"
+                        @click="handleDownloadArchive(row)"
+                      >
+                        {{ modelArchiveDownloadingId === row.id ? '模型打包下载中...' : '下载模型（ZIP）' }}
                       </el-dropdown-item>
                     </template>
                     <el-dropdown-item v-if="userStore.hasPermission('model:inference') && row.deployed && row.internal_endpoint" @click="copyEndpoint(row, 'internal')">复制内网调用</el-dropdown-item>
@@ -247,14 +256,16 @@
             >
               Step {{ s }}{{ s === detail.best_checkpoint_step ? '（最佳 eval）' : '' }}
               <el-button
-                v-if="userStore.hasPermission('model:download')"
+                v-if="userStore.hasPermission('task:view')"
                 link
                 type="primary"
                 size="small"
                 class="checkpoint-download-btn"
+                :loading="checkpointDownloadKey === `${detail.task_id}:${s}`"
+                :disabled="checkpointDownloadKey !== null"
                 @click="downloadCheckpoint(detail.task_id, s)"
               >
-                下载
+                {{ checkpointDownloadKey === `${detail.task_id}:${s}` ? '下载中' : '下载' }}
               </el-button>
             </el-tag>
           </div>
@@ -440,6 +451,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useRouter, useRoute } from 'vue-router'
 import { modelsApi, usersApi, tasksApi, datasetsApi, evaluationsApi, capabilitiesApi, scenariosApi, computeNodesApi, promptTemplatesApi } from '@/api'
+import { buildApiUrl } from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
 import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
@@ -458,6 +470,9 @@ const pageSize = ref(10)
 const search = ref('')
 const deployedFilter = ref('')
 const modelFiles = ref({})
+const modelFileErrors = ref({})
+const modelArchiveDownloadingId = ref(null)
+const checkpointDownloadKey = ref(null)
 const creatorFilter = ref(null)
 const creatorOptions = ref([])
 const createdAtRange = ref(null)
@@ -564,42 +579,48 @@ function formatFileSize(bytes) {
 }
 
 async function loadModelFiles(modelId) {
+  modelFileErrors.value = { ...modelFileErrors.value, [modelId]: false }
   try {
     const res = await modelsApi.listFiles(modelId)
     modelFiles.value = { ...modelFiles.value, [modelId]: res.files || [] }
   } catch {
     modelFiles.value = { ...modelFiles.value, [modelId]: [] }
+    modelFileErrors.value = { ...modelFileErrors.value, [modelId]: true }
   }
 }
 
-async function handleDownloadFile(row, filename) {
+async function handleDownloadArchive(row) {
+  modelArchiveDownloadingId.value = row.id
   try {
-    const blob = await modelsApi.downloadFile(row.id, filename)
-    const url = URL.createObjectURL(blob)
+    const { ticket } = await modelsApi.createDownloadTicket(row.id)
     const a = document.createElement('a')
-    a.href = url
-    a.download = `${row.name}-${row.version}-${filename}`.replace(/\s/g, '-')
+    a.href = buildApiUrl(`/models/${row.id}/download-browser`, { ticket })
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
-    ElMessage.success('下载已开始')
+    a.remove()
+    ElMessage.success('已交由浏览器下载，可在浏览器下载列表查看进度')
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '下载失败')
+  } finally {
+    modelArchiveDownloadingId.value = null
   }
 }
 
 async function downloadCheckpoint(taskId, step) {
   if (!taskId) return
+  checkpointDownloadKey.value = `${taskId}:${step}`
   try {
-    const blob = await tasksApi.downloadCheckpoint(taskId, step)
-    const url = URL.createObjectURL(blob)
+    const { ticket } = await tasksApi.createCheckpointDownloadTicket(taskId, step)
     const a = document.createElement('a')
-    a.href = url
-    a.download = `checkpoint-${step}.zip`
+    a.href = buildApiUrl(`/tasks/${taskId}/checkpoint/${step}/download-browser`, { ticket })
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
-    ElMessage.success(`checkpoint-${step}.zip 已开始下载`)
+    a.remove()
+    ElMessage.success(`checkpoint-${step}.zip 已交由浏览器下载`)
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '下载失败')
+  } finally {
+    checkpointDownloadKey.value = null
   }
 }
 
@@ -1110,6 +1131,19 @@ onMounted(async () => {
 .checkpoint-tag { flex-shrink: 0; }
 .checkpoint-download-btn { margin-left: 6px; vertical-align: middle; }
 .checkpoint-empty { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
+:global(.model-more-dropdown) {
+  max-width: min(520px, calc(100vw - 24px));
+}
+:global(.model-more-dropdown .el-dropdown-menu) {
+  max-width: min(520px, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+:global(.model-more-dropdown .el-dropdown-menu__item) {
+  min-width: 0;
+  max-width: 100%;
+}
 .inference-model-name {
   font-size: 14px;
   color: var(--el-text-color-secondary);

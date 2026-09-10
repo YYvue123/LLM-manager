@@ -2,10 +2,15 @@
 import json
 import os
 import subprocess
+import asyncio
+import tempfile
+import zipfile
 from datetime import datetime
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, asc, desc
 
@@ -18,7 +23,8 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope, get_user_permissions
 from app.services.audit import log_audit, get_client_ip
 from app.services.inference_keys import get_or_create_active_key
-from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint, format_deploy_error
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint, format_deploy_error, repo_path
+from app.utils.download_ticket import create_download_ticket, verify_download_ticket
 
 router = APIRouter()
 
@@ -567,19 +573,113 @@ async def get_model(
 
 def _get_model_dir(m) -> str | None:
     """获取模型文件目录的绝对路径，不存在返回 None"""
-    if not m.path:
-        if m.task_id:
-            return os.path.abspath(os.path.join(settings.MODELS_DIR, f"task_{m.task_id}"))
+    candidates: list[Path] = []
+    if m.path:
+        raw = Path(m.path).expanduser()
+        if raw.is_absolute():
+            candidates.append(raw)
+        else:
+            # 模拟训练产物位于 MODELS_DIR；真实模型配置中的相对路径则相对 TinyLLaVA 仓库。
+            candidates.extend((
+                Path(settings.MODELS_DIR) / raw,
+                repo_path(raw),
+                Path(settings.MODELS_DIR) / raw.name,  # 兼容旧数据
+            ))
+    if m.task_id:
+        candidates.append(Path(settings.MODELS_DIR) / f"task_{m.task_id}")
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+            if resolved.is_dir():
+                return str(resolved)
+        except OSError:
+            continue
+    return None
+
+
+_MODEL_FILE_SUFFIXES = {
+    ".bin", ".json", ".md", ".model", ".pt", ".pth", ".safetensors",
+    ".tiktoken", ".txt", ".jinja",
+}
+_MODEL_FILE_NAMES = {"merges.txt", "vocab.json", "tokenizer.model"}
+
+
+def _is_downloadable_model_file(path: Path) -> bool:
+    """仅开放模型权重、配置及 tokenizer 文件，不暴露日志或隐藏文件。"""
+    return (
+        not any(part.startswith(".") for part in path.parts)
+        and (path.suffix.lower() in _MODEL_FILE_SUFFIXES or path.name in _MODEL_FILE_NAMES)
+    )
+
+
+def _list_downloadable_model_files(model_dir: str) -> list[dict]:
+    root = Path(model_dir)
+    files = []
+    try:
+        for path in sorted(root.rglob("*")):
+            relative = path.relative_to(root)
+            if _is_downloadable_model_file(relative) and path.is_file() and not path.is_symlink():
+                files.append({"name": relative.as_posix(), "size": path.stat().st_size})
+    except OSError:
+        return []
+    return files
+
+
+def _resolve_downloadable_model_file(model_dir: str, filename: str) -> Path | None:
+    root = Path(model_dir).resolve()
+    candidate = root / filename
+    if candidate.is_symlink():
         return None
-    p = os.path.abspath(m.path) if os.path.isabs(m.path) else os.path.abspath(os.path.join(settings.MODELS_DIR, os.path.basename(m.path)))
-    return p if os.path.isdir(p) else None
+    try:
+        requested = candidate.resolve()
+        requested.relative_to(root)
+    except (OSError, ValueError):
+        return None
+    relative = requested.relative_to(root)
+    if not _is_downloadable_model_file(relative) or not requested.is_file() or requested.is_symlink():
+        return None
+    return requested
+
+
+@router.post("/{model_id}/download-ticket")
+async def create_model_download_ticket(
+    model_id: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:download")),
+):
+    result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
+    model = result.scalar_one_or_none()
+    if not model:
+        raise HTTPException(404, "微调模型不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(model, "created_by", None) != current.id:
+        raise HTTPException(404, "微调模型不存在")
+    if not _get_model_dir(model):
+        raise HTTPException(404, "模型文件目录不存在")
+    ticket = create_download_ticket(current.username, "model_archive", model_id=model_id)
+    return {"ticket": ticket}
+
+
+@router.get("/{model_id}/download-browser")
+async def download_model_archive_in_browser(
+    model_id: int,
+    ticket: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    username = verify_download_ticket(ticket, "model_archive", model_id=model_id)
+    if not username:
+        raise HTTPException(401, "下载链接无效或已过期")
+    current = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+    if not current:
+        raise HTTPException(401, "下载用户不存在")
+    return await download_model_file(model_id, None, db, current)
 
 
 @router.get("/{model_id}/files")
 async def list_model_files(
     model_id: int,
     db: AsyncSession = Depends(get_db),
-    current: User = Depends(require_permission("model:view")),
+    current: User = Depends(require_permission("model:download")),
 ):
     """列出模型目录下的可下载文件"""
     result = await db.execute(select(FinetunedModel).where(FinetunedModel.id == model_id))
@@ -592,19 +692,13 @@ async def list_model_files(
     model_dir = _get_model_dir(m)
     if not model_dir:
         return {"files": []}
-    allowed = ("adapter_config.json", "adapter_model.safetensors", "README.md")
-    files = []
-    for f in allowed:
-        fp = os.path.join(model_dir, f)
-        if os.path.isfile(fp):
-            files.append({"name": f, "size": os.path.getsize(fp)})
-    return {"files": files}
+    return {"files": _list_downloadable_model_files(model_dir)}
 
 
 @router.get("/{model_id}/download")
 async def download_model_file(
     model_id: int,
-    file: str = Query(..., description="文件名，如 adapter_config.json"),
+    file: str | None = Query(None, description="可选文件名；不传时下载完整模型 ZIP"),
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:download")),
 ):
@@ -616,16 +710,41 @@ async def download_model_file(
     scope = await get_user_data_scope(db, current)
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(404, "微调模型不存在")
-    allowed = ("adapter_config.json", "adapter_model.safetensors", "README.md")
-    if file not in allowed:
-        raise HTTPException(400, f"仅支持下载: {', '.join(allowed)}")
     model_dir = _get_model_dir(m)
     if not model_dir:
         raise HTTPException(404, "模型文件目录不存在")
-    fp = os.path.join(model_dir, file)
-    if not os.path.isfile(fp):
+    if file is None:
+        files = _list_downloadable_model_files(model_dir)
+        if not files:
+            raise HTTPException(404, "没有可下载的模型文件")
+        handle, archive = tempfile.mkstemp(suffix=".zip")
+        os.close(handle)
+        root = Path(model_dir)
+
+        def pack():
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as zf:
+                for item in files:
+                    path = _resolve_downloadable_model_file(model_dir, item["name"])
+                    if path:
+                        zf.write(path, Path("model") / path.relative_to(root))
+
+        try:
+            await asyncio.to_thread(pack)
+        except Exception:
+            if os.path.exists(archive):
+                os.unlink(archive)
+            raise
+        archive_name = f"{m.name}-{m.version}.zip".replace(" ", "-")
+        return FileResponse(
+            archive,
+            filename=archive_name,
+            background=BackgroundTask(os.unlink, archive),
+        )
+    fp = _resolve_downloadable_model_file(model_dir, file)
+    if not fp:
         raise HTTPException(404, f"文件 {file} 不存在")
-    return FileResponse(fp, filename=f"{m.name}-{m.version}-{file}".replace(" ", "-"))
+    download_name = f"{m.name}-{m.version}-{fp.name}".replace(" ", "-")
+    return FileResponse(str(fp), filename=download_name)
 
 
 class ChatRequest(BaseModel):

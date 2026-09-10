@@ -449,7 +449,7 @@
             <span v-if="detail.early_stopped_at_step" class="hint-item">竖线「早停」：训练于步数 {{ detail.early_stopped_at_step }} 提前结束</span>
           </p>
         </div>
-        <div v-if="(detail.checkpoint_steps?.length || detail.best_checkpoint_step) && detail.status !== 'running' && detail.status !== 'pending'" class="detail-section">
+        <div v-if="(detail.checkpoint_steps?.length || detail.best_checkpoint_step) && !['pending', 'preparing', 'running', 'finalizing', 'stopping'].includes(detail.status)" class="detail-section">
           <h4>保存的 Checkpoint</h4>
           <p class="checkpoint-desc">按配置的 save_steps 定期保存的 checkpoint，可用于断点续训或选用最佳步数模型。输出目录下会有 <code>checkpoint-&lt;步数&gt;</code> 子目录。</p>
           <div v-if="detail.checkpoint_steps?.length" class="checkpoint-tags">
@@ -468,9 +468,11 @@
                 type="primary"
                 size="small"
                 class="checkpoint-download-btn"
+                :loading="checkpointDownloadKey === `${detail.id}:${s}`"
+                :disabled="checkpointDownloadKey !== null"
                 @click="downloadCheckpoint(detail.id, s)"
               >
-                下载
+                {{ checkpointDownloadKey === `${detail.id}:${s}` ? '下载中' : '下载' }}
               </el-button>
               <el-button
                 v-if="userStore.hasPermission('model:evaluate')"
@@ -548,6 +550,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ActiveFilterHint from '@/components/ActiveFilterHint.vue'
 import EvaluationForm from '@/components/EvaluationForm.vue'
 import { taskStatusLabel, exportStatusLabel, statusTagType } from '@/utils/status'
+import { buildApiUrl } from '@/utils/request'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -682,6 +685,7 @@ const checkpointEvalFormRef = ref()
 const checkpointEvalTarget = ref(null)
 const checkpointEvalDatasets = ref([])
 const checkpointEvalSubmitting = ref(false)
+const checkpointDownloadKey = ref(null)
 
 function statusType(s) {
   return statusTagType(s)
@@ -1067,17 +1071,19 @@ function copyCommand() {
 }
 
 async function downloadCheckpoint(taskId, step) {
+  checkpointDownloadKey.value = `${taskId}:${step}`
   try {
-    const blob = await tasksApi.downloadCheckpoint(taskId, step)
-    const url = URL.createObjectURL(blob)
+    const { ticket } = await tasksApi.createCheckpointDownloadTicket(taskId, step)
     const a = document.createElement('a')
-    a.href = url
-    a.download = `checkpoint-${step}.zip`
+    a.href = buildApiUrl(`/tasks/${taskId}/checkpoint/${step}/download-browser`, { ticket })
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
-    ElMessage.success(`checkpoint-${step}.zip 已开始下载`)
+    a.remove()
+    ElMessage.success(`checkpoint-${step}.zip 已交由浏览器下载`)
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '下载失败')
+  } finally {
+    checkpointDownloadKey.value = null
   }
 }
 

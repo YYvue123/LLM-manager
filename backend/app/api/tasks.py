@@ -24,6 +24,7 @@ from app.training_params import validate_training_config, DEFAULT_TRAINING_CONFI
 from app.training_script import generate_training_script
 from app.config import settings
 from app.services.audit import log_audit, get_client_ip
+from app.utils.download_ticket import create_download_ticket, verify_download_ticket
 
 router = APIRouter()
 
@@ -563,6 +564,49 @@ async def get_task_checkpoints(
     }
 
 
+@router.post("/{task_id}/checkpoint/{step}/download-ticket")
+async def create_checkpoint_download_ticket(
+    task_id: int,
+    step: int,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("task:view")),
+):
+    task = await db.get(Task, task_id)
+    if not task:
+        raise HTTPException(404, "任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(task, "created_by", None) != current.id:
+        raise HTTPException(404, "任务不存在")
+    ticket = create_download_ticket(
+        current.username,
+        "checkpoint",
+        task_id=task_id,
+        step=step,
+    )
+    return {"ticket": ticket}
+
+
+@router.get("/{task_id}/checkpoint/{step}/download-browser")
+async def download_checkpoint_in_browser(
+    task_id: int,
+    step: int,
+    ticket: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    username = verify_download_ticket(
+        ticket,
+        "checkpoint",
+        task_id=task_id,
+        step=step,
+    )
+    if not username:
+        raise HTTPException(401, "下载链接无效或已过期")
+    current = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+    if not current:
+        raise HTTPException(401, "下载用户不存在")
+    return await download_task_checkpoint(task_id, step, db, current)
+
+
 @router.get("/{task_id}/checkpoint/{step}/download")
 async def download_task_checkpoint(
     task_id: int,
@@ -590,7 +634,9 @@ async def download_task_checkpoint(
             raise HTTPException(404, 'Checkpoint not found')
         if real_run.status in real_training.ACTIVE:
             raise HTTPException(409, 'Wait until the attempt ends before downloading checkpoints')
-        handle, archive = tempfile.mkstemp(suffix='.zip', dir=settings.TRAINING_RUNS_ROOT)
+        # 使用系统/TMPDIR 配置的可写临时目录。训练产物根目录通常只允许 worker 写入，
+        # API 进程直接在其根目录创建 zip 会触发 PermissionError。
+        handle, archive = tempfile.mkstemp(suffix='.zip')
         os.close(handle)
         def pack():
             with zipfile.ZipFile(archive, 'w', zipfile.ZIP_STORED) as z:
