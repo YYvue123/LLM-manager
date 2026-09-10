@@ -106,11 +106,22 @@
               class="gpu-cell"
               :class="g.busy ? 'is-busy' : 'is-free'"
             >
-              <div class="gpu-cell-idx">GPU {{ g.index }}</div>
+              <div class="gpu-cell-idx">
+                GPU {{ g.index }}
+                <span v-if="formatGpuMemory(g)" class="gpu-cell-mem">{{ formatGpuMemory(g) }}</span>
+              </div>
+              <div v-if="g.memory_total_mb != null" class="gpu-cell-bar">
+                <el-progress
+                  :percentage="calcGpuMemoryPercent(g)"
+                  color="#409eff"
+                  :stroke-width="8"
+                  :show-text="false"
+                />
+              </div>
               <div v-if="g.occupants.length" class="gpu-cell-body">
                 <div v-for="(o, oi) in g.occupants" :key="oi" class="gpu-occupant">
-                  <el-tag size="small" :type="o.kind === 'task' ? 'warning' : 'success'">
-                    {{ o.kind === 'task' ? '训练' : '部署' }}
+                  <el-tag size="small" :type="o.kind === 'task' ? 'warning' : o.kind === 'process' ? 'danger' : 'success'">
+                    {{ o.kind === 'task' ? '训练' : o.kind === 'process' ? '进程' : '部署' }}
                   </el-tag>
                   <router-link
                     v-if="o.kind === 'task'"
@@ -118,10 +129,11 @@
                     class="gpu-link"
                   >{{ o.name || `#${o.id}` }}</router-link>
                   <router-link
-                    v-else
+                    v-else-if="o.kind === 'model'"
                     :to="{ path: '/models', query: { detail: o.id } }"
                     class="gpu-link"
                   >{{ o.name || `#${o.id}` }}</router-link>
+                  <span v-else class="gpu-link">{{ o.name || '硬件占用' }}</span>
                   <div v-if="o.eta_label" class="gpu-eta">{{ o.eta_label }}</div>
                   <div v-if="o.kind === 'model' && o.size_gb" class="gpu-eta">权重 {{ Number(o.size_gb).toFixed(2) }} GB</div>
                 </div>
@@ -554,6 +566,15 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--text-secondary);
   margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gpu-cell-mem {
+  color: var(--text-regular);
+}
+.gpu-cell-bar {
+  margin: 4px 0 6px;
 }
 .gpu-occupant {
   display: flex;

@@ -201,17 +201,18 @@
               <template #default="{ row }">
                 <div v-if="row.assignments && row.assignments.length" class="usage-list">
                   <div v-for="a in row.assignments" :key="`${a.type}-${a.id}`" class="usage-item">
-                    <el-tag size="small" :type="a.type === 'task' ? 'warning' : 'success'" class="usage-status">{{ a.type === 'task' ? '任务' : '模型' }}</el-tag>
+                    <el-tag size="small" :type="a.type === 'task' ? 'warning' : a.type === 'process' ? 'danger' : 'success'" class="usage-status">{{ a.type === 'task' ? '任务' : a.type === 'process' ? '进程' : '模型' }}</el-tag>
                     <router-link
                       v-if="a.type === 'task'"
                       :to="{ path: '/tasks', query: { detail: a.id } }"
                       class="usage-link"
                     >{{ a.name || `#${a.id}` }}</router-link>
                     <router-link
-                      v-else
+                      v-else-if="a.type === 'model'"
                       :to="{ path: '/models', query: { detail: a.id } }"
                       class="usage-link"
                     >{{ a.name || `#${a.id}` }}</router-link>
+                    <span v-else class="usage-link">{{ a.name || '硬件占用' }}</span>
                     <span v-if="a.eta_label" class="usage-gpu">{{ a.eta_label }}</span>
                   </div>
                 </div>

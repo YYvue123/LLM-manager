@@ -240,7 +240,7 @@
                 :label="g.index"
                 :disabled="(g.in_use && !createForm.assigned_gpu_indexes.includes(g.index)) || (createForm.assigned_gpu_indexes.length >= createForm.gpu_count && !createForm.assigned_gpu_indexes.includes(g.index))"
               >
-                GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（占用中）</span>
+                GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
               </el-checkbox>
             </el-checkbox-group>
             <div v-if="assignedNodeGpus.length === 0" class="gpu-empty-hint">该节点暂无 GPU 数据</div>
@@ -743,6 +743,14 @@ function formatDate(s) {
 
 function onSourceTypeChange() {
   createForm.source_id = null
+}
+
+function gpuOccupancyHint(gpu) {
+  const assignments = gpu?.assignments || []
+  if (assignments.some((item) => item.type === 'process')) return '硬件占用中'
+  if (assignments.some((item) => item.type === 'task')) return '训练占用中'
+  if (assignments.some((item) => item.type === 'model')) return '部署占用中'
+  return '占用中'
 }
 
 async function onAssignedNodeChange() {

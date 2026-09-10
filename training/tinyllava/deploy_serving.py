@@ -73,10 +73,14 @@ def main():
         print(f'launch_model reported {type(exc).__name__}: {exc}', file=sys.stderr)
     try:
         _ensure_loaded(runner, base_url, uid, 300)
-    except Exception:
+    except Exception as wait_error:
+        try:
+            client.terminate_model(uid)
+        except Exception as term_exc:
+            print(f'terminate_model after launch failure: {type(term_exc).__name__}: {term_exc}', file=sys.stderr)
         if launch_error is not None:
             raise launch_error
-        raise
+        raise wait_error
     print(json.dumps({'model_uid':uid,'model_path':model['model_path'],'status':'loaded'}))
 
 if __name__=='__main__': main()

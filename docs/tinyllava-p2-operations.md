@@ -30,7 +30,7 @@ P2 已完成真实服务器验收。环境、单卡训练范围和 ZIP 数据格
 
 ## 推理适配
 
-`training/tinyllava/deploy_serving.py` 复用现有注册辅助函数，通过 Xinference SDK 启动新版本，等待服务就绪并传回启动错误。部署请求在后端线程中执行，前端等待上限 6 分钟。
+`training/tinyllava/deploy_serving.py` 复用现有注册辅助函数，通过 Xinference SDK 启动新版本，等待服务就绪并传回启动错误。启动失败会 terminate 该 UID，后端再按 nvidia-smi 核对显存/计算进程；确认释放后才把 GPU 标为空闲。部署请求在后端线程中执行，前端等待上限 6 分钟。
 
 新模型的 HF、vLLM、FlashInfer 等缓存位于数据盘 `.../platform/serving-cache/<uid>/`；TMPDIR 使用短路径 `.../platform/tmp/m<task>r<run>`，避免 Unix socket 路径超过 107 字节。服务账户创建的缓存根目录对推理账户授予写权限；不递归改动推理进程已创建文件的 ACL。
 

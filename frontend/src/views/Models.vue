@@ -346,7 +346,8 @@
                   :label="g.index"
                   :disabled="g.in_use && !deployGpuIndexes.includes(g.index)"
                 >
-                  GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（占用中）</span>
+                  GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
+                  <span v-if="g.memory_total_mb" class="gpu-used-hint"> {{ gpuMemoryShort(g) }}</span>
                 </el-checkbox>
               </el-checkbox-group>
               <div v-if="deployNodeGpus.length === 0" class="gpu-empty-hint">该节点暂无 GPU 数据</div>
@@ -889,6 +890,22 @@ async function handleDeploy(row) {
   showDeployDialog.value = true
 }
 
+function gpuOccupancyHint(gpu) {
+  const assignments = gpu?.assignments || []
+  if (assignments.some((item) => item.type === 'process')) return '硬件占用中'
+  if (assignments.some((item) => item.type === 'task')) return '训练占用中'
+  if (assignments.some((item) => item.type === 'model')) return '部署占用中'
+  return '占用中'
+}
+
+function gpuMemoryShort(gpu) {
+  const total = Number(gpu?.memory_total_mb)
+  const used = Number(gpu?.memory_used_mb)
+  if (!Number.isFinite(total) || total <= 0) return ''
+  const usedGb = (Number.isFinite(used) && used > 0 ? used : 0) / 1024
+  return `${usedGb.toFixed(1)}/${(total / 1024).toFixed(0)}GB`
+}
+
 async function onDeployNodeChange() {
   deployGpuIndexes.value = []
   deployNodeGpus.value = []
@@ -907,7 +924,18 @@ async function onDeployNodeChange() {
 
 async function confirmDeploy() {
   if (!deployTarget.value) return
+  const selected = (deployGpuIndexes.value || []).map((v) => Number(v))
+  const busy = (deployNodeGpus.value || []).filter((g) => g.in_use).map((g) => g.index)
+  if (selected.length && selected.every((idx) => busy.includes(idx))) {
+    ElMessage.error('所选 GPU 已被占用，请先停止该卡上的模型或改选空闲卡')
+    return
+  }
+  if (deployNodeId.value && deployNodeGpus.value.length && !selected.length && deployNodeGpus.value.every((g) => g.in_use)) {
+    ElMessage.error('该节点 GPU 均被占用，请先停止已部署模型后再部署')
+    return
+  }
   deployingId.value = deployTarget.value.id
+  ElMessage.info('正在部署，请稍候…')
   try {
     const deployPayload = {}
     if (deployNodeId.value) deployPayload.node_id = deployNodeId.value

@@ -946,14 +946,23 @@ async def deploy_model(
         preferred = int(deploy_config.get("gpu_idx")) if deploy_config.get("gpu_idx") is not None else None
     except (TypeError, ValueError):
         preferred = None
-    if node and not gpu_indexes:
+    if node:
         from app.api.compute_nodes import _collect_node_usage, _summary_from_usage
-        from app.services.gpu_occupancy import resolve_gpu_indexes
+        from app.services.gpu_occupancy import occupied_gpu_indexes, resolve_gpu_indexes
         usage = await _collect_node_usage(db, [node.id])
         used = set(_summary_from_usage(node.device_count or 0, usage.get(node.id, {})).get("gpu_used_indexes") or [])
-        gpu_indexes = resolve_gpu_indexes(
-            [], count=1, device_count=node.device_count or 0, used=used, preferred=preferred if preferred is not None else 0
-        )
+        if gpu_indexes:
+            busy = occupied_gpu_indexes(gpu_indexes, used)
+            if busy:
+                labels = ", ".join(f"GPU{i}" for i in busy)
+                raise HTTPException(409, f"{labels} 已被占用，请先停止该卡上的模型或任务")
+        else:
+            gpu_indexes = resolve_gpu_indexes(
+                [], count=1, device_count=node.device_count or 0, used=used,
+                preferred=preferred if preferred is not None else 0,
+            )
+            if not gpu_indexes:
+                raise HTTPException(409, "节点 GPU 均被占用，请先停止已部署模型或训练任务后再部署")
     if gpu_indexes:
         deploy_config["gpu_idx"] = gpu_indexes[0]
     elif preferred is not None:
@@ -965,8 +974,14 @@ async def deploy_model(
     try:
         import asyncio
         deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
+    except HTTPException:
+        raise
     except subprocess.CalledProcessError as exc:
         raise HTTPException(500, format_deploy_error(exc.stderr or exc.stdout or "")) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(500, "部署超时，已尝试停止残留进程") from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
     m.deployed = 1
     m.endpoint = deploy_result["endpoint"]
     m.deployed_node_id = deployed_node_id

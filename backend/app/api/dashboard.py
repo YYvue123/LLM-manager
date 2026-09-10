@@ -119,10 +119,14 @@ async def get_workbench(db: AsyncSession = Depends(get_db), current: User = Depe
                 }
                 for item in raw
             ]
+            hw = (usage.get("device_gpus") or {}).get(i) or (usage.get("device_gpus") or {}).get(str(i)) or {}
             gpus.append({
                 "index": i,
-                "busy": bool(occupants),
+                "busy": bool(occupants) or i in summary["gpu_used_indexes"],
                 "occupants": occupants,
+                "memory_used_mb": hw.get("memory_used_mb"),
+                "memory_total_mb": hw.get("memory_total_mb"),
+                "memory_percent": hw.get("memory_percent"),
             })
         matrix.append({
             "id": n.id,

@@ -447,14 +447,76 @@ def _runner_script() -> str:
     return str(tinyllava_root() / "run/deploy_multi_models.py")
 
 
+def terminate_serving_uid(model_uid: str) -> None:
+    """Unload a UID even if /v1/models does not list it yet."""
+    uid = str(model_uid or "").strip()
+    if not uid:
+        return
+    endpoint = xinference_endpoint()
+    try:
+        httpx.delete(f"{endpoint}/v1/models/{uid}", timeout=30.0)
+    except Exception:
+        pass
+    xinference = str(tinyllava_root() / ".venv/bin/xinference")
+    try:
+        subprocess.run(
+            [xinference, "terminate", "--endpoint", endpoint, "--model-uid", uid],
+            cwd=str(tinyllava_root()),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def cleanup_failed_serving(model_uid: str, gpu_idx: int | None = None) -> bool:
+    """Best-effort terminate leftover serving processes, then wait for nvidia-smi to show the GPU free."""
+    from app.services.training_gpu import signal_serving_processes, wait_gpu_released
+    import signal as signalmod
+
+    terminate_serving_uid(model_uid)
+    if gpu_idx is None:
+        return True
+    try:
+        if wait_gpu_released(gpu_idx, timeout=8):
+            return True
+        signal_serving_processes(gpu_idx, signalmod.SIGTERM)
+        if wait_gpu_released(gpu_idx, timeout=8):
+            return True
+        signal_serving_processes(gpu_idx, signalmod.SIGKILL)
+        return wait_gpu_released(gpu_idx, timeout=5)
+    except Exception:
+        return False
+
+
+def _reraise_failed_deploy(model_config: dict[str, Any], exc: BaseException) -> None:
+    uid = str(model_config.get("model_uid") or "")
+    gpu_idx = model_config.get("gpu_idx")
+    released = cleanup_failed_serving(uid, gpu_idx if gpu_idx is not None else None)
+    if isinstance(exc, subprocess.TimeoutExpired):
+        detail = "部署超时"
+    else:
+        stderr = getattr(exc, "stderr", None) or getattr(exc, "stdout", None) or ""
+        detail = format_deploy_error(stderr or str(exc))
+    if released:
+        detail = f"{detail}；已停止残留进程并释放 GPU"
+    else:
+        detail = f"{detail}；已尝试停止残留进程，但 GPU {gpu_idx} 仍被占用"
+    raise RuntimeError(detail) from exc
+
+
 def deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
     if settings.TRAINING_BACKEND == 'tinyllava':
-        from app.services.training_gpu import gpu_lease
+        from app.services.training_gpu import GpuBusyError, GpuReservedError, assert_gpu_runtime_free, gpu_lease
         from fastapi import HTTPException
         try:
-            with gpu_lease(int(model_config.get('gpu_idx', 0))):
+            gpu_idx = int(model_config.get('gpu_idx', 0))
+            with gpu_lease(gpu_idx):
+                assert_gpu_runtime_free(gpu_idx)
                 return _deploy_model_via_runner(model_config)
-        except RuntimeError as exc:
+        except (GpuReservedError, GpuBusyError) as exc:
             raise HTTPException(409, str(exc)) from exc
     return _deploy_model_via_runner(model_config)
 
@@ -490,6 +552,18 @@ def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
                 "endpoint": xinference_endpoint(),
                 "recovered": True,
             }
+        _reraise_failed_deploy(model_config, exc)
+        raise
+    except subprocess.TimeoutExpired as exc:
+        uid = str(model_config.get("model_uid") or "")
+        if uid and serving_uid_is_loaded(uid):
+            return {
+                "stdout": getattr(exc, "stdout", "") or "",
+                "stderr": getattr(exc, "stderr", "") or "",
+                "endpoint": xinference_endpoint(),
+                "recovered": True,
+            }
+        _reraise_failed_deploy(model_config, exc)
         raise
     finally:
         try:

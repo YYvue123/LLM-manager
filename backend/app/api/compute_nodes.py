@@ -202,7 +202,31 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
             "size_gb": item.get("size_gb"), "gpu_memory_utilization": item.get("gpu_memory_utilization"),
             "eta_at": item["eta_at"], "eta_label": item["eta_label"],
         })
+    await _overlay_local_hardware_occupancy(out, node_map)
     return out
+
+
+async def _overlay_local_hardware_occupancy(out: dict[int, dict], node_map: dict[int, ComputeNode]) -> None:
+    """Mark leftover nvidia-smi processes so failed deploys cannot look idle."""
+    from app.services.gpu_occupancy import hardware_busy_assignments, hardware_gpu_stats, merge_hardware_assignments
+
+    hosts = {settings.TRAINING_NODE_HOST, socket.gethostname()}
+    local_nodes = [node for node in node_map.values() if node.id in out and (node.host or "") in hosts]
+    if not local_nodes:
+        return
+    try:
+        info = await get_device_info(
+            vendor="nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None
+        )
+    except Exception:
+        return
+    if not info.get("available") or info.get("mock"):
+        return
+    gpus = info.get("gpus") or []
+    stats = hardware_gpu_stats(gpus)
+    for node in local_nodes:
+        merge_hardware_assignments(out[node.id], hardware_busy_assignments(gpus, node.device_count or 0))
+        out[node.id]["device_gpus"] = stats
 
 
 def _summary_from_usage(device_count: int, usage: dict) -> dict:
@@ -211,6 +235,11 @@ def _summary_from_usage(device_count: int, usage: dict) -> dict:
         used_indexes.update(t.get("gpu_indexes") or [])
     for m in usage.get("models", []):
         used_indexes.update(m.get("gpu_indexes") or [])
+    for raw_idx in usage.get("gpu_assignments", {}):
+        try:
+            used_indexes.add(int(raw_idx))
+        except (TypeError, ValueError):
+            continue
     used_indexes = {i for i in used_indexes if 0 <= i < device_count}
     return {
         "gpu_total": device_count,
@@ -218,6 +247,25 @@ def _summary_from_usage(device_count: int, usage: dict) -> dict:
         "gpu_used_indexes": sorted(used_indexes),
         "task_count": len(usage.get("tasks", [])),
         "model_count": len(usage.get("models", [])),
+    }
+
+
+def _device_gpu(usage: dict, index: int) -> dict:
+    raw = usage.get("device_gpus") or {}
+    return raw.get(index) or raw.get(str(index)) or {}
+
+
+def _gpu_slot(index: int, usage: dict, used_indexes: set[int]) -> dict:
+    hw = _device_gpu(usage, index)
+    assignments = (usage.get("gpu_assignments") or {}).get(index) or (usage.get("gpu_assignments") or {}).get(str(index)) or []
+    return {
+        "index": index,
+        "in_use": index in used_indexes,
+        "assignments": assignments,
+        "memory_used_mb": hw.get("memory_used_mb"),
+        "memory_total_mb": hw.get("memory_total_mb"),
+        "memory_percent": hw.get("memory_percent"),
+        "utilization_percent": hw.get("utilization_percent"),
     }
 
 
@@ -383,13 +431,7 @@ async def get_compute_node(
     usage_map = await _collect_node_usage(db, [n.id])
     usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
     summary = _summary_from_usage(n.device_count or 0, usage)
-    gpus = []
-    for i in range(n.device_count or 0):
-        gpus.append({
-            "index": i,
-            "in_use": i in summary["gpu_used_indexes"],
-            "assignments": usage["gpu_assignments"].get(i, []),
-        })
+    gpus = [_gpu_slot(i, usage, set(summary["gpu_used_indexes"])) for i in range(n.device_count or 0)]
     return {
         "id": n.id,
         "name": n.name,
@@ -436,13 +478,7 @@ async def get_compute_node_gpu_usage(
     usage_map = await _collect_node_usage(db, [n.id])
     usage = usage_map.get(n.id, {"tasks": [], "models": [], "gpu_assignments": {}})
     summary = _summary_from_usage(n.device_count or 0, usage)
-    gpus = []
-    for i in range(n.device_count or 0):
-        gpus.append({
-            "index": i,
-            "in_use": i in summary["gpu_used_indexes"],
-            "assignments": usage["gpu_assignments"].get(i, []),
-        })
+    gpus = [_gpu_slot(i, usage, set(summary["gpu_used_indexes"])) for i in range(n.device_count or 0)]
     return {
         "node_id": n.id,
         "device_count": n.device_count or 0,
