@@ -101,7 +101,8 @@ function formatMetricLabel(key) {
     exact_match: 'Exact Match',
     length_ratio_mean: '长度比(均值)',
     length_ratio_std: '长度比(标准差)',
-    perplexity: 'Perplexity'
+    perplexity: 'Perplexity',
+    evaluated_samples: '已评估样本'
   }
   return labels[key] || key
 }
@@ -136,8 +137,8 @@ function stopPoll() {
 async function handleStop() {
   if (!detail.value) return
   try {
-    await evaluationsApi.stop(detail.value.id)
-    ElMessage.success('已发送停止请求')
+    const res = await evaluationsApi.stop(detail.value.id)
+    ElMessage.success(res?.message || '评估已终止')
     loadDetail()
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')

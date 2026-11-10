@@ -51,6 +51,10 @@ async def startup():
     os.makedirs(settings.LOG_DIR, exist_ok=True)
     await init_db()
     await seed_db()
+    from app.services.evaluation_runner import recover_orphaned_evaluations
+    recovered = await recover_orphaned_evaluations()
+    if recovered:
+        log.info("已收口 %s 个进程已退出的评估任务", recovered)
     log.info("启动完成: UPLOAD_DIR=%s, MODELS_DIR=%s, LOG_DIR=%s", settings.UPLOAD_DIR, settings.MODELS_DIR, settings.LOG_DIR)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])

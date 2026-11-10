@@ -75,6 +75,13 @@ class EvaluationCreateBody(BaseModel):
     eval_config: dict = Field(default_factory=dict, description="评估参数")
 
 
+
+async def _evaluation_cancelled(evaluation_id: int) -> bool:
+    async with async_session() as db:
+        r = await db.execute(select(ModelEvaluation.status).where(ModelEvaluation.id == evaluation_id))
+        return r.scalar_one_or_none() in ("cancelled", "failed")
+
+
 async def _update_eval_callback(evaluation_id: int, data: dict):
     async with async_session() as db:
         await db.execute(update(ModelEvaluation).where(ModelEvaluation.id == evaluation_id).values(**data))
@@ -186,6 +193,7 @@ async def create_evaluation(
         model_path=model_path,
         target_type=body.target_type,
         inference_target=inference_target,
+        should_cancel=lambda: _evaluation_cancelled(evaluation_id),
     )
     await log_audit(db, "model_evaluation", "create", user_id=current.id, username=getattr(current, "username", ""), target_id=evaluation_id, detail=name, ip=get_client_ip(request))
     await db.commit()
@@ -334,14 +342,22 @@ async def stop_evaluation(
         raise HTTPException(403, "无权限")
     if e.status != "running":
         raise HTTPException(400, "只能停止运行中的评估")
-    stopped = EvaluationRunner.stop(evaluation_id)
-    if stopped:
-        await db.execute(
-            update(ModelEvaluation)
-            .where(ModelEvaluation.id == evaluation_id)
-            .values(status="cancelled", error_message="用户终止", finished_at=datetime.utcnow())
+    from app.services.evaluation_runner import pid_alive, terminal_update_from_saved
+    local = EvaluationRunner.stop(evaluation_id)
+    runner_pid = getattr(e, "runner_pid", None)
+    sample_results = e.sample_results
+    eval_config = e.eval_config
+    await db.execute(
+        update(ModelEvaluation)
+        .where(ModelEvaluation.id == evaluation_id, ModelEvaluation.status == "running")
+        .values(status="cancelled", error_message="用户终止", finished_at=datetime.utcnow())
+    )
+    await db.commit()
+    if not local and not pid_alive(runner_pid):
+        await _update_eval_callback(
+            evaluation_id,
+            terminal_update_from_saved(sample_results, eval_config, reason="用户终止"),
         )
-        await db.commit()
     await log_audit(db, "model_evaluation", "stop", user_id=current.id, username=getattr(current, "username", ""), target_id=evaluation_id, detail=e.name, ip=get_client_ip(request))
     await db.commit()
-    return {"message": "已发送停止请求"}
+    return {"message": "评估已终止", "status": "cancelled"}

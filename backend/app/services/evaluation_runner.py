@@ -53,7 +53,54 @@ def _get_prompt_and_target(sample: dict, config: dict) -> tuple[str, str]:
     return prompt, target
 
 
-# ----- 数据加载：真实文件 or 假数据 -----
+def _pairs_from_record(record: dict) -> list[dict]:
+    """把 train.json 的多轮对话展开成 instruction/output。"""
+    turns = record.get("conversations")
+    if not isinstance(turns, list):
+        return [record]
+    image = record.get("image") if isinstance(record.get("image"), str) else None
+    rows: list[dict] = []
+    for index in range(0, len(turns) - 1, 2):
+        human = turns[index] if isinstance(turns[index], dict) else {}
+        gpt = turns[index + 1] if isinstance(turns[index + 1], dict) else {}
+        prompt = str(human.get("value") or "").replace("<image>", "").strip()
+        answer = str(gpt.get("value") or "").strip()
+        row = {"instruction": prompt, "output": answer}
+        if image and index == 0:
+            row["image"] = image
+        rows.append(row)
+    return rows
+
+
+def _load_dataset_rows(dataset_path: str) -> list[dict]:
+    ext = Path(dataset_path).suffix.lower()
+    if ext == ".zip":
+        from app.services.tinyllava_data import inspect_zip
+
+        rows: list[dict] = []
+        for sample in inspect_zip(Path(dataset_path)):
+            rows.extend(_pairs_from_record(sample))
+        return rows
+    rows = []
+    with open(dataset_path, "r", encoding="utf-8", errors="ignore") as f:
+        if ext == ".jsonl":
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        elif ext == ".json":
+            data = json.load(f)
+            rows = data if isinstance(data, list) else [data]
+        else:
+            for line in f:
+                line = line.strip()
+                if line:
+                    rows.append({"instruction": line[:200], "output": ""})
+    return rows
 
 
 def load_eval_samples(
@@ -61,47 +108,24 @@ def load_eval_samples(
     config: dict,
 ) -> list[dict]:
     """
-    加载评估样本。若 dataset_path 存在且可读则从文件加载；否则返回模拟数据。
-    兼容后续接入真实数据集。
+    加载评估样本。文件存在时只使用文件内容；路径为空时才回退模拟数据。
+    ZIP 读取根目录 train.json，不再把压缩包字节当成一行一条样本。
     """
     max_samples = int(config.get("max_eval_samples") or 0)
     seed = int(config.get("sample_seed") or 42)
-    pf = config.get("prompt_field") or "instruction"
-    tf = config.get("target_field") or "output"
 
-    rows: list[dict] = []
     if dataset_path and os.path.isfile(dataset_path):
-        ext = Path(dataset_path).suffix.lower()
-        try:
-            with open(dataset_path, "r", encoding="utf-8", errors="ignore") as f:
-                if ext == ".jsonl":
-                    for line in f:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            rows.append(json.loads(line))
-                        except json.JSONDecodeError:
-                            continue
-                elif ext == ".json":
-                    data = json.load(f)
-                    rows = data if isinstance(data, list) else [data]
-                else:
-                    # csv / txt 等简单按行
-                    for line in f:
-                        line = line.strip()
-                        if line:
-                            rows.append({"instruction": line[:200], "output": ""})
-        except Exception:
-            rows = []
-    if not rows:
-        # 模拟数据：与常见 instruction/output 格式一致
+        rows = _load_dataset_rows(dataset_path)
+        if not rows:
+            return []
+    else:
         rng = random.Random(seed)
         templates = [
             ("请解释什么是{}。", "{}是一种重要的概念。"),
             ("写一句关于{}的句子。", "今天我们来谈谈{}。"),
             ("将以下内容总结为一句话：{}", "总结：{}"),
         ]
+        rows = []
         for i in range(20):
             t = templates[i % len(templates)]
             word = f"主题{i}"
@@ -116,9 +140,6 @@ def load_eval_samples(
     return rows
 
 
-# ----- 推理：模拟 or 真实 -----
-
-
 def run_inference(
     samples: list[dict],
     config: dict,
@@ -130,16 +151,12 @@ def run_inference(
     predictions: list[str] = []
     for s in samples:
         _, target = _get_prompt_and_target(s, config)
-        # 模拟：预测与参考部分相似，部分随机
         if rng.random() < 0.6 and target:
             pred = target[: max(1, len(target) - rng.randint(0, 5))] + ("。" if not target.endswith("。") else "")
         else:
             pred = f"[模拟输出] 参考长度约 {len(target)} 字。"
         predictions.append(pred)
     return predictions
-
-
-# ----- 指标计算：模拟值，形状与真实一致 -----
 
 
 def compute_metrics(
@@ -172,12 +189,10 @@ def compute_metrics(
         report["exact_match"] = round(em, 4)
 
     if "accuracy" in metrics_enabled:
-        # 简单视为与 exact_match 类似，或包含关系
         acc = sum(1 for r, p in zip(ref_norm, pred_norm) if r == p or (r in p) or (p in r)) / n
         report["accuracy"] = round(min(1.0, acc), 4)
 
     if "bleu" in metrics_enabled:
-        # 模拟 BLEU：与参考重叠度越高分数越高
         bleu_scores = []
         for r, p in zip(ref_norm, pred_norm):
             if not r:
@@ -190,7 +205,6 @@ def compute_metrics(
         report["bleu"] = round(sum(bleu_scores) / len(bleu_scores), 4)
 
     if "rouge" in metrics_enabled:
-        # 模拟 ROUGE-1/2/L
         r1, r2, rl = [], [], []
         for r, p in zip(ref_norm, pred_norm):
             rw, pw = r.split(), p.split()
@@ -216,25 +230,108 @@ def compute_metrics(
     return report
 
 
-async def run_real_predictions(
-    samples: list[dict],
-    config: dict,
-    inference_target: dict,
-    db_update_callback,
-    evaluation_id: int,
-) -> list[str]:
-    from app.services.eval_inference import complete_platform, dataset_image_to_data_url, sample_image_ref
+def _prediction_rows(samples: list[dict], predictions: list[str], config: dict) -> list[dict]:
+    rows = []
+    for sample, pred in zip(samples, predictions):
+        prompt, reference = _get_prompt_and_target(sample, config)
+        rows.append({
+            "input_snippet": prompt[:200],
+            "reference": reference,
+            "prediction": pred,
+        })
+    return rows
 
-    predictions: list[str] = []
-    total = len(samples)
-    for i, sample in enumerate(samples):
-        prompt, _ = _get_prompt_and_target(sample, config)
-        image = dataset_image_to_data_url(sample_image_ref(sample))
-        result = await complete_platform(inference_target, prompt, config, image_data_url=image)
-        predictions.append(result.get("text") or "")
-        progress = min(99, int((i + 1) / total * 100))
-        await db_update_callback(evaluation_id, {"progress": float(progress)})
-    return predictions
+
+def _config_from_saved(eval_config) -> dict:
+    raw = eval_config
+    if isinstance(eval_config, str):
+        try:
+            raw = json.loads(eval_config or "{}")
+        except Exception:
+            raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    return {**DEFAULT_EVAL_CONFIG, **raw}
+
+
+def terminal_update_from_saved(sample_results, eval_config, *, reason: str) -> dict:
+    """用已经落盘的样本生成终止报告。没有落盘结果时不编造指标。"""
+    config = _config_from_saved(eval_config)
+    rows: list[dict] = []
+    if sample_results:
+        try:
+            parsed = json.loads(sample_results) if isinstance(sample_results, str) else sample_results
+        except Exception:
+            parsed = []
+        if isinstance(parsed, list):
+            rows = [row for row in parsed if isinstance(row, dict)]
+    if rows:
+        references = [str(row.get("reference") or "") for row in rows]
+        predictions = [str(row.get("prediction") or "") for row in rows]
+        report = compute_metrics(references, predictions, config)
+        report["evaluated_samples"] = len(rows)
+        report["partial"] = True
+        message = f"{reason}，报告依据已落盘的 {len(rows)} 条样本生成"
+    else:
+        report = {
+            "partial": True,
+            "evaluated_samples": 0,
+            "unavailable_reason": "已完成的推理结果未写入数据库，无法计算指标",
+        }
+        message = f"{reason}。已完成的推理结果未写入数据库，无法计算指标"
+    data = {
+        "status": "cancelled",
+        "error_message": message[:500],
+        "report": json.dumps(report, ensure_ascii=False),
+        "finished_at": datetime.utcnow(),
+    }
+    if not rows:
+        data["progress"] = 0.0
+    return data
+
+
+def pid_alive(pid: int | None) -> bool:
+    if not pid:
+        return False
+    try:
+        os.kill(int(pid), 0)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+async def recover_orphaned_evaluations() -> int:
+    """启动时结束所属进程已经不在的运行中评估，并按已落盘样本出报告。"""
+    from sqlalchemy import select, update
+
+    from app.database import async_session
+    from app.models.model_evaluation import ModelEvaluation
+    from app.models.notification import Notification
+
+    count = 0
+    async with async_session() as db:
+        result = await db.execute(select(ModelEvaluation).where(ModelEvaluation.status == "running"))
+        for row in result.scalars().all():
+            if pid_alive(getattr(row, "runner_pid", None)):
+                continue
+            data = terminal_update_from_saved(row.sample_results, row.eval_config, reason="评估进程已退出")
+            updated = await db.execute(
+                update(ModelEvaluation)
+                .where(ModelEvaluation.id == row.id, ModelEvaluation.status == "running")
+                .values(**data)
+            )
+            if not updated.rowcount:
+                continue
+            count += 1
+            if row.created_by:
+                db.add(Notification(
+                    user_id=row.created_by,
+                    title="评估已取消",
+                    message=(data["error_message"] or row.name or f"评估 #{row.id}")[:1000],
+                    type="warning",
+                ))
+        await db.commit()
+    return count
 
 
 async def run_evaluation(
@@ -247,11 +344,61 @@ async def run_evaluation(
     *,
     sim_sleep_per_batch: float = 0.15,
     inference_target: dict | None = None,
+    should_cancel=None,
 ) -> None:
     """
     执行一次评估：加载样本 → 推理 → 计算指标 → 写回 DB。
     提供 inference_target（已部署 serving）时调用真实模型；否则走模拟。
+    停止或进程退出前，已完成的样本会写入报告。
     """
+    all_predictions: list[str] = []
+    samples: list[dict] = []
+    config: dict = {}
+    total = 0
+    use_real = False
+
+    async def _checkpoint() -> None:
+        if total <= 0:
+            return
+        progress = min(99, int(len(all_predictions) / total * 100))
+        payload: dict[str, Any] = {"progress": float(progress)}
+        if config.get("save_predictions", True):
+            payload["sample_results"] = json.dumps(
+                _prediction_rows(samples[: len(all_predictions)], all_predictions, config),
+                ensure_ascii=False,
+            )
+        await db_update_callback(evaluation_id, payload)
+
+    async def _persist(status: str, *, partial: bool) -> None:
+        paired = samples[: len(all_predictions)]
+        rows = _prediction_rows(paired, all_predictions, config)
+        report = compute_metrics(
+            [row["reference"] for row in rows],
+            [row["prediction"] for row in rows],
+            config,
+        ) if rows else {}
+        report["evaluated_samples"] = len(rows)
+        report["total_samples"] = total
+        report["partial"] = partial
+        report["inference_mode"] = "real" if use_real else "mock"
+        if use_real and inference_target:
+            report["serving_name"] = inference_target.get("serving_name")
+            report["evaluated_model"] = inference_target.get("name") or ""
+        payload: dict[str, Any] = {
+            "status": status,
+            "progress": 100.0 if status == "completed" else float(min(99, int(len(rows) / total * 100)) if total else 0),
+            "report": json.dumps(report, ensure_ascii=False),
+            "finished_at": datetime.utcnow(),
+        }
+        if config.get("save_predictions", True):
+            payload["sample_results"] = json.dumps(rows, ensure_ascii=False)
+        if status == "cancelled":
+            if rows:
+                payload["error_message"] = f"评估已终止，报告依据已完成的 {len(rows)} 条样本生成"[:500]
+            else:
+                payload["error_message"] = "评估已终止。已完成的推理结果未写入数据库，无法计算指标"[:500]
+        await db_update_callback(evaluation_id, payload)
+
     try:
         config = {**DEFAULT_EVAL_CONFIG, **eval_config}
         samples = load_eval_samples(dataset_path, config)
@@ -271,53 +418,42 @@ async def run_evaluation(
             "status": "running",
             "progress": 0,
             "started_at": datetime.utcnow(),
+            "runner_pid": os.getpid(),
         })
 
-        all_predictions: list[str] = []
+        stopped = False
         if use_real:
-            all_predictions = await run_real_predictions(
-                samples, config, inference_target, db_update_callback, evaluation_id
-            )
+            from app.services.eval_inference import complete_platform, dataset_image_to_data_url, sample_image_ref
+
+            for sample in samples:
+                if should_cancel and await should_cancel():
+                    stopped = True
+                    break
+                prompt, _ = _get_prompt_and_target(sample, config)
+                image = dataset_image_to_data_url(sample_image_ref(sample))
+                result = await complete_platform(inference_target, prompt, config, image_data_url=image)
+                all_predictions.append(result.get("text") or "")
+                if len(all_predictions) % batch_size == 0 or len(all_predictions) == total:
+                    await _checkpoint()
         else:
             for start in range(0, total, batch_size):
+                if should_cancel and await should_cancel():
+                    stopped = True
+                    break
                 await asyncio.sleep(sim_sleep_per_batch)
                 batch = samples[start : start + batch_size]
-                preds = run_inference(batch, config, model_path, target_type)
-                all_predictions.extend(preds)
-                progress = min(99, int((start + len(batch)) / total * 100))
-                await db_update_callback(evaluation_id, {"progress": float(progress)})
+                all_predictions.extend(run_inference(batch, config, model_path, target_type))
+                await _checkpoint()
 
-        references = [_get_prompt_and_target(s, config)[1] for s in samples]
-        report = compute_metrics(references, all_predictions, config)
-        report["inference_mode"] = "real" if use_real else "mock"
-        if use_real:
-            report["serving_name"] = inference_target.get("serving_name")
-            report["evaluated_model"] = inference_target.get("name") or ""
-
-        sample_results = None
-        if config.get("save_predictions", True):
-            sample_results = [
-                {
-                    "input_snippet": _get_prompt_and_target(s, config)[0][:200],
-                    "reference": ref,
-                    "prediction": pred,
-                }
-                for s, ref, pred in zip(samples, references, all_predictions)
-            ]
-
-        await db_update_callback(evaluation_id, {
-            "status": "completed",
-            "progress": 100.0,
-            "report": json.dumps(report, ensure_ascii=False),
-            "sample_results": json.dumps(sample_results, ensure_ascii=False) if sample_results else None,
-            "finished_at": datetime.utcnow(),
-        })
+        if not stopped and should_cancel and await should_cancel():
+            stopped = True
+        if stopped:
+            await _persist("cancelled", partial=True)
+            return
+        await _persist("completed", partial=False)
     except asyncio.CancelledError:
-        await db_update_callback(evaluation_id, {
-            "status": "cancelled",
-            "error_message": "用户终止",
-            "finished_at": datetime.utcnow(),
-        })
+        await asyncio.shield(_persist("cancelled", partial=True))
+        raise
     except Exception as e:
         await db_update_callback(evaluation_id, {
             "status": "failed",
@@ -336,12 +472,21 @@ class EvaluationRunner:
             run_evaluation(evaluation_id, db_update_callback=db_update_callback, **kwargs)
         )
         cls._tasks[evaluation_id] = task
+
+        def _discard(_task: asyncio.Task) -> None:
+            if cls._tasks.get(evaluation_id) is _task:
+                cls._tasks.pop(evaluation_id, None)
+
+        task.add_done_callback(_discard)
         return task
 
     @classmethod
     def stop(cls, evaluation_id: int) -> bool:
-        if evaluation_id in cls._tasks:
-            cls._tasks[evaluation_id].cancel()
-            del cls._tasks[evaluation_id]
-            return True
-        return False
+        task = cls._tasks.get(evaluation_id)
+        if task is None:
+            return False
+        live = not task.done()
+        if live:
+            task.cancel()
+        cls._tasks.pop(evaluation_id, None)
+        return live

@@ -223,8 +223,8 @@ function openDetail(id) {
 
 async function handleStop(row) {
   try {
-    await evaluationsApi.stop(row.id)
-    ElMessage.success('已发送停止请求')
+    const res = await evaluationsApi.stop(row.id)
+    ElMessage.success(res?.message || '评估已终止')
     loadData()
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')

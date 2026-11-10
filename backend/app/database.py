@@ -117,6 +117,7 @@ async def init_db():
                 "ALTER TABLE eval_tasks ADD COLUMN status_message TEXT",
             ),
             ("eval_judgements", "axis", "ALTER TABLE eval_judgements ADD COLUMN axis VARCHAR(64) DEFAULT 'baseline_vs_finetuned'"),
+            ("model_evaluations", "runner_pid", "ALTER TABLE model_evaluations ADD COLUMN runner_pid INTEGER"),
         ]:
             try:
                 r = await conn.execute(text(f"PRAGMA table_info({table})"))
