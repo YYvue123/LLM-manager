@@ -160,85 +160,40 @@ def _build_deploy_config(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def scan_base_model_candidates() -> list[dict[str, Any]]:
-    """Scan runner config first; native checkpoint glob is best-effort and must not fail the whole scan."""
+    """Return only models listed in the runner models.json."""
     items: list[dict[str, Any]] = []
     size_map = {"0_5": 1.5, "3": 6.5, "8": 16.0}
-    try:
-        config = load_runner_config()
-        for model in config.get("models") or []:
-            if not isinstance(model, dict):
-                continue
-            model_path = str(model.get("model_path") or "")
-            quantization = str(model.get("quantization") or "none")
-            size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
-            name = str(model.get("model_uid") or model.get("model_name") or model.get("alias") or "")
-            if not name:
-                continue
-            exists = True
-            if str(model.get("source", "local")) == "local" and model_path:
-                try:
-                    exists = repo_path(model_path).exists()
-                except OSError:
-                    exists = False
-            items.append({
-                "name": name,
-                "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or name),
-                "source_path": model_path,
-                "version": "v1.0",
-                "size_gb": size_gb,
-                "description": _infer_description(model),
-                "vram_gb": _default_vram_gb(size_gb, quantization),
-                "quantization_type": "" if quantization == "none" else quantization,
-                "hardware_type": "nvidia",
-                "serving_name": str(model.get("model_uid") or ""),
-                "deploy_config": _build_deploy_config(model),
-                "exists": exists,
-                "enabled": bool(model.get("enabled", True)),
-            })
-    except Exception:
-        pass
-
-    known = {str(item.get("source_path") or "") for item in items}
-    try:
-        root = hxproject_root()
-        candidates: list[Any] = []
-        if root.is_dir():
-            candidates = [p for p in root.glob("TinyLLaVA*") if p.is_dir()]
-            candidates += [p for p in root.glob("Tinyllava*") if p.is_dir() and p.name != "Tinyllava_vllm"]
-        seen: set[str] = set()
-        for entry in candidates:
+    config = load_runner_config()
+    for model in config.get("models") or []:
+        if not isinstance(model, dict):
+            continue
+        model_path = str(model.get("model_path") or "")
+        quantization = str(model.get("quantization") or "none")
+        size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
+        name = str(model.get("model_uid") or model.get("model_name") or model.get("alias") or "")
+        if not name:
+            continue
+        exists = True
+        if str(model.get("source", "local")) == "local" and model_path:
             try:
-                resolved = str(entry.resolve())
+                exists = repo_path(model_path).exists()
             except OSError:
-                continue
-            if resolved in seen:
-                continue
-            seen.add(resolved)
-            try:
-                if not (entry / "config.json").is_file():
-                    continue
-            except OSError:
-                continue
-            if resolved in known or str(entry) in known:
-                continue
-            known.add(resolved)
-            items.append({
-                "name": entry.name,
-                "display_name": entry.name,
-                "source_path": resolved,
-                "version": "v1.0",
-                "size_gb": 0.0,
-                "description": "Native TinyLLaVA training checkpoint",
-                "vram_gb": None,
-                "quantization_type": "",
-                "hardware_type": "nvidia",
-                "serving_name": "",
-                "deploy_config": {},
-                "exists": True,
-                "enabled": True,
-            })
-    except Exception:
-        pass
+                exists = False
+        items.append({
+            "name": name,
+            "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or name),
+            "source_path": model_path,
+            "version": "v1.0",
+            "size_gb": size_gb,
+            "description": _infer_description(model),
+            "vram_gb": _default_vram_gb(size_gb, quantization),
+            "quantization_type": "" if quantization == "none" else quantization,
+            "hardware_type": "nvidia",
+            "serving_name": str(model.get("model_uid") or ""),
+            "deploy_config": _build_deploy_config(model),
+            "exists": exists,
+            "enabled": bool(model.get("enabled", True)),
+        })
     return items
 
 

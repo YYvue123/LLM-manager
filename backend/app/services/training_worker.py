@@ -16,7 +16,7 @@ from app.config import settings
 from app.database import async_session, init_db
 from app.models import Task, TrainingRun, TrainingExport, Notification
 from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
-from app.services.tinyllava_data import inspect_dataset
+from app.services import tinyllava_data
 from app.services.training_gpu import gpu_lease, free_gpus
 
 REPO = Path(__file__).resolve().parents[3]
@@ -159,11 +159,13 @@ async def execute(run_id, gpus):
                 digest.update(block)
         if spec.get('resume_dataset_sha256') and digest.hexdigest()!=spec['resume_dataset_sha256']:
             raise ValueError('Resume dataset snapshot hash changed')
-        await asyncio.to_thread(inspect_dataset, archive, folder/'dataset')
+        import importlib
+        data_mod = importlib.reload(tinyllava_data)
+        await asyncio.to_thread(data_mod.inspect_dataset, archive, folder/'dataset')
         if spec.get('validation'):
             val_archive=folder/('validation'+Path(spec['validation']).suffix.lower())
             await asyncio.to_thread(shutil.copyfile,spec['validation'],val_archive)
-            await asyncio.to_thread(inspect_dataset,val_archive,folder/'validation')
+            await asyncio.to_thread(data_mod.inspect_dataset,val_archive,folder/'validation')
             spec['validation_dir']=str(folder/'validation')
             spec['validation_sha256']=hashlib.sha256(val_archive.read_bytes()).hexdigest()
         spec.update(dataset_sha256=digest.hexdigest(), dataset_dir=str(folder/'dataset'),

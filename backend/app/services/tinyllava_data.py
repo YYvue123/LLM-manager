@@ -2,7 +2,7 @@
 import json
 import stat
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_UNPACKED_BYTES = 2 * 1024 * 1024 * 1024
@@ -13,6 +13,56 @@ def safe_name(name):
         raise ValueError('Unsafe archive/image path')
     return p
 
+def locate_image(image, files):
+    """Map a sample image reference onto one file stored under images/.
+
+    Accepts the platform path images/<file>, a LLaVA-style relative path such as
+    coco/train2017/<id>.jpg when that file lives at images/coco/train2017/<id>.jpg,
+    or a unique basename match anywhere under images/.
+    """
+    rel = str(safe_name(image))
+    if rel in files:
+        if not rel.startswith('images/'):
+            raise ValueError('Images must be inside images/ and at most 20 MiB each')
+        return rel
+    nested = str(safe_name('images/' + rel))
+    if nested in files:
+        return nested
+    base = PurePosixPath(rel).name
+    matches = sorted(name for name in files if name.startswith('images/') and PurePosixPath(name).name == base)
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise ValueError(f'Multiple images named {base}; set image to one path under images/')
+    return None
+
+def normalize_unpacked_dataset(directory):
+    """Rewrite train.json image fields onto files that exist under images/."""
+    directory = Path(directory)
+    data_path = directory / 'train.json'
+    samples = json.loads(data_path.read_text(encoding='utf-8'))
+    names = {item.relative_to(directory).as_posix() for item in directory.rglob('*') if item.is_file()}
+    changed = False
+    for sample in samples:
+        image = sample.get('image')
+        if image is None:
+            continue
+        sid = sample.get('id', '')
+        if not isinstance(image, str):
+            raise ValueError(f'Missing image for {sid}')
+        resolved = locate_image(image, names)
+        if resolved is None:
+            raise ValueError(f'Missing image for {sid}')
+        target = directory.joinpath(*PurePosixPath(resolved).parts)
+        if target.stat().st_size > 20 * 1024 * 1024:
+            raise ValueError('Images must be inside images/ and at most 20 MiB each')
+        if image != resolved:
+            sample['image'] = resolved
+            changed = True
+    if changed:
+        data_path.write_text(json.dumps(samples, ensure_ascii=False), encoding='utf-8')
+    return samples
+
 def inspect_zip(path, destination=None):
     if path.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError('ZIP exceeds 512 MiB')
@@ -21,12 +71,15 @@ def inspect_zip(path, destination=None):
         if len(entries) > 20000 or sum(i.file_size for i in entries) > MAX_UNPACKED_BYTES:
             raise ValueError('ZIP exceeds file count or expanded size limit')
         names = set()
+        files = {}
         for i in entries:
             name = str(safe_name(i.filename))
             if name in names or stat.S_ISLNK(i.external_attr >> 16):
                 raise ValueError('Duplicate path or symbolic link in ZIP')
             names.add(name)
-        if 'train.json' not in names or z.getinfo('train.json').file_size > 20 * 1024 * 1024:
+            if not i.is_dir():
+                files[name] = i
+        if 'train.json' not in files or files['train.json'].file_size > 20 * 1024 * 1024:
             raise ValueError('ZIP must contain train.json at its root (maximum 20 MiB)')
         samples = json.loads(z.read('train.json'))
         if not isinstance(samples, list) or not 1 <= len(samples) <= 10000:
@@ -41,10 +94,14 @@ def inspect_zip(path, destination=None):
             ids.add(sid)
             image = sample.get('image')
             if image is not None:
-                if not isinstance(image, str) or str(safe_name(image)) not in names:
+                if not isinstance(image, str):
                     raise ValueError(f'Missing image for {sid}')
-                if not image.startswith('images/') or z.getinfo(image).file_size > 20 * 1024 * 1024:
+                resolved = locate_image(image, files)
+                if resolved is None:
+                    raise ValueError(f'Missing image for {sid}')
+                if files[resolved].file_size > 20 * 1024 * 1024:
                     raise ValueError('Images must be inside images/ and at most 20 MiB each')
+                sample['image'] = resolved
             turns = sample.get('conversations')
             if not isinstance(turns, list) or len(turns) < 2 or len(turns) % 2:
                 raise ValueError('Conversations must contain human/gpt pairs')
@@ -66,6 +123,7 @@ def inspect_zip(path, destination=None):
                     with z.open(entry) as src, target.open('xb') as dst:
                         import shutil
                         shutil.copyfileobj(src, dst, 1024 * 1024)
+            (destination / 'train.json').write_text(json.dumps(samples, ensure_ascii=False), encoding='utf-8')
         return samples
 
 

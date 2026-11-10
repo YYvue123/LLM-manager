@@ -158,7 +158,8 @@ async def execute_export(export_id,gpu,should_stop):
         spec=json.loads((run_folder/'config.json').read_text())
         if not json.loads(report.read_text()).get('native_reload_matches'):
             raise RuntimeError('Native artifact verification has not passed')
-        image=json.loads((run_folder/'dataset/train.json').read_text())[0].get('image')
+        from app.services.tinyllava_data import normalize_unpacked_dataset
+        image=normalize_unpacked_dataset(run_folder/'dataset')[0].get('image')
         python=Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/.venv/bin/python'
         env=dict(os.environ)
         cache=folder/'cache'; cache.mkdir()

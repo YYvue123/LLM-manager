@@ -91,7 +91,12 @@ def main():
 
     image_dir = Path(spec['dataset_dir'])
     data_path = image_dir / 'train.json'
-    samples = json.loads(data_path.read_text())
+    import sys
+    backend = str(Path(__file__).resolve().parents[2] / 'backend')
+    if backend not in sys.path:
+        sys.path.insert(0, backend)
+    from app.services.tinyllava_data import normalize_unpacked_dataset
+    samples = normalize_unpacked_dataset(image_dir)
     for sample in samples:
         if 'image' not in sample:
             continue
@@ -111,6 +116,7 @@ def main():
     if spec.get('validation_dir'):
         from copy import copy
         from tinyllava.data.dataset import LazySupervisedDataset
+        normalize_unpacked_dataset(spec['validation_dir'])
         val_args = copy(data_args)
         val_args.image_folder = spec['validation_dir']
         val_args.data_path = str(Path(spec['validation_dir'])/'train.json')

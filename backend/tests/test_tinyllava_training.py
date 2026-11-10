@@ -11,7 +11,7 @@ TEMP = tempfile.TemporaryDirectory(dir='/data/HxProject/training/platform/tmp')
 os.environ['DATABASE_URL'] = 'sqlite+aiosqlite:///' + str(Path(TEMP.name)/'test.db')
 os.environ['TRAINING_RUNS_ROOT'] = TEMP.name
 from app.services.tinyllava_runner import validate_config, DEFAULTS, latest_run, request_stop, retry
-from app.services.tinyllava_data import inspect_zip, inspect_dataset
+from app.services.tinyllava_data import inspect_zip, inspect_dataset, normalize_unpacked_dataset
 from app.services.training_gpu import gpu_lease
 from app.database import init_db, async_session
 from app.models import Task, TrainingRun
@@ -37,6 +37,48 @@ class DatasetValidation(unittest.TestCase):
     def test_missing_image_and_roles(self):
         with self.assertRaises(ValueError): inspect_zip(self.archive({'image':'images/missing.png'}))
         with self.assertRaises(ValueError): inspect_zip(self.archive({'conversations':[{'from':'gpt','value':'x'}]}))
+    def test_llava_relative_image_is_resolved_under_images(self):
+        path=Path(TEMP.name)/'llava.zip'
+        sample={'id':'000000033471','image':'coco/train2017/000000033471.jpg','conversations':[
+            {'from':'human','value':'<image>\nWhat color?'},{'from':'gpt','value':'White and red.'}]}
+        with zipfile.ZipFile(path,'w') as z:
+            z.writestr('train.json',json.dumps([sample]))
+            z.writestr('images/coco/train2017/000000033471.jpg',b'jpeg-bytes')
+        samples=inspect_zip(path)
+        self.assertEqual(samples[0]['image'],'images/coco/train2017/000000033471.jpg')
+        dest=Path(TEMP.name)/'llava-unpacked'
+        inspect_zip(path,dest)
+        saved=json.loads((dest/'train.json').read_text())
+        self.assertEqual(saved[0]['image'],'images/coco/train2017/000000033471.jpg')
+        self.assertTrue((dest/'images/coco/train2017/000000033471.jpg').is_file())
+    def test_image_basename_match_inside_images(self):
+        path=Path(TEMP.name)/'basename.zip'
+        sample={'id':'000000033471','image':'coco/train2017/000000033471.jpg','conversations':[
+            {'from':'human','value':'<image>\nWhat color?'},{'from':'gpt','value':'White and red.'}]}
+        with zipfile.ZipFile(path,'w') as z:
+            z.writestr('train.json',json.dumps([sample]))
+            z.writestr('images/000000033471.jpg',b'jpeg-bytes')
+        self.assertEqual(inspect_zip(path)[0]['image'],'images/000000033471.jpg')
+    def test_unpacked_dataset_rewrites_llava_image_paths(self):
+        root=Path(TEMP.name)/'unpacked-llava'
+        image=root/'images/coco/train2017/000000033471.jpg'
+        image.parent.mkdir(parents=True)
+        image.write_bytes(b'jpeg-bytes')
+        sample={'id':'000000033471','image':'coco/train2017/000000033471.jpg','conversations':[
+            {'from':'human','value':'<image>\nWhat color?'},{'from':'gpt','value':'White and red.'}]}
+        (root/'train.json').write_text(json.dumps([sample]))
+        samples=normalize_unpacked_dataset(root)
+        self.assertEqual(samples[0]['image'],'images/coco/train2017/000000033471.jpg')
+        self.assertEqual(json.loads((root/'train.json').read_text())[0]['image'],'images/coco/train2017/000000033471.jpg')
+    def test_ambiguous_image_basename_is_rejected(self):
+        path=Path(TEMP.name)/'ambiguous.zip'
+        sample={'id':'000000033471','image':'coco/train2017/000000033471.jpg','conversations':[
+            {'from':'human','value':'<image>\nWhat color?'},{'from':'gpt','value':'White and red.'}]}
+        with zipfile.ZipFile(path,'w') as z:
+            z.writestr('train.json',json.dumps([sample]))
+            z.writestr('images/a/000000033471.jpg',b'one')
+            z.writestr('images/b/000000033471.jpg',b'two')
+        with self.assertRaises(ValueError): inspect_zip(path)
     def test_config_rejects_unsupported_and_nonfinite(self):
         self.assertEqual(validate_config({}),DEFAULTS)
         for raw in ({'quantization_bits':4},{'learning_rate':float('nan')},
