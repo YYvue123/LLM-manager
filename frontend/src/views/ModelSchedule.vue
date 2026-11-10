@@ -71,7 +71,12 @@
             <el-button v-if="userStore.hasPermission('schedule:view')" type="primary" :loading="scheduleLoading" @click="runSchedule">调度</el-button>
           </div>
           <div v-if="gpuLoad != null" class="gpu-load">
-            <template v-if="gpuLoad.available">当前 GPU：平均利用率 <strong>{{ gpuLoad.avg_utilization }}%</strong>，共 {{ gpuLoad.gpu_count }} 张卡</template><span v-else>GPU 监控暂不可用</span>
+            <template v-if="gpuLoad.available">
+              <span v-for="(load, vendor) in gpuLoad.vendors" :key="vendor" class="gpu-vendor-load">
+                {{ vendor === 'ascend' ? '昇腾 NPU' : 'NVIDIA GPU' }} {{ load.gpu_count }} 张 ·
+                <strong>{{ load.avg_utilization == null ? '利用率未知' : `${load.avg_utilization}%` }}</strong>
+              </span>
+            </template><span v-else>GPU / NPU 监控暂不可用</span>
           </div>
           <el-table v-if="scheduleResult" :data="scheduleResult.candidates" stripe class="result-table">
             <el-table-column prop="model_type" label="类型" width="100">

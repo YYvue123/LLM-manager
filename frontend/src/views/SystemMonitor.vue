@@ -131,7 +131,7 @@
       <!-- GPU -->
       <el-card class="section-card" shadow="hover">
         <template #header>
-          <span>NVIDIA GPU</span>
+          <span>NVIDIA GPU / 昇腾 NPU</span>
           <el-tag v-if="stats.gpu?.mock" type="warning" size="small">Mock</el-tag>
           <el-tag v-else-if="stats.gpu?.available" type="success" size="small">{{ stats.gpu.gpus?.length || 0 }} 块</el-tag>
           <el-tag v-else type="info" size="small">未检测到</el-tag>
@@ -139,8 +139,8 @@
         <p v-if="stats.gpu?.mock && stats.gpu?.mock_reason" class="gpu-hint">{{ stats.gpu.mock_reason }}</p>
         <p v-else-if="stats.gpu?.error" class="gpu-hint gpu-hint--error">{{ stats.gpu.error }}</p>
         <div v-if="stats.gpu?.gpus?.length" class="gpu-grid">
-          <div v-for="g in stats.gpu.gpus" :key="g.index" class="gpu-card">
-            <div class="gpu-name">GPU {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></div>
+          <div v-for="g in stats.gpu.gpus" :key="`${g.vendor || 'nvidia'}-${g.index}`" class="gpu-card">
+            <div class="gpu-name">{{ g.vendor === 'ascend' ? 'NPU' : 'GPU' }} {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></div>
             <div class="gpu-metric">
               <div class="gpu-metric-heading"><span>整卡显存占用</span><strong>{{ gpuMemoryPercent(g) }}%</strong></div>
               <el-progress :percentage="gpuMemoryPercent(g)" :stroke-width="8" :show-text="false" />
@@ -158,7 +158,7 @@
             </div>
           </div>
         </div>
-        <div v-else class="empty-hint">无 NVIDIA GPU 或 nvidia-smi 不可用</div>
+        <div v-else class="empty-hint">暂无本机 NVIDIA GPU 或昇腾 NPU 数据</div>
       </el-card>
 
       <!-- 传感器 (温度/风扇) -->

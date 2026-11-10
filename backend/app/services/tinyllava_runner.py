@@ -1,5 +1,6 @@
 """Validated configuration and durable enqueue/control operations."""
 import json
+import socket
 import zipfile
 from pathlib import Path
 from fastapi import HTTPException
@@ -32,10 +33,17 @@ async def enqueue(db, data, current):
         model_spec = resolve_source(base.source_path if data.source_type=='base' else base.path)
     except (ValueError, OSError, KeyError) as exc:
         raise HTTPException(400, str(exc)) from exc
+    from app.services.device_info import get_ascend_info, is_local_compute_host
+
+    vendor = 'ascend' if base.hardware_type == 'ascend' else 'nvidia'
     node = await db.get(ComputeNode, data.assigned_node_id) if data.assigned_node_id else await db.scalar(
-        select(ComputeNode).where(ComputeNode.host == settings.TRAINING_NODE_HOST, ComputeNode.status == 'online').limit(1))
-    if not node or node.host != settings.TRAINING_NODE_HOST or node.status != 'online':
-        raise HTTPException(400, 'Select the local Ubuntu training node')
+        select(ComputeNode).where(ComputeNode.vendor == vendor, ComputeNode.status == 'online',
+            ComputeNode.host.in_([settings.TRAINING_NODE_HOST, socket.gethostname(), '', 'localhost', '127.0.0.1', '::1']))
+        .order_by(case((ComputeNode.host == settings.TRAINING_NODE_HOST, 0), else_=1), ComputeNode.id).limit(1))
+    if not node or not is_local_compute_host(node.host) or node.status != 'online' or node.vendor != vendor:
+        raise HTTPException(400, '请选择与模型硬件类型匹配的本机在线训练节点')
+    if vendor == 'ascend' and not (settings.ASCEND_TRAIN_PYTHON and settings.ASCEND_SERVING_PYTHON):
+        raise HTTPException(503, '请先配置昇腾训练和导出验证 Python 环境')
     indexes = list(data.assigned_gpu_indexes or [])
     if (indexes and len(indexes) != data.gpu_count) or len(set(indexes)) != len(indexes) or any(type(i) is not int or i < 0 or i >= node.device_count for i in indexes):
         raise HTTPException(400, 'Select the requested number of distinct valid GPUs')
@@ -47,8 +55,19 @@ async def enqueue(db, data, current):
         indexes = resolve_gpu_indexes([], count=data.gpu_count, device_count=node.device_count or 0, used=used)
         if len(indexes) != data.gpu_count:
             raise HTTPException(400, 'Not enough free GPUs on the training node')
+    ascend_devices = None
+    if vendor == 'ascend':
+        info = await get_ascend_info(allow_mock=False)
+        cards = {card['index']: card for card in info['gpus']}
+        if not info['available']:
+            raise HTTPException(503, info.get('error') or '无法读取本机昇腾设备')
+        if any(index not in cards for index in indexes):
+            raise HTTPException(400, '选中的昇腾卡位已变化，请同步真实节点后重试')
+        ascend_devices = {str(index): cards[index]['runtime_index'] for index in indexes}
     try:
         cfg = validate_config(data.training_config or {})
+        if vendor == 'ascend' and cfg['training_recipe'] == 'qlora_int8':
+            raise ValueError('昇腾训练支持 BF16，当前 int8 QLoRA 配方依赖 NVIDIA')
         if cfg['training_recipe']=='qlora_int8' and data.gpu_count!=1:
             raise ValueError('QLoRA int8 currently supports one GPU per task')
         archive = Path(ds.file_path).resolve()
@@ -74,10 +93,12 @@ async def enqueue(db, data, current):
             raise ValueError('Select steps or epoch evaluation for the validation dataset')
     except (ValueError, OSError, zipfile.BadZipFile, KeyError) as exc:
         raise HTTPException(400, str(exc)) from exc
-    snapshot = dict(**model_spec,
+    snapshot = dict(**model_spec, vendor=vendor,
         dataset=str(archive), dataset_id=ds.id, dataset_version=ds.version, training=cfg, validation=str(validation) if validation else None,
         val_dataset_id=data.val_dataset_id,
         requested_gpu=indexes[0] if indexes else None, requested_gpus=indexes, gpu_count=data.gpu_count)
+    if ascend_devices is not None:
+        snapshot['ascend_devices'] = ascend_devices
     task = Task(name=data.name, base_model_id=base.id if data.source_type=='base' else base.parent_base_id,
         parent_model_id=base.id if data.source_type=='finetuned' else None, source_name=base.name,
         dataset_id=ds.id, val_dataset_id=data.val_dataset_id, experiment_id=data.experiment_id, gpu_count=data.gpu_count, created_by=current.id,

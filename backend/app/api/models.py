@@ -5,6 +5,7 @@ import subprocess
 import asyncio
 import tempfile
 import zipfile
+import httpx
 from datetime import datetime
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -347,6 +348,7 @@ async def list_all_models(
             "lineage": m.lineage,
             "size_gb": _round_size_gb(m.size_gb),
             "deployed": bool(m.deployed),
+            "hardware_type": m.hardware_type or "nvidia",
         }
         for m in items
     ]
@@ -385,9 +387,9 @@ async def sync_real_models(
             model.lineage = item["lineage"]
             model.vram_gb = item["vram_gb"]
             model.quantization_type = item["quantization_type"]
-            model.hardware_type = item["hardware_type"]
-            model.serving_name = item["serving_name"]
-            model.deploy_config_json = json.dumps(item["deploy_config"])
+            if not model.deployed:
+                model.serving_name = item["serving_name"]
+                model.deploy_config_json = json.dumps(item["deploy_config"])
         synced += 1
     base_models = await db.execute(select(BaseModelRecord))
     for base in base_models.scalars().all():
@@ -426,8 +428,9 @@ async def sync_real_models(
             model.hardware_type = base.hardware_type
             model.capability_tags = base.capability_tags
             model.scenario_tags = base.scenario_tags
-            model.serving_name = getattr(base, "serving_name", "") or ""
-            model.deploy_config_json = getattr(base, "deploy_config_json", "{}") or "{}"
+            if not model.deployed:
+                model.serving_name = getattr(base, "serving_name", "") or ""
+                model.deploy_config_json = getattr(base, "deploy_config_json", "{}") or "{}"
         synced += 1
     try:
         loaded = await get_loaded_models()
@@ -885,6 +888,16 @@ async def deploy_model(
         raise HTTPException(403, "无权限")
     if m.deployed:
         raise HTTPException(400, "模型已部署")
+    from app.services.device_info import is_local_compute_host
+
+    vendor = "ascend" if m.hardware_type == "ascend" else "nvidia"
+    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
+    if vendor == "ascend" and not worker:
+        raise HTTPException(503, "未配置昇腾 Xinference worker")
+    if vendor == "nvidia" and settings.ASCEND_XINFERENCE_WORKER and not worker:
+        raise HTTPException(503, "共享 Xinference supervisor 时请配置 NVIDIA worker，以固定部署厂商")
+    if worker and settings.ASCEND_XINFERENCE_WORKER == settings.NVIDIA_XINFERENCE_WORKER:
+        raise HTTPException(503, "昇腾和 NVIDIA 必须配置不同的 Xinference worker")
     node_id = body.node_id if body else None
     prompt_template_id = body.prompt_template_id if body else None
     gpu_indexes = list(body.gpu_indexes) if body and body.gpu_indexes else []
@@ -900,6 +913,10 @@ async def deploy_model(
         node = nr.scalar_one_or_none()
         if not node:
             raise HTTPException(400, "所选算力节点不存在或非在线状态")
+        if (node.vendor or "nvidia") != vendor:
+            raise HTTPException(400, "所选节点厂商与模型硬件类型不匹配")
+        if worker and not is_local_compute_host(node.host):
+            raise HTTPException(400, "请选择与执行 worker 对应的本机算力节点")
         deployed_node_id = node.id
         if gpu_indexes:
             valid_max = (node.device_count or 0) - 1
@@ -914,15 +931,21 @@ async def deploy_model(
                 select(ComputeNode).where(
                     ComputeNode.host == settings.TRAINING_NODE_HOST,
                     ComputeNode.status == "online",
+                    ComputeNode.vendor == vendor,
                 ).limit(1)
             )
         ).scalar_one_or_none()
         if node is None:
-            node = (
-                await db.execute(select(ComputeNode).where(ComputeNode.status == "online").order_by(ComputeNode.id).limit(1))
-            ).scalar_one_or_none()
+            nodes = (await db.scalars(select(ComputeNode).where(
+                ComputeNode.status == "online", ComputeNode.vendor == vendor,
+            ).order_by(ComputeNode.id))).all()
+            node = next((item for item in nodes if not worker or is_local_compute_host(item.host)), None)
         if node:
             deployed_node_id = node.id
+    if worker and not node:
+        raise HTTPException(409, "请先同步相应厂商的本机算力节点")
+    if worker and len(gpu_indexes) > 1:
+        raise HTTPException(400, "当前部署仅支持单卡")
     deploy_config = _parse_json_obj(getattr(m, "deploy_config_json", None))
     if m.task_id:
         from app.models import TrainingRun, TrainingExport
@@ -935,7 +958,8 @@ async def deploy_model(
             from pathlib import Path
             artifact = json.loads((Path(export.output_path) / 'artifact.json').read_text())
             expected = artifact['deploy_config']
-            if {k:v for k,v in deploy_config.items() if k not in {'gpu_idx', 'gpu_memory_utilization'}} != {k:v for k,v in expected.items() if k not in {'gpu_idx', 'gpu_memory_utilization'}}:
+            runtime_keys = {'gpu_idx', 'gpu_memory_utilization', 'placement_vendor'}
+            if {k:v for k,v in deploy_config.items() if k not in runtime_keys} != {k:v for k,v in expected.items() if k not in runtime_keys}:
                 raise HTTPException(409, 'Serving configuration no longer matches the verified artifact')
     if not deploy_config:
         deploy_config = infer_deploy_config_for_path(m.path, fallback_name=m.name)
@@ -973,7 +997,12 @@ async def deploy_model(
         gpu_indexes = [0]
     try:
         import asyncio
-        deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
+        if worker:
+            deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config, vendor)
+            deploy_config["placement_vendor"] = vendor
+        else:
+            deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
+            deploy_config.pop("placement_vendor", None)
     except HTTPException:
         raise
     except subprocess.CalledProcessError as exc:
@@ -1023,11 +1052,29 @@ async def undeploy_model(
     if scope == "own" and getattr(m, "created_by", None) != current.id:
         raise HTTPException(403, "无权限")
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid")
+    placement = _parse_json_obj(m.deploy_config_json).get("placement_vendor")
     if serving_name:
         try:
-            undeploy_model_via_runner(serving_name)
+            if placement:
+                import asyncio
+                from app.services.worker_serving import stop_worker_model
+                from app.services.training_gpu import gpu_lease, wait_gpu_released
+
+                indexes = _parse_int_list(m.deployed_gpu_indexes)
+                if indexes:
+                    with gpu_lease(indexes[0], placement):
+                        await asyncio.to_thread(stop_worker_model, serving_name)
+                        released = await asyncio.to_thread(wait_gpu_released, indexes[0], vendor=placement)
+                        if not released:
+                            raise RuntimeError("服务已停止，但设备释放状态暂无法确认")
+                else:
+                    await asyncio.to_thread(stop_worker_model, serving_name)
+            else:
+                undeploy_model_via_runner(serving_name)
         except subprocess.CalledProcessError as exc:
             raise HTTPException(500, exc.stderr or exc.stdout or "停止部署失败") from exc
+        except (RuntimeError, httpx.HTTPError, OSError) as exc:
+            raise HTTPException(502, str(exc)) from exc
     m.deployed = 0
     m.endpoint = ""
     m.deployed_node_id = None

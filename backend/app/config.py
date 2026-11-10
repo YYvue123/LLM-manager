@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     GPU_ALLOW_MOCK: bool = False
     # 可选：显式指定 nvidia-smi 路径（systemd 下 PATH 不含 /usr/bin 时可设 /usr/bin/nvidia-smi）
     NVIDIA_SMI_PATH: str = ""
+    NPU_SMI_PATH: str = ""
+    ASCEND_TRAIN_PYTHON: str = ""
+    ASCEND_SERVING_PYTHON: str = ""
+    ASCEND_XINFERENCE_WORKER: str = ""
+    NVIDIA_XINFERENCE_WORKER: str = ""
     ROUTING_BUFFERED_STREAM_PREFIXES: str = "tinyllava-qwen"
     ROUTING_MAX_INFLIGHT_PER_MODEL: int = 4
     ROUTING_REQUEST_TIMEOUT_SECONDS: int = 180

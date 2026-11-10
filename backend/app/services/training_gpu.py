@@ -20,11 +20,12 @@ def _smi():
     return settings.NVIDIA_SMI_PATH or '/usr/bin/nvidia-smi'
 
 @contextmanager
-def gpu_lease(index):
+def gpu_lease(index, vendor="nvidia"):
     import fcntl
     root = Path(settings.TRAINING_RUNS_ROOT) / 'locks'
     root.mkdir(parents=True, exist_ok=True)
-    with (root / f'gpu-{int(index)}.lock').open('a') as handle:
+    prefix = 'npu' if vendor == 'ascend' else 'gpu'
+    with (root / f'{prefix}-{int(index)}.lock').open('a') as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -34,7 +35,11 @@ def gpu_lease(index):
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
-def free_gpus():
+def free_gpus(vendor="nvidia"):
+    if vendor == "ascend":
+        from app.services.ascend_device import ascend_device_idle, read_ascend_devices
+
+        return [card["index"] for card in read_ascend_devices() if ascend_device_idle(card)]
     command = _smi()
     result = subprocess.run([command, '--query-gpu=index,memory.used,memory.total',
         '--format=csv,noheader,nounits'], capture_output=True, text=True, check=True, timeout=10)
@@ -78,11 +83,12 @@ def gpu_is_free(index, memory_threshold_mb=BUSY_MEMORY_MB):
     idx = int(index)
     return gpu_memory_used_mb().get(idx, 0) < memory_threshold_mb and not gpu_compute_apps().get(idx)
 
-def wait_gpu_released(index, timeout=20, interval=1.0):
+def wait_gpu_released(index, timeout=20, interval=1.0, vendor="nvidia"):
     deadline = time.monotonic() + timeout
     while True:
         try:
-            if gpu_is_free(index):
+            idle = index in free_gpus(vendor) if vendor == "ascend" else gpu_is_free(index)
+            if idle:
                 return True
         except Exception:
             return False
@@ -113,3 +119,14 @@ def assert_gpu_runtime_free(index):
     except Exception:
         return
     raise GpuBusyError(f'GPU {index} 显存仍被占用，请先停止该卡上的模型后再部署')
+
+
+def ascend_runtime_indexes(indexes, expected_devices=None):
+    from app.services.ascend_device import ascend_device_idle, read_ascend_devices
+
+    available = {card["index"]: card["runtime_index"] for card in read_ascend_devices() if ascend_device_idle(card)}
+    if any(index not in available for index in indexes):
+        raise GpuBusyError("所选昇腾 NPU 忙碌、离线或无法确认设备状态")
+    if expected_devices is not None and any(expected_devices.get(str(index)) != available[index] for index in indexes):
+        raise GpuBusyError("昇腾设备编号已变化，请同步真实节点并重新提交任务")
+    return [available[index] for index in indexes]

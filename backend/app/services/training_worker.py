@@ -17,7 +17,7 @@ from app.database import async_session, init_db
 from app.models import Task, TrainingRun, TrainingExport, Notification
 from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
 from app.services import tinyllava_data
-from app.services.training_gpu import gpu_lease, free_gpus
+from app.services.training_gpu import ascend_runtime_indexes, gpu_lease, free_gpus
 
 REPO = Path(__file__).resolve().parents[3]
 STOP = False
@@ -170,19 +170,26 @@ async def execute(run_id, gpus):
             spec['validation_sha256']=hashlib.sha256(val_archive.read_bytes()).hexdigest()
         spec.update(dataset_sha256=digest.hexdigest(), dataset_dir=str(folder/'dataset'),
                     output=str(folder/'output'), gpu=gpu, gpus=gpus, run_id=run_id)
+        ascend = spec.get('vendor') == 'ascend'
+        if ascend:
+            spec['runtime_gpus'] = await asyncio.to_thread(ascend_runtime_indexes, gpus, spec.get('ascend_devices'))
+        python = settings.ASCEND_TRAIN_PYTHON if ascend else settings.TINYLLAVA_TRAIN_PYTHON
         installation = json.loads((REPO/'training/tinyllava/installation.json').read_text())
         (folder/'manifest.json').write_text(json.dumps({'configuration':spec,'installation':installation},indent=2))
         config_path = folder/'config.json'
         config_path.write_text(json.dumps(spec,indent=2))
-        command = [settings.TINYLLAVA_TRAIN_PYTHON, '-m', 'torch.distributed.run',
+        command = [python, '-m', 'torch.distributed.run',
             '--standalone',f'--nproc_per_node={len(gpus)}',str(REPO/'training/tinyllava/train_entry.py'),
             '--config',str(config_path)]
         env = dict(os.environ)
         cache = folder/'cache'; cache.mkdir()
         for key in ('TMPDIR','HF_HOME','TORCH_EXTENSIONS_DIR','XDG_CACHE_HOME'):
             target=cache/key.lower(); target.mkdir(); env[key]=str(target)
-        env.update(CUDA_VISIBLE_DEVICES=','.join(map(str,gpus)), NCCL_P2P_DISABLE='1', NCCL_IB_DISABLE='1',
-            HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONUNBUFFERED='1', WANDB_DISABLED='true')
+        if ascend:
+            env['ASCEND_RT_VISIBLE_DEVICES'] = ','.join(map(str, spec['runtime_gpus']))
+        else:
+            env.update(CUDA_VISIBLE_DEVICES=','.join(map(str,gpus)), NCCL_P2P_DISABLE='1', NCCL_IB_DISABLE='1')
+        env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONUNBUFFERED='1', WANDB_DISABLED='true')
         stage = 'training'
         log = folder/'stdout.log'
         async with async_session() as db:
@@ -261,23 +268,32 @@ async def main():
                 async with async_session() as db:
                     pending=(await db.scalars(select(TrainingRun).where(TrainingRun.status=='pending',TrainingRun.cancel_requested==False).order_by(TrainingRun.id))).all()
                 async with async_session() as db:
-                    exports=(await db.scalars(select(TrainingExport).where(TrainingExport.status=='pending',
-                        TrainingExport.cancel_requested==False).order_by(TrainingExport.id))).all()
+                    exports=(await db.execute(select(TrainingExport, TrainingRun.config_json)
+                        .join(TrainingRun, TrainingRun.id == TrainingExport.run_id)
+                        .where(TrainingExport.status=='pending', TrainingExport.cancel_requested==False)
+                        .order_by(TrainingExport.id))).all()
                 ran=False
-                for run, is_export in [(e, True) for e in exports] + [(t, False) for t in pending]:
-                    spec={} if is_export else json.loads(run.config_json)
+                work = [(export, config, True) for export, config in exports]
+                work.extend((run, run.config_json, False) for run in pending)
+                for run, config, is_export in work:
+                    spec=json.loads(config)
+                    vendor=spec.get('vendor', 'nvidia')
                     requested=([run.gpu_index] if run.gpu_index is not None else []) if is_export else spec.get('requested_gpus', [spec['requested_gpu']] if spec.get('requested_gpu') is not None else [])
                     count=1 if is_export else spec.get('gpu_count',1)
-                    available=free_gpus()
+                    try:
+                        available=await asyncio.to_thread(free_gpus, vendor)
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        continue
                     selected=requested or available[:count]
                     if len(selected)!=count or not set(selected).issubset(available):
                         continue
                     with ExitStack() as stack:
                         try:
-                            for gpu in sorted(selected): stack.enter_context(gpu_lease(gpu))
-                        except RuntimeError:
+                            for gpu in sorted(selected): stack.enter_context(gpu_lease(gpu, vendor))
+                            if not set(selected).issubset(await asyncio.to_thread(free_gpus, vendor)):
+                                continue
+                        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
                             continue
-                        if not set(selected).issubset(free_gpus()): continue
                         if is_export: await execute_export(run.id,selected[0],lambda: STOP)
                         else: await execute(run.id,selected)
                         ran=True

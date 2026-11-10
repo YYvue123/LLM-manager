@@ -255,7 +255,7 @@
 | GET/POST/PATCH/DELETE | `/api/compute-nodes` | 算力节点 CRUD；列表/详情返回 `gpu_total`、`gpu_used`、`gpu_used_indexes`、`active_task_count`、`deployed_model_count`、`active_tasks`、`deployed_models` |
 | GET | `/api/compute-nodes/options` | 节点下拉选项（含 `gpu_used`、`gpu_used_indexes`，供前端选具体 GPU） |
 | GET | `/api/compute-nodes/{id}` | 节点详情，额外返回 `gpus: [{index, in_use, assignments}]` |
-| GET | `/api/compute-nodes/{id}/stats` | 节点设备实时状态（nvidia-smi / npu-smi，无硬件时 Mock） |
+| GET | `/api/compute-nodes/{id}/stats` | 按厂商采集本机 GPU / NPU 状态。远程节点和采集失败时返回不可用 |
 | GET | `/api/compute-nodes/{id}/gpu-usage` | 节点每张 GPU 的占用聚合：`{ device_count, gpu_used_indexes, gpus, active_tasks, deployed_models }`；前端"选具体 GPU"使用 |
 
 ---

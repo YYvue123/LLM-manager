@@ -188,7 +188,7 @@ def scan_base_model_candidates() -> list[dict[str, Any]]:
             "description": _infer_description(model),
             "vram_gb": _default_vram_gb(size_gb, quantization),
             "quantization_type": "" if quantization == "none" else quantization,
-            "hardware_type": "nvidia",
+            "hardware_type": "ascend" if model.get("hardware_type") == "ascend" else "nvidia",
             "serving_name": str(model.get("model_uid") or ""),
             "deploy_config": _build_deploy_config(model),
             "exists": exists,
@@ -462,7 +462,31 @@ def _reraise_failed_deploy(model_config: dict[str, Any], exc: BaseException) -> 
     raise RuntimeError(detail) from exc
 
 
-def deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
+def deploy_model_via_runner(model_config: dict[str, Any], vendor="nvidia") -> dict[str, Any]:
+    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
+    if vendor == "ascend" and not worker:
+        raise RuntimeError("未配置昇腾 Xinference worker")
+    if worker:
+        from app.services.training_gpu import (
+            GpuBusyError, GpuReservedError, ascend_runtime_indexes, assert_gpu_runtime_free,
+            gpu_lease,
+        )
+        from app.services.worker_serving import launch_worker_model
+        from fastapi import HTTPException
+
+        index = int(model_config["gpu_idx"])
+        try:
+            with gpu_lease(index, vendor):
+                if vendor == "ascend":
+                    runtime_index = ascend_runtime_indexes([index])[0]
+                else:
+                    assert_gpu_runtime_free(index)
+                    runtime_index = index
+                return launch_worker_model(model_config, worker, runtime_index)
+        except (GpuBusyError, GpuReservedError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, ValueError, subprocess.SubprocessError, httpx.HTTPError) as exc:
+            raise RuntimeError(str(exc)) from exc
     if settings.TRAINING_BACKEND == 'tinyllava':
         from app.services.training_gpu import GpuBusyError, GpuReservedError, assert_gpu_runtime_free, gpu_lease
         from fastapi import HTTPException
@@ -550,25 +574,25 @@ def undeploy_model_via_runner(model_uid: str) -> dict[str, Any]:
             pass
 
 
-async def discover_local_node() -> dict[str, Any]:
-    from app.services.device_info import get_device_info
+async def discover_local_node() -> list[dict[str, Any]]:
+    from app.services.device_info import get_local_device_groups
 
-    info = await get_device_info(vendor="nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None)
-    if not info.get("available"):
-        raise RuntimeError(info.get("error") or "未检测到真实 NVIDIA GPU")
-    gpus = info.get("gpus", [])
-    labels = sorted({str(g.get("name") or "").strip() for g in gpus if g.get("name")})
-    vram_per_device = None
-    if gpus and gpus[0].get("memory_total_mb") is not None:
-        vram_per_device = round(float(gpus[0]["memory_total_mb"]) / 1024, 1)
-    return {
-        "name": f"{socket.gethostname()}-gpu-node",
-        "host": socket.gethostname(),
-        "port": 10003,
-        "vendor": "nvidia",
-        "device_count": len(gpus),
-        "labels": labels,
-        "status": "online",
-        "capacity": {"vram_per_device_gb": vram_per_device, "xinference_endpoint": xinference_endpoint()},
-        "last_heartbeat_at": None,
-    }
+    host = socket.gethostname()
+    nodes = []
+    for info in await get_local_device_groups():
+        if not info["available"]:
+            continue
+        gpus = info["gpus"]
+        vendor = info["vendor"]
+        total = gpus[0].get("memory_total_mb")
+        nodes.append({
+            "name": f"{host}-{'gpu' if vendor == 'nvidia' else 'npu'}-node",
+            "host": host, "port": 10003, "vendor": vendor, "device_count": len(gpus),
+            "labels": sorted({gpu["name"] for gpu in gpus if gpu.get("name")}),
+            "status": "online",
+            "capacity": {
+                "vram_per_device_gb": round(total / 1024, 1) if total else None,
+                "xinference_endpoint": xinference_endpoint(),
+            },
+        })
+    return nodes

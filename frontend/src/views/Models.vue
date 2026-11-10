@@ -333,7 +333,7 @@
         <el-form label-width="100px">
           <el-form-item label="算力节点">
             <el-select v-model="deployNodeId" placeholder="不指定则使用默认（网关按可用节点路由）" clearable style="width: 100%" @change="onDeployNodeChange">
-              <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
+              <el-option v-for="n in computeNodeOptions.filter((node) => (node.vendor || 'nvidia') === (deployTarget.hardware_type || 'nvidia'))" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
             </el-select>
           </el-form-item>
           <el-form-item v-if="deployNodeId" label="指定 GPU">
@@ -344,9 +344,9 @@
                   v-for="g in deployNodeGpus"
                   :key="g.index"
                   :label="g.index"
-                  :disabled="g.in_use && !deployGpuIndexes.includes(g.index)"
+                  :disabled="!deployGpuIndexes.includes(g.index) && (g.in_use || deployGpuIndexes.length >= 1)"
                 >
-                  GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
+                  {{ deployTarget.hardware_type === 'ascend' ? 'NPU' : 'GPU' }}{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
                   <span v-if="g.memory_total_mb" class="gpu-used-hint"> {{ gpuMemoryShort(g) }}</span>
                 </el-checkbox>
               </el-checkbox-group>

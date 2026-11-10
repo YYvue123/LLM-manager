@@ -11,6 +11,7 @@ import logging
 import random
 import re
 import shutil
+import subprocess
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -266,18 +267,18 @@ def _nvidia_mock(reason: str = "") -> dict[str, Any]:
 
 
 async def get_ascend_info(allow_mock: bool = True) -> dict[str, Any]:
-    """
-    获取华为昇腾 NPU 信息。有 npu-smi 则返回真实数据；否则当 allow_mock=True 时返回 Mock。
-    """
-    # 真实采集：可在此调用 npu-smi 或厂商 API，返回与 NVIDIA 同构的 gpus 列表
+    from app.services.ascend_device import read_ascend_devices
+
     try:
-        # 预留：proc = await asyncio.create_subprocess_exec("npu-smi", ...)
-        pass
-    except Exception:
-        pass
-    if allow_mock:
-        return _ascend_mock()
-    return {"gpus": [], "available": False, "vendor": "ascend"}
+        gpus = await asyncio.to_thread(read_ascend_devices)
+        return {"gpus": gpus, "available": True, "vendor": "ascend"}
+    except FileNotFoundError as exc:
+        if allow_mock:
+            return _ascend_mock()
+        error = str(exc)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        error = str(exc)
+    return {"gpus": [], "available": False, "vendor": "ascend", "error": error}
 
 
 def _ascend_mock() -> dict[str, Any]:
@@ -312,4 +313,37 @@ async def get_device_info(
     """
     if vendor == "ascend":
         return await get_ascend_info(allow_mock=allow_mock)
-    return await get_nvidia_gpu_info(allow_mock=allow_mock, nvidia_smi_path=nvidia_smi_path)
+    if vendor == "nvidia":
+        return await get_nvidia_gpu_info(allow_mock=allow_mock, nvidia_smi_path=nvidia_smi_path)
+    return {"gpus": [], "available": False, "vendor": vendor, "error": "Unsupported device vendor"}
+
+
+def is_local_compute_host(host: str | None) -> bool:
+    import socket
+    from app.config import settings
+
+    return (host or "").strip().lower() in {
+        "", "localhost", "127.0.0.1", "::1", socket.gethostname().lower(),
+        settings.TRAINING_NODE_HOST.lower(),
+    }
+
+
+async def get_local_device_groups():
+    from app.config import settings
+
+    return await asyncio.gather(
+        get_device_info("nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None),
+        get_device_info("ascend", allow_mock=False),
+    )
+
+
+async def get_local_device_info(allow_mock=False):
+    nvidia, ascend = await get_local_device_groups()
+    if not nvidia["available"] and not ascend["available"]:
+        if allow_mock and nvidia.get("error") == "nvidia-smi not found" and ascend.get("error") == "npu-smi not found":
+            return _nvidia_mock("nvidia-smi 未在 PATH 或常见路径中找到")
+        return {**nvidia, "error": " / ".join(info["error"] for info in (nvidia, ascend) if info.get("error"))}
+    return {
+        **nvidia, "available": True, "error": None,
+        "gpus": [dict(gpu, vendor=group["vendor"]) for group in (nvidia, ascend) for gpu in group["gpus"]],
+    }

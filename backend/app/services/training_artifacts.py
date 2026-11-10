@@ -110,7 +110,8 @@ async def register_model(db, export, run, deploy):
         size_gb=size,training_config=task.training_config,mlflow_metrics=task.mlflow_metrics,
         lineage=f'base:{task.base_model_id}/task:{task.id}/run:{run.id}/export:{export.id}',
         serving_name=deploy['model_uid'],deploy_config_json=json.dumps(deploy),vram_gb=9,
-        hardware_type='nvidia',capability_tags='["qa", "text_generation"]')
+        hardware_type=json.loads(run.config_json).get('vendor', 'nvidia'),
+        capability_tags='["qa", "text_generation"]')
     db.add(model); await db.flush()
     export.model_id=model.id; export.status='completed'; export.heartbeat=datetime.utcnow()
     task.created_model_id=model.id
@@ -160,18 +161,31 @@ async def execute_export(export_id,gpu,should_stop):
             raise RuntimeError('Native artifact verification has not passed')
         from app.services.tinyllava_data import normalize_unpacked_dataset
         image=normalize_unpacked_dataset(run_folder/'dataset')[0].get('image')
-        python=Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/.venv/bin/python'
+        ascend = spec.get('vendor') == 'ascend'
+        runtime_gpu = gpu
+        if ascend:
+            from app.services.training_gpu import ascend_runtime_indexes
+
+            if not settings.ASCEND_SERVING_PYTHON:
+                raise RuntimeError('未配置昇腾导出验证 Python 环境')
+            python = Path(settings.ASCEND_SERVING_PYTHON)
+            runtime_gpu = (await asyncio.to_thread(ascend_runtime_indexes, [gpu], spec.get('ascend_devices')))[0]
+        else:
+            python = Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/.venv/bin/python'
         env=dict(os.environ)
         cache=folder/'cache'; cache.mkdir()
         for key in ('TMPDIR','HF_HOME','FLASHINFER_WORKSPACE_BASE','VLLM_CACHE_ROOT','TORCHINDUCTOR_CACHE_DIR','XDG_CACHE_HOME'):
             path=cache/key.lower(); path.mkdir(); env[key]=str(path)
         env.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONUNBUFFERED='1',
-            CUDA_VISIBLE_DEVICES=str(gpu),PATH=str(python.parent)+os.pathsep+env.get('PATH',''))
+            PATH=str(python.parent)+os.pathsep+env.get('PATH',''))
+        env['ASCEND_RT_VISIBLE_DEVICES' if ascend else 'CUDA_VISIBLE_DEVICES'] = str(runtime_gpu)
         commands=[('converting',[str(python),str(REPO/'training/tinyllava/export_vllm.py'),
             '--source',str(native),'--output',str(folder/'serving')]),
             ('verifying',[str(python),str(REPO/'training/tinyllava/verify_export.py'),
             '--native-report',str(report),'--serving',str(folder/'serving'),
-            *(['--image',str(run_folder/'dataset'/image)] if image else []),'--report',str(folder/'verification.json'),'--gpu',str(gpu)])]
+            *(['--image',str(run_folder/'dataset'/image)] if image else []),
+            '--report',str(folder/'verification.json'),'--gpu',str(runtime_gpu),
+            *(['--vendor', 'ascend'] if ascend else [])])]
         with (folder/'stdout.log').open('wb') as log:
             for stage,command in commands:
                 async with async_session() as db:

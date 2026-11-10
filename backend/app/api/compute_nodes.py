@@ -9,7 +9,7 @@ from pydantic import BaseModel as PydanticBase
 from app.database import get_db
 from app.models import ComputeNode, User, Task, FinetunedModel
 from app.api.deps import require_permission
-from app.services.device_info import get_device_info
+from app.services.device_info import get_device_info, get_local_device_groups, is_local_compute_host
 from app.services.real_model_env import discover_local_node
 from app.services.gpu_eta import estimate_model_release, estimate_task_release
 from app.services.gpu_occupancy import resolve_gpu_indexes
@@ -85,9 +85,10 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
         return out
     node_rows = (await db.execute(select(ComputeNode).where(ComputeNode.id.in_(node_ids)))).scalars().all()
     node_map = {n.id: n for n in node_rows}
-    default_node_id = next((n.id for n in node_rows if (n.host or "") == settings.TRAINING_NODE_HOST), None)
-    if default_node_id is None and node_ids:
-        default_node_id = node_ids[0]
+    default_nodes = {}
+    for node in sorted(node_rows, key=lambda node: (node.host != settings.TRAINING_NODE_HOST, node.id)):
+        if is_local_compute_host(node.host):
+            default_nodes.setdefault(node.vendor or "nvidia", node.id)
 
     tr = await db.execute(
         select(
@@ -142,13 +143,13 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
         select(FinetunedModel.id, FinetunedModel.name, FinetunedModel.version,
                FinetunedModel.endpoint, FinetunedModel.deployed_node_id,
                FinetunedModel.deployed_gpu_indexes, FinetunedModel.deploy_config_json,
-               FinetunedModel.size_gb)
+               FinetunedModel.size_gb, FinetunedModel.hardware_type)
         .where(FinetunedModel.deployed == 1)
         .order_by(FinetunedModel.id)
     )
     pending_models = []
-    for mid, mname, mversion, mendpoint, mnode, mindexes, mconfig, msize in mr.all():
-        node_id = mnode if mnode in out else default_node_id
+    for mid, mname, mversion, mendpoint, mnode, mindexes, mconfig, msize, vendor in mr.all():
+        node_id = mnode if mnode is not None else default_nodes.get(vendor or "nvidia")
         if node_id is None or node_id not in out:
             continue
         preferred = None
@@ -207,26 +208,20 @@ async def _collect_node_usage(db: AsyncSession, node_ids: list[int]) -> dict[int
 
 
 async def _overlay_local_hardware_occupancy(out: dict[int, dict], node_map: dict[int, ComputeNode]) -> None:
-    """Mark leftover nvidia-smi processes so failed deploys cannot look idle."""
+    """Overlay actual device occupancy on the matching local vendor node."""
     from app.services.gpu_occupancy import hardware_busy_assignments, hardware_gpu_stats, merge_hardware_assignments
 
-    hosts = {settings.TRAINING_NODE_HOST, socket.gethostname()}
-    local_nodes = [node for node in node_map.values() if node.id in out and (node.host or "") in hosts]
+    local_nodes = [node for node in node_map.values() if node.id in out and is_local_compute_host(node.host)]
     if not local_nodes:
         return
-    try:
-        info = await get_device_info(
-            vendor="nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None
-        )
-    except Exception:
-        return
-    if not info.get("available") or info.get("mock"):
-        return
-    gpus = info.get("gpus") or []
-    stats = hardware_gpu_stats(gpus)
+    groups = {info["vendor"]: info for info in await get_local_device_groups()}
     for node in local_nodes:
+        info = groups.get(node.vendor or "nvidia", {})
+        gpus = info.get("gpus", [])
+        if node.vendor == "ascend" and not info.get("available"):
+            gpus = [dict(index=index, vendor="ascend") for index in range(node.device_count or 0)]
         merge_hardware_assignments(out[node.id], hardware_busy_assignments(gpus, node.device_count or 0))
-        out[node.id]["device_gpus"] = stats
+        out[node.id]["device_gpus"] = hardware_gpu_stats(gpus)
 
 
 def _summary_from_usage(device_count: int, usage: dict) -> dict:
@@ -347,7 +342,7 @@ async def list_compute_node_options(
 ):
     """下拉选项：仅在线节点，含 GPU 占用情况方便前端按需选择具体 GPU"""
     local_host = socket.gethostname()
-    local_hosts = ["", "localhost", "127.0.0.1", local_host]
+    local_hosts = ["", "localhost", "127.0.0.1", "::1", local_host, settings.TRAINING_NODE_HOST]
     result = await db.execute(
         select(ComputeNode)
         .where(
@@ -359,16 +354,13 @@ async def list_compute_node_options(
         .order_by(ComputeNode.name)
     )
     nodes = result.scalars().all()
+    groups = {info["vendor"]: info for info in await get_local_device_groups()} if nodes else {}
     for node in nodes:
-        try:
-            info = await get_device_info(vendor="nvidia", allow_mock=False)
-            if info.get("available"):
-                actual_count = len(info.get("gpus") or [])
-                if actual_count and node.device_count != actual_count:
-                    node.device_count = actual_count
-                    await db.commit()
-        except Exception:
-            pass
+        info = groups.get(node.vendor or "nvidia", {})
+        if info.get("available") and node.device_count != len(info["gpus"]):
+            node.device_count = len(info["gpus"])
+    if db.dirty:
+        await db.commit()
     usage_map = await _collect_node_usage(db, [n.id for n in nodes])
     out = []
     for n in nodes:
@@ -391,31 +383,31 @@ async def sync_real_compute_nodes(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_permission("compute_node:edit")),
 ):
-    discovered = await discover_local_node()
-    result = await db.execute(select(ComputeNode).where(ComputeNode.host == discovered["host"]))
-    node = result.scalar_one_or_none()
-    if not node:
-        node = ComputeNode(
-            name=discovered["name"],
-            host=discovered["host"],
-            port=discovered["port"],
-            vendor=discovered["vendor"],
-            device_count=discovered["device_count"],
-            labels=json.dumps(discovered["labels"]),
-            status=discovered["status"],
-            capacity=json.dumps(discovered["capacity"]),
-        )
-        db.add(node)
-    else:
+    discovered_nodes = await discover_local_node()
+    if not discovered_nodes:
+        raise HTTPException(503, "未检测到本机 NVIDIA GPU 或昇腾 NPU")
+    for discovered in discovered_nodes:
+        nodes = (await db.scalars(select(ComputeNode).where(
+            ComputeNode.vendor == discovered["vendor"],
+        ).order_by(ComputeNode.id))).all()
+        node = next((item for item in nodes if item.host == discovered["host"]), None)
+        if node is None:
+            node = next((item for item in nodes if is_local_compute_host(item.host)), None)
+        if node is None:
+            node = ComputeNode(host=discovered["host"], vendor=discovered["vendor"])
+            db.add(node)
         node.name = discovered["name"]
         node.port = discovered["port"]
-        node.vendor = discovered["vendor"]
         node.device_count = discovered["device_count"]
         node.labels = json.dumps(discovered["labels"])
         node.status = discovered["status"]
         node.capacity = json.dumps(discovered["capacity"])
     await db.commit()
-    return {"message": "节点同步完成", "device_count": discovered["device_count"], "labels": discovered["labels"]}
+    return {
+        "message": "节点同步完成",
+        "device_count": sum(node["device_count"] for node in discovered_nodes),
+        "labels": sorted({label for node in discovered_nodes for label in node["labels"]}),
+    }
 
 
 @router.get("/{node_id}")
@@ -503,18 +495,12 @@ async def get_compute_node_stats(
     n = result.scalar_one_or_none()
     if not n:
         raise HTTPException(404, "算力节点不存在")
-    import socket
-    from app.config import settings
-    hostname = socket.gethostname()
-    is_local = not n.host or n.host.strip() == "" or n.host.strip() == hostname
-    mock_kw = dict(
-        allow_mock=False,
-        nvidia_smi_path=settings.NVIDIA_SMI_PATH or None,
-    )
-    if is_local:
-        info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
+    if is_local_compute_host(n.host):
+        info = await get_device_info(
+            vendor=n.vendor or "nvidia", allow_mock=False, nvidia_smi_path=settings.NVIDIA_SMI_PATH or None,
+        )
     else:
-        info = await get_device_info(vendor=n.vendor or "nvidia", **mock_kw)
+        info = {"available": False, "error": "远程节点未接入实时采集"}
     usage_map = await _collect_node_usage(db, [n.id])
     assignments = (usage_map.get(n.id) or {}).get("gpu_assignments") or {}
     gpus = []

@@ -107,7 +107,7 @@
               :class="g.busy ? 'is-busy' : 'is-free'"
             >
               <div class="gpu-cell-idx">
-                GPU {{ g.index }}
+                {{ node.vendor === 'ascend' ? 'NPU' : 'GPU' }} {{ g.index }}
                 <span v-if="formatGpuMemory(g)" class="gpu-cell-mem">{{ formatGpuMemory(g) }}</span>
               </div>
               <div v-if="g.memory_total_mb != null" class="gpu-cell-bar">
@@ -158,14 +158,14 @@
       <el-col :xs="24" :lg="8">
         <el-card shadow="hover">
           <template #header>
-            <span>本机 GPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
+            <span>本机 GPU / NPU 使用率</span><span v-if="gpuUsage.mock" class="mock-badge">Mock</span>
           </template>
           <p v-if="gpuUsage.mock && gpuUsage.mock_reason" class="gpu-hint">{{ gpuUsage.mock_reason }}</p>
           <p v-else-if="gpuUsage.error" class="gpu-hint gpu-hint--error">{{ gpuUsage.error }}</p>
           <div v-if="gpuUsage.gpus?.length" class="gpu-gauges">
-            <div v-for="g in gpuUsage.gpus" :key="g.index" class="gpu-item">
+            <div v-for="g in gpuUsage.gpus" :key="`${g.vendor || 'nvidia'}-${g.index}`" class="gpu-item">
               <div class="gpu-heading">
-                <span class="gpu-label">GPU {{ g.index }}</span>
+                <span class="gpu-label">{{ g.vendor === 'ascend' ? 'NPU' : 'GPU' }} {{ g.index }}</span>
               </div>
               <span v-if="g.name" class="gpu-name">{{ g.name }}</span>
               <div class="gpu-memory-heading">
@@ -196,7 +196,7 @@
               </div>
             </div>
           </div>
-          <div v-else class="gpu-empty">暂无 GPU 数据（需本机安装 nvidia-smi）</div>
+          <div v-else class="gpu-empty">暂无本机 GPU 或 NPU 数据</div>
         </el-card>
       </el-col>
     </el-row>
@@ -393,7 +393,7 @@ async function loadData(silent = false) {
     gpuUsage.value = {
       ...g,
       available: Boolean(g?.available) || gpus.length > 0,
-      gpus: enrichGpusFromMatrix(gpus, workbench.value.gpu_matrix)
+      gpus
     }
     lastUpdated.value = new Date()
     await nextTick()
@@ -407,30 +407,6 @@ async function loadData(silent = false) {
 
 async function refresh() {
   await loadData(false)
-}
-
-function enrichGpusFromMatrix(gpus, matrix) {
-  const byIndex = {}
-  for (const node of matrix || []) {
-    for (const cell of node.gpus || []) {
-      const models = (cell.occupants || []).filter((o) => o.kind === 'model')
-      if (!models.length) continue
-      const size = models.reduce((sum, o) => sum + (Number(o.size_gb) || 0), 0)
-      const gmus = models.map((o) => Number(o.gpu_memory_utilization)).filter((n) => Number.isFinite(n) && n > 0)
-      byIndex[cell.index] = {
-        model_size_gb: size > 0 ? Number(size.toFixed(2)) : null,
-        gpu_memory_utilization: gmus.length ? Math.max(...gmus) : null
-      }
-    }
-  }
-  return gpus.map((gpu) => {
-    const extra = byIndex[gpu.index] || {}
-    return {
-      ...gpu,
-      model_size_gb: gpu.model_size_gb ?? extra.model_size_gb,
-      gpu_memory_utilization: gpu.gpu_memory_utilization ?? extra.gpu_memory_utilization
-    }
-  })
 }
 
 function renderTrendChart() {

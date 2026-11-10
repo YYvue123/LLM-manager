@@ -254,7 +254,7 @@
       <div v-else-if="nodeStats">
         <div v-for="g in (nodeStats.gpus || [])" :key="g.index" class="gpu-row">
           <div class="gpu-heading">
-            <span class="gpu-name">GPU {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></span>
+            <span class="gpu-name">{{ g.vendor === 'ascend' ? 'NPU' : 'GPU' }} {{ g.index }}<span v-if="g.name"> · {{ g.name }}</span></span>
           </div>
           <div class="gpu-metric-heading"><span>计算使用率</span><strong>{{ gpuUtilization(g) }}%</strong></div>
           <el-progress :percentage="gpuUtilization(g)" :stroke-width="12" :show-text="false" />
@@ -267,7 +267,7 @@
             <span v-if="reservedMemoryHint(g)" class="gpu-mem">{{ reservedMemoryHint(g) }}</span>
           </template>
         </div>
-        <p v-if="!(nodeStats.gpus && nodeStats.gpus.length)" class="empty-hint">暂无设备数据</p>
+        <p v-if="!(nodeStats.gpus && nodeStats.gpus.length)" class="empty-hint">{{ nodeStats.error || '暂无设备数据' }}</p>
       </div>
       <template #footer>
         <el-button @click="showStats = false">关闭</el-button>
@@ -387,7 +387,7 @@ async function syncRealNodes() {
   loading.value = true
   try {
     const res = await computeNodesApi.syncReal()
-    ElMessage.success(`节点同步完成，检测到 ${res.device_count || 0} 张 GPU`)
+    ElMessage.success(`节点同步完成，检测到 ${res.device_count || 0} 张加速卡`)
     await loadData()
   } catch (e) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '同步失败')

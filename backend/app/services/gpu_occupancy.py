@@ -78,7 +78,11 @@ def hardware_busy_assignments(gpus: list[dict], device_count: int) -> dict[int, 
             mem = float(gpu.get("memory_used_mb") or 0)
         except (TypeError, ValueError):
             mem = 0.0
-        if not processes and mem < BUSY_MEMORY_MB:
+        if gpu.get("vendor") == "ascend":
+            from app.services.ascend_device import ascend_device_idle
+            if ascend_device_idle(gpu):
+                continue
+        elif not processes and mem < BUSY_MEMORY_MB:
             continue
         items: list[dict] = []
         for proc in processes:
@@ -97,7 +101,7 @@ def hardware_busy_assignments(gpus: list[dict], device_count: int) -> dict[int, 
             items.append({
                 "type": "process",
                 "id": -(idx + 1),
-                "name": f"显存占用 {int(mem)} MiB",
+                "name": "NPU 忙碌或状态不可确认" if gpu.get("vendor") == "ascend" else f"显存占用 {int(mem)} MiB",
                 "memory_used_mb": mem,
                 "eta_label": "硬件占用",
             })

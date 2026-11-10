@@ -27,7 +27,18 @@ async def get_gpu_load_for_schedule():
     try:
         from app.api.system_monitor import _get_gpu_info
         gpu=await _get_gpu_info();gpus=gpu.get('gpus',[]) if gpu.get('available') else []
-        if gpus: return dict(available=True,avg_utilization=round(sum(g.get('utilization_percent') or 0 for g in gpus)/len(gpus),1),gpu_count=len(gpus))
+        if gpus:
+            by_vendor = {}
+            for card in gpus:
+                by_vendor.setdefault(card.get('vendor', 'nvidia'), []).append(card.get('utilization_percent'))
+            groups = {}
+            for vendor, values in by_vendor.items():
+                measured = [value for value in values if value is not None]
+                groups[vendor] = dict(gpu_count=len(values),
+                    avg_utilization=round(sum(measured)/len(measured), 1) if measured else None)
+            measured = [card['utilization_percent'] for card in gpus if card.get('utilization_percent') is not None]
+            return dict(available=True, avg_utilization=round(sum(measured)/len(measured), 1) if measured else None,
+                        gpu_count=len(gpus), vendors=groups)
     except Exception: pass
     return dict(available=False,avg_utilization=None,gpu_count=0)
 

@@ -13,8 +13,9 @@ def main():
     parser.add_argument('--image', type=Path)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--gpu', type=int, default=1)
+    parser.add_argument('--vendor', choices=('nvidia', 'ascend'), default='nvidia')
     args = parser.parse_args()
-    os.environ['CUDA_VISIBLE_DEVICES'] = str(args.gpu)
+    os.environ['ASCEND_RT_VISIBLE_DEVICES' if args.vendor == 'ascend' else 'CUDA_VISIBLE_DEVICES'] = str(args.gpu)
     os.environ['PATH'] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get('PATH', '')
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['TRANSFORMERS_OFFLINE'] = '1'

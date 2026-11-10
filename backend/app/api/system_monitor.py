@@ -177,13 +177,9 @@ def _get_sensors():
 
 
 async def _get_gpu_info():
-    """NVIDIA GPU：有 nvidia-smi 用真实数据；仅 GPU_ALLOW_MOCK=true 且无 smi 时返回 Mock"""
     from app.config import settings
-    from app.services.device_info import get_nvidia_gpu_info
-    return await get_nvidia_gpu_info(
-        allow_mock=settings.GPU_ALLOW_MOCK,
-        nvidia_smi_path=settings.NVIDIA_SMI_PATH or None,
-    )
+    from app.services.device_info import get_local_device_info
+    return await get_local_device_info(allow_mock=settings.GPU_ALLOW_MOCK)
 
 
 def _get_system_info():

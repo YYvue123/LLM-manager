@@ -227,7 +227,7 @@
         </el-form-item>
         <el-form-item label="算力节点">
           <el-select v-model="createForm.assigned_node_id" placeholder="不指定则自动分配" clearable style="width: 100%" @change="onAssignedNodeChange">
-            <el-option v-for="n in computeNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
+            <el-option v-for="n in matchingComputeNodes" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="createForm.assigned_node_id" label="指定 GPU">
@@ -240,7 +240,7 @@
                 :label="g.index"
                 :disabled="(g.in_use && !createForm.assigned_gpu_indexes.includes(g.index)) || (createForm.assigned_gpu_indexes.length >= createForm.gpu_count && !createForm.assigned_gpu_indexes.includes(g.index))"
               >
-                GPU{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
+                {{ sourceVendor === 'ascend' ? 'NPU' : 'GPU' }}{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
               </el-checkbox>
             </el-checkbox-group>
             <div v-if="assignedNodeGpus.length === 0" class="gpu-empty-hint">该节点暂无 GPU 数据</div>
@@ -663,6 +663,17 @@ const baseModels = ref([])
 const finetunedModels = ref([])
 const datasets = ref([])
 const computeNodeOptions = ref([])
+const sourceVendor = computed(() => {
+  const models = createForm.source_type === 'base' ? baseModels.value : finetunedModels.value
+  return models.find((model) => model.id === createForm.source_id)?.hardware_type === 'ascend' ? 'ascend' : 'nvidia'
+})
+const matchingComputeNodes = computed(() => computeNodeOptions.value.filter((node) => (node.vendor || 'nvidia') === sourceVendor.value))
+watch(sourceVendor, () => {
+  if (createForm.assigned_node_id && !matchingComputeNodes.value.some((node) => node.id === createForm.assigned_node_id)) {
+    createForm.assigned_node_id = null
+    onAssignedNodeChange()
+  }
+})
 const creating = ref(false)
 const retryingId = ref(null)
 const resumableSteps = ref([])

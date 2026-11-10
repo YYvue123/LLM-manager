@@ -20,16 +20,30 @@ def main():
     world_size=int(os.environ.get('WORLD_SIZE','1'))
     if rank==0 and args.output.exists():
         raise ValueError('Output directory already exists')
-    os.environ['CUDA_VISIBLE_DEVICES'] = ','.join(map(str,spec.get('gpus',[args.gpu])))
+    ascend = spec.get('vendor') == 'ascend'
+    if ascend:
+        os.environ['ASCEND_RT_VISIBLE_DEVICES'] = ','.join(map(str, spec['runtime_gpus']))
+    else:
+        os.environ['CUDA_VISIBLE_DEVICES'] = ','.join(map(str,spec.get('gpus',[args.gpu])))
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['TRANSFORMERS_OFFLINE'] = '1'
     os.environ['WANDB_DISABLED'] = 'true'
     os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
 
     import torch
+    if ascend:
+        import torch_npu
+        if not torch.npu.is_available():
+            raise RuntimeError('TorchNPU cannot access the allocated Ascend devices')
+    accelerator = torch.npu if ascend else torch.cuda
+    local_rank = int(os.environ.get('LOCAL_RANK', '0'))
+    device = torch.device('npu' if ascend else 'cuda', local_rank)
+    if ascend:
+        accelerator.set_device(device)
     if world_size > 1:
-        torch.cuda.set_device(int(os.environ['LOCAL_RANK']))
-        torch.distributed.init_process_group(backend='nccl')
+        if not ascend:
+            accelerator.set_device(local_rank)
+        torch.distributed.init_process_group(backend='hccl' if ascend else 'nccl')
     def barrier():
         if world_size > 1: torch.distributed.barrier()
     from PIL import Image
@@ -141,6 +155,8 @@ def main():
         gradient_checkpointing=cfg_train['gradient_checkpointing'], gradient_checkpointing_kwargs={"use_reentrant": False},
         ddp_find_unused_parameters=False, dataloader_num_workers=0,
         remove_unused_columns=False, seed=cfg_train["seed"])
+    if ascend and training_args.device.type != 'npu':
+        raise RuntimeError('Transformers and Accelerate did not select the Ascend device')
     from tinyllava.utils import logger_setting
     logger_setting(str(output / 'adapter'))
     recipe = TrainingRecipeFactory(cfg_train['training_recipe'])(training_args)
@@ -213,10 +229,10 @@ def main():
         trained_state={n:p.detach().cpu() for n,p in model.named_parameters() if p.requires_grad and 'lora_' not in n}
         torch.save(trained_state,adapter_dir/'trainable_non_lora.bin')
         del trainer, model, tracked_parameter
-        gc.collect(); torch.cuda.empty_cache()
+        gc.collect(); accelerator.empty_cache()
         clean_config=native_config.to_dict(); clean_config.pop('quantization_config',None)
         model=TinyLlavaForConditionalGeneration.from_pretrained(source,config=TinyLlavaConfig(**clean_config),
-            torch_dtype=torch.bfloat16,local_files_only=True,low_cpu_mem_usage=True).cuda()
+            torch_dtype=torch.bfloat16,local_files_only=True,low_cpu_mem_usage=True).to(device)
         model=PeftModel.from_pretrained(model,adapter_dir)
         model.load_state_dict(trained_state,strict=False)
         merged=model.merge_and_unload()
@@ -241,20 +257,20 @@ def main():
     # must start before that EOS rather than continue with the next user turn.
     encoded['prompt'] = encoded['prompt'].removesuffix(tokenizer.eos_token)
     ids = preprocessor.template.tokenizer_image_token(
-        encoded['prompt'], tokenizer, return_tensors='pt').unsqueeze(0).cuda()
+        encoded['prompt'], tokenizer, return_tensors='pt').unsqueeze(0).to(device)
     pixels = None
     if samples[0].get('image'):
         pixels = data_args.image_processor(Image.open(image_dir / samples[0]['image']),
-                                            return_tensors='pt')['pixel_values'].cuda().bfloat16()
+                                            return_tensors='pt')['pixel_values'].to(device).bfloat16()
     with torch.no_grad():
         result_before = merged.generate(inputs=ids, images=pixels,
                                          max_new_tokens=24, do_sample=False)
     expected_ids = result_before.cpu().tolist()
     del trainer, model, merged, tracked_parameter
     gc.collect()
-    torch.cuda.empty_cache()
+    accelerator.empty_cache()
     reloaded = TinyLlavaForConditionalGeneration.from_pretrained(
-        merged_dir, torch_dtype=torch.bfloat16, local_files_only=True).cuda().eval()
+        merged_dir, torch_dtype=torch.bfloat16, local_files_only=True).to(device).eval()
     with torch.no_grad():
         result_after = reloaded.generate(inputs=ids, images=pixels,
                                          max_new_tokens=24, do_sample=False)
@@ -271,7 +287,7 @@ def main():
               'native_generation_ids': actual_ids, 'native_prompt': encoded['prompt'],
               'native_generation': tokenizer.decode(result_after[0], skip_special_tokens=True),
               'merged_path': str(merged_dir), 'gpu': args.gpu,
-              'max_gpu_memory_bytes': torch.cuda.max_memory_allocated()}
+              'max_gpu_memory_bytes': accelerator.max_memory_allocated()}
     (output / 'report.json').write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
     barrier()

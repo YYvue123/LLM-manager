@@ -2,6 +2,13 @@
 
 管理平台使用 systemd 运行 FastAPI，Nginx 托管 Vue 静态页面并代理 `/api/`、`/inference/`。默认安装目录为 `/opt/llm-manager`，运行用户为 `llm`。脚本只部署管理平台；GPU 驱动、模型权重、Xinference 和 TinyLLaVA 训练环境需要按机器配置，不能由管理平台部署脚本自动变出。
 
+### 同机 NVIDIA 与昇腾
+
+- 用后端服务用户检查 `nvidia-smi`、`npu-smi info` 和 `npu-smi info -m`。可在 `.env` 指定 `NPU_SMI_PATH`。在算力节点页面同步后，同一主机可各有一条 NVIDIA 与昇腾记录。NPU 卡位按驱动逻辑设备编号排序，执行时用逻辑编号绑定实际芯片。
+- 昇腾 TinyLLaVA 训练需要为 worker 配置 CANN 环境及 `ASCEND_TRAIN_PYTHON`，该环境应包含版本匹配的 PyTorch、TorchNPU、Transformers、Accelerate 和 TinyLLaVA Factory。当前昇腾执行路径采用 BF16，支持 common 和 LoRA 配方，多卡使用 HCCL。导出验证的 `ASCEND_SERVING_PYTHON` 需包含目标型号支持的 vLLM Ascend 和兼容依赖。
+- 模型启停使用 `HXPROJECT_XINFERENCE_ENDPOINT` 指向的 supervisor。按该 supervisor 中注册的地址填写 `ASCEND_XINFERENCE_WORKER`；混用时也填写 `NVIDIA_XINFERENCE_WORKER`，将部署固定到对应厂商的 worker。两类 worker 必须使用各自的推理环境并能读取模型路径。已有 NVIDIA 单厂商安装可继续使用原 runner。
+- 验收时用两种厂商各做一次设备同步、空闲与占用校验、指定卡训练和部署、停止后释放。首次接入的昇腾型号和驱动版本需要核对 `npu-smi` 输出，并用真实模型做训练、导出和推理冒烟。当前实时采集与租约作用于管理服务所在主机。
+
 ## 1. 新服务器首次部署
 
 准备 Ubuntu 22.04 或 24.04、sudo 权限，以及访问 Ubuntu 软件源、NodeSource、PyPI、npm 的网络。脚本使用系统 `/usr/bin/python3`（至少 3.10），避免误用登录用户的 Conda。构建时自动安装 Node.js 22 或保留已安装的更高版本；Node 22 的支持状态见 [Node.js 官方版本表](https://nodejs.org/en/about/previous-releases)。

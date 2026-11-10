@@ -131,6 +131,7 @@ async def get_workbench(db: AsyncSession = Depends(get_db), current: User = Depe
         matrix.append({
             "id": n.id,
             "name": n.name,
+            "vendor": n.vendor or "nvidia",
             "host": n.host or "",
             "status": n.status or "offline",
             "device_count": n.device_count or 0,
@@ -182,9 +183,8 @@ async def get_gpu_usage(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_permission("dashboard:view")),
 ):
-    """仪表盘 GPU 使用率：与系统监控一致，来自真实 nvidia-smi；附带该卡上的模型权重与推理预留。"""
-    import socket
-    from app.config import settings
+    """本机加速卡指标及各卡对应的模型权重与推理预留。"""
+    from app.services.device_info import is_local_compute_host
     from app.api.system_monitor import _get_gpu_info
     gpu = await _get_gpu_info()
     if not gpu.get("available") or not gpu.get("gpus"):
@@ -197,23 +197,22 @@ async def get_gpu_usage(
             "nvidia_smi": gpu.get("nvidia_smi"),
         }
     node_rows = (await db.execute(select(ComputeNode).order_by(ComputeNode.id))).scalars().all()
-    hostname = socket.gethostname()
-    local_hosts = {hostname, settings.TRAINING_NODE_HOST or "", ""}
-    local = next((n for n in node_rows if (n.host or "") in local_hosts or (n.host or "") == hostname), None)
-    if local is None and node_rows:
-        local = node_rows[0]
-    assignments = {}
-    if local:
-        usage_map = await _collect_node_usage(db, [local.id])
-        assignments = (usage_map.get(local.id) or {}).get("gpu_assignments") or {}
+    local_nodes = {}
+    for node in node_rows:
+        if is_local_compute_host(node.host):
+            local_nodes.setdefault(node.vendor or "nvidia", node.id)
+    usage_map = await _collect_node_usage(db, list(local_nodes.values()))
     gpus = []
     for g in gpu["gpus"]:
         idx = g.get("index", 0)
+        vendor = g.get("vendor", "nvidia")
+        assignments = usage_map.get(local_nodes.get(vendor), {}).get("gpu_assignments", {})
         models = [a for a in (assignments.get(idx) or assignments.get(str(idx)) or []) if a.get("type") == "model"]
         sizes = [float(m["size_gb"]) for m in models if m.get("size_gb")]
         gmus = [float(m["gpu_memory_utilization"]) for m in models if m.get("gpu_memory_utilization") is not None]
         gpus.append({
             "index": idx,
+            "vendor": vendor,
             "name": g.get("name", ""),
             "utilization_percent": g.get("utilization_percent") or 0,
             "memory_used_mb": g.get("memory_used_mb"),

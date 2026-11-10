@@ -692,12 +692,14 @@ async def create_task(
         if not b:
             raise HTTPException(404, "基础模型不存在")
         source_name = b.name
+        vendor = 'ascend' if b.hardware_type == 'ascend' else 'nvidia'
     else:
         r = await db.execute(select(FinetunedModel).where(FinetunedModel.id == data.source_id))
         m = r.scalar_one_or_none()
         if not m:
             raise HTTPException(404, "微调模型不存在")
         source_name = f"{m.name} ({m.version})"
+        vendor = 'ascend' if m.hardware_type == 'ascend' else 'nvidia'
     cfg = validate_training_config(data.training_config)
     if data.val_dataset_id and data.val_dataset_id == data.dataset_id:
         raise HTTPException(400, "验证集不能与训练集相同")
@@ -771,12 +773,14 @@ async def create_task(
     if getattr(data, "assigned_node_id", None):
         rn = await db.execute(select(ComputeNode).where(ComputeNode.id == data.assigned_node_id, ComputeNode.status == "online"))
         node = rn.scalar_one_or_none()
+        if node and (node.vendor or "nvidia") != vendor:
+            raise HTTPException(400, "所选节点厂商与模型硬件类型不匹配")
         if node and (node.device_count or 0) < data.gpu_count:
             node = None
     if node is None:
         if requested_gpu_indexes:
             raise HTTPException(400, "所选算力节点不可用或卡数不足")
-        node = await find_node_for_task(db, gpu_count=data.gpu_count)
+        node = await find_node_for_task(db, gpu_count=data.gpu_count, vendor=vendor)
     await assign_task_to_node(db, task, node)
     if node and requested_gpu_indexes:
         valid_max = (node.device_count or 0) - 1
