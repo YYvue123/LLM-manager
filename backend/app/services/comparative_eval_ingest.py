@@ -30,6 +30,19 @@ def read_dataset_samples(file_path: str, max_samples: int) -> list[dict]:
     if not file_path or not os.path.isfile(file_path):
         return rows
     ext = Path(file_path).suffix.lower()
+    if ext == ".zip":
+        try:
+            from app.services.tinyllava_data import inspect_zip
+            from app.services.evaluation_runner import _pairs_from_record
+
+            for sample in inspect_zip(Path(file_path)):
+                for row in _pairs_from_record(sample):
+                    rows.append(row)
+                    if len(rows) >= max_samples:
+                        return rows
+        except Exception:
+            return []
+        return rows
     try:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             if ext == ".jsonl":
@@ -293,6 +306,7 @@ async def ingest_dataset_into_task(
     ingest: dict,
     run_mock_inference: bool,
     dataset_id: int | None = None,
+    should_stop=None,
 ) -> dict[str, Any]:
     rows_raw = read_dataset_samples(file_path, int(ingest.get("max_samples") or 100))
     if not rows_raw:
@@ -353,99 +367,134 @@ async def ingest_dataset_into_task(
             )
         )
         prepared.append((sid, inp, gt, eval_rows[i] if i < len(eval_rows) else {"instruction": inp.get("text", ""), "output": ""}))
-    await db.flush()
+    await db.commit()
 
-    baseline_preds: list[str] = []
-    finetuned_preds: list[str] = []
-    baseline_meta: list[dict[str, Any]] = []
-    finetuned_meta: list[dict[str, Any]] = []
-    if inference_mode == "mock":
-        baseline_preds = _mock_baseline_preds(eval_rows, eval_cfg)
-        finetuned_preds = _mock_finetuned_preds(eval_rows, eval_cfg)
-        baseline_meta = [{"latency": 0.3 + i * 0.001, "tokens": 80 + i} for i in range(len(prepared))]
-        finetuned_meta = [{"latency": 0.35 + i * 0.001, "tokens": 90 + i} for i in range(len(prepared))]
-    elif inference_mode == "real":
-        from app.services.eval_inference import (
-            complete_platform,
-            complete_remote,
-            dataset_image_to_data_url,
+    async def _stop() -> bool:
+        if should_stop is not None:
+            return bool(await should_stop())
+        return await ingest_was_stopped(task_id)
+
+    def _store(sid: str, gt: dict, pb: str, pf: str, bm: dict, fm: dict) -> None:
+        ref = _gt_text(gt)
+        oid_b = str(uuid.uuid4())
+        oid_f = str(uuid.uuid4())
+        db.add(
+            EvalOutput(
+                id=oid_b,
+                sample_id=sid,
+                model_name=BASELINE,
+                output_json=json.dumps(_output_json_text(pb), ensure_ascii=False),
+                latency=_as_opt_float(bm.get("latency")),
+                tokens=_as_opt_int(bm.get("tokens")),
+            )
         )
-
-        for sid, inp, gt, row in prepared:
-            prompt = str(inp.get("text") or "")
-            image = dataset_image_to_data_url(inp.get("image"))
-            if plan.get("baseline_platform"):
-                bres = await complete_platform(plan["baseline_platform"], prompt, eval_cfg, image_data_url=image)
-            else:
-                bres = await complete_remote(plan["baseline_remote"], prompt, eval_cfg, image_data_url=image)
-            fres = await complete_platform(plan["finetuned"], prompt, eval_cfg, image_data_url=image)
-            baseline_preds.append(bres.get("text") or "")
-            finetuned_preds.append(fres.get("text") or "")
-            baseline_meta.append({"latency": bres.get("latency"), "tokens": bres.get("tokens")})
-            finetuned_meta.append({"latency": fres.get("latency"), "tokens": fres.get("tokens")})
+        db.add(
+            EvalOutput(
+                id=oid_f,
+                sample_id=sid,
+                model_name=FINETUNED,
+                output_json=json.dumps(_output_json_text(pf), ensure_ascii=False),
+                latency=_as_opt_float(fm.get("latency")),
+                tokens=_as_opt_int(fm.get("tokens")),
+            )
+        )
+        mb = {name: val for name, val in _per_sample_metrics(ref, pb, metrics_enabled)}
+        mf = {name: val for name, val in _per_sample_metrics(ref, pf, metrics_enabled)}
+        for name, val in mb.items():
+            db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_b, metric_name=name, value=val))
+        for name, val in mf.items():
+            db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_f, metric_name=name, value=val))
+        for judgement in build_mock_three_judgements(sid, gt, pb, pf, mb, mf):
+            db.add(judgement)
 
     created = len(prepared)
+    inferred = 0
+    stopped = False
     if inference_mode in ("mock", "real"):
-        for i, (sid, inp, gt, _row) in enumerate(prepared):
-            if i >= len(baseline_preds) or i >= len(finetuned_preds):
-                continue
-            ref = _gt_text(gt)
-            pb, pf = baseline_preds[i], finetuned_preds[i]
-            oid_b = str(uuid.uuid4())
-            oid_f = str(uuid.uuid4())
-            bm = baseline_meta[i] if i < len(baseline_meta) else {}
-            fm = finetuned_meta[i] if i < len(finetuned_meta) else {}
-            db.add(
-                EvalOutput(
-                    id=oid_b,
-                    sample_id=sid,
-                    model_name=BASELINE,
-                    output_json=json.dumps(_output_json_text(pb), ensure_ascii=False),
-                    latency=_as_opt_float(bm.get("latency")),
-                    tokens=_as_opt_int(bm.get("tokens")),
-                )
+        complete_platform = complete_remote = dataset_image_to_data_url = None
+        if inference_mode == "real":
+            from app.services.eval_inference import (
+                complete_platform,
+                complete_remote,
+                dataset_image_to_data_url,
             )
-            db.add(
-                EvalOutput(
-                    id=oid_f,
-                    sample_id=sid,
-                    model_name=FINETUNED,
-                    output_json=json.dumps(_output_json_text(pf), ensure_ascii=False),
-                    latency=_as_opt_float(fm.get("latency")),
-                    tokens=_as_opt_int(fm.get("tokens")),
-                )
-            )
-            for name, val in _per_sample_metrics(ref, pb, metrics_enabled):
-                db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_b, metric_name=name, value=val))
-            for name, val in _per_sample_metrics(ref, pf, metrics_enabled):
-                db.add(EvalMetric(id=str(uuid.uuid4()), output_id=oid_f, metric_name=name, value=val))
-        await db.flush()
-        sids = [sid for sid, *_ in prepared]
-        for sid in sids:
-            srow = await db.execute(select(EvalSample).where(EvalSample.id == sid))
-            sample = srow.scalar_one_or_none()
-            if not sample:
-                continue
-            gt = json.loads(sample.ground_truth_json) if sample.ground_truth_json else {}
-            out_r = await db.execute(select(EvalOutput).where(EvalOutput.sample_id == sid))
-            outs = {o.model_name: o for o in out_r.scalars().all()}
-            if BASELINE not in outs or FINETUNED not in outs:
-                continue
-            mrows_b = await db.execute(select(EvalMetric).where(EvalMetric.output_id == outs[BASELINE].id))
-            mrows_f = await db.execute(select(EvalMetric).where(EvalMetric.output_id == outs[FINETUNED].id))
-            mb = {m.metric_name: m.value for m in mrows_b.scalars().all()}
-            mf = {m.metric_name: m.value for m in mrows_f.scalars().all()}
-            oj_b = json.loads(outs[BASELINE].output_json or "{}")
-            oj_f = json.loads(outs[FINETUNED].output_json or "{}")
-            pb, pf = str(oj_b.get("text", "")), str(oj_f.get("text", ""))
-            for j in build_mock_three_judgements(sid, gt, pb, pf, mb, mf):
-                db.add(j)
-        await db.flush()
+        for i, (sid, inp, gt, row) in enumerate(prepared):
+            if await _stop():
+                stopped = True
+                break
+            if inference_mode == "mock":
+                pb = _mock_baseline_preds([row], eval_cfg)[0]
+                pf = _mock_finetuned_preds([row], eval_cfg)[0]
+                bm = {"latency": 0.3 + i * 0.001, "tokens": 80 + i}
+                fm = {"latency": 0.35 + i * 0.001, "tokens": 90 + i}
+            else:
+                prompt = str(inp.get("text") or "")
+                image = dataset_image_to_data_url(inp.get("image"))
+                if plan.get("baseline_platform"):
+                    bres = await complete_platform(plan["baseline_platform"], prompt, eval_cfg, image_data_url=image)
+                else:
+                    bres = await complete_remote(plan["baseline_remote"], prompt, eval_cfg, image_data_url=image)
+                fres = await complete_platform(plan["finetuned"], prompt, eval_cfg, image_data_url=image)
+                pb = bres.get("text") or ""
+                pf = fres.get("text") or ""
+                bm = {"latency": bres.get("latency"), "tokens": bres.get("tokens")}
+                fm = {"latency": fres.get("latency"), "tokens": fres.get("tokens")}
+            _store(sid, gt, pb, pf, bm, fm)
+            await db.commit()
+            inferred += 1
 
     await recompute_summary(db, task_id)
+    await db.commit()
     return {
         "ok": True,
+        "stopped": stopped,
         "sample_count": created,
+        "inferred_count": inferred,
         "mock_inference": inference_mode == "mock",
         "inference_mode": inference_mode,
     }
+
+
+async def ingest_was_stopped(task_id: str) -> bool:
+    """停止接口把状态写成 failed 后，灌入循环在下一条样本前退出。"""
+    from app.database import async_session
+
+    async with async_session() as session:
+        status = (
+            await session.execute(select(EvalTask.status).where(EvalTask.id == task_id))
+        ).scalar_one_or_none()
+    if status is None:
+        return True
+    return status in ("failed", "cancelled")
+
+
+async def recover_orphaned_ingests() -> int:
+    """启动时把所属进程已经不在的灌入任务标成失败，并保留已落盘样本。"""
+    from sqlalchemy import update
+
+    from app.database import async_session
+    from app.services.evaluation_runner import pid_alive
+
+    count = 0
+    async with async_session() as db:
+        rows = (
+            await db.execute(select(EvalTask).where(EvalTask.status == "ingesting"))
+        ).scalars().all()
+        for row in rows:
+            if pid_alive(getattr(row, "runner_pid", None)):
+                continue
+            updated = await db.execute(
+                update(EvalTask)
+                .where(EvalTask.id == row.id, EvalTask.status == "ingesting")
+                .values(
+                    status="failed",
+                    status_message="灌入进程已退出，已保留已落盘的样本",
+                    runner_pid=None,
+                )
+            )
+            if not updated.rowcount:
+                continue
+            await recompute_summary(db, row.id)
+            count += 1
+        await db.commit()
+    return count

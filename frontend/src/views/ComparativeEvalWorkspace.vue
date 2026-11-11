@@ -50,7 +50,14 @@
       :closable="false"
       class="ce-task-alert"
       title="正在后台灌入样本并执行推理（已部署模型/远程配置走真实调用，否则为模拟），请稍候；完成后本页将自动刷新样本列表。"
-    />
+    >
+      <el-button
+        v-if="userStore.hasPermission('model:comparative_eval')"
+        type="warning"
+        size="small"
+        @click="stopIngest"
+      >停止灌入</el-button>
+    </el-alert>
     <el-alert
       v-else-if="task?.status === 'failed'"
       type="error"
@@ -467,7 +474,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   List,
   Bottom,
@@ -684,6 +691,28 @@ function clearTaskPoll() {
   if (taskPollTimer != null) {
     clearInterval(taskPollTimer)
     taskPollTimer = null
+  }
+}
+
+async function stopIngest() {
+  if (!task.value) return
+  try {
+    await ElMessageBox.confirm('确定停止灌入吗？已完成的样本会保留。', '停止灌入', {
+      type: 'warning',
+      confirmButtonText: '停止',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    const res = await comparativeEvalApi.stopTask(taskId.value)
+    ElMessage.success(res?.message || '评估已终止')
+    await loadTask()
+    await loadSamples()
+    await loadReport()
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || e.response?.data?.message || '停止失败')
   }
 }
 

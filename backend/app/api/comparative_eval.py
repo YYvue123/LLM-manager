@@ -201,6 +201,12 @@ async def run_comparative_eval_ingest_job(
 
     async with async_session() as db:
         try:
+            tr = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
+            t = tr.scalar_one_or_none()
+            if not t or t.status != TASK_STATUS_INGESTING:
+                return
+            t.runner_pid = os.getpid()
+            await db.commit()
             result = await ingest_dataset_into_task(
                 db,
                 task_id=task_id,
@@ -209,13 +215,15 @@ async def run_comparative_eval_ingest_job(
                 run_mock_inference=run_mock,
                 dataset_id=dataset_id,
             )
-            tr = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
-            t = tr.scalar_one_or_none()
-            if not t:
+            await db.refresh(t)
+            if result.get("stopped") or t.status != TASK_STATUS_INGESTING:
+                t.runner_pid = None
+                await db.commit()
                 return
             if result.get("ok"):
                 t.status = TASK_STATUS_READY
                 t.status_message = None
+                t.runner_pid = None
                 mode = result.get("inference_mode")
                 if mode:
                     cfg = parse_json_field(t.ingest_config_json, {})
@@ -224,6 +232,7 @@ async def run_comparative_eval_ingest_job(
             else:
                 t.status = TASK_STATUS_FAILED
                 t.status_message = str(result.get("error") or "灌入失败")[:2000]
+                t.runner_pid = None
             await db.commit()
         except Exception as e:
             logger.exception("对比评估后台灌入失败 task_id=%s", task_id)
@@ -232,9 +241,13 @@ async def run_comparative_eval_ingest_job(
                 async with async_session() as db2:
                     tr = await db2.execute(select(EvalTask).where(EvalTask.id == task_id))
                     t = tr.scalar_one_or_none()
-                    if t:
+                    if t and t.status == TASK_STATUS_INGESTING:
                         t.status = TASK_STATUS_FAILED
                         t.status_message = str(e)[:2000]
+                        t.runner_pid = None
+                        await db2.commit()
+                    elif t and t.runner_pid:
+                        t.runner_pid = None
                         await db2.commit()
             except Exception as e2:
                 logger.exception("对比评估后台灌入失败后写状态仍失败 task_id=%s err=%s", task_id, e2)
@@ -618,26 +631,47 @@ async def ingest_task_from_dataset(
             raise HTTPException(404, "远程模型配置不存在")
         t.remote_llm_config_id = body.remote_llm_config_id
     t.ingest_config_json = json.dumps(ingest_full, ensure_ascii=False)
-    await db.flush()
-
-    ingest_result = await ingest_dataset_into_task(
-        db,
-        task_id=task_id,
-        file_path=dataset.file_path,
-        ingest=ingest_full,
-        run_mock_inference=run_mock,
-        dataset_id=dataset.id,
-    )
-    if not ingest_result.get("ok"):
-        raise HTTPException(400, ingest_result.get("error") or "灌入失败")
-
-    t.status = TASK_STATUS_READY
+    t.status = TASK_STATUS_INGESTING
     t.status_message = None
-    mode = ingest_result.get("inference_mode")
-    if mode:
-        ingest_full["inference_mode"] = mode
-        t.ingest_config_json = json.dumps(ingest_full, ensure_ascii=False)
-    await db.flush()
+    t.runner_pid = os.getpid()
+    await db.commit()
+
+    try:
+        ingest_result = await ingest_dataset_into_task(
+            db,
+            task_id=task_id,
+            file_path=dataset.file_path,
+            ingest=ingest_full,
+            run_mock_inference=run_mock,
+            dataset_id=dataset.id,
+        )
+    except Exception as e:
+        await db.rollback()
+        t.status = TASK_STATUS_FAILED
+        t.status_message = str(e)[:2000]
+        t.runner_pid = None
+        await db.commit()
+        raise HTTPException(400, str(e)[:500])
+
+    await db.refresh(t)
+    if ingest_result.get("stopped") or t.status != TASK_STATUS_INGESTING:
+        t.runner_pid = None
+        await db.commit()
+    elif not ingest_result.get("ok"):
+        t.status = TASK_STATUS_FAILED
+        t.status_message = str(ingest_result.get("error") or "灌入失败")[:2000]
+        t.runner_pid = None
+        await db.commit()
+        raise HTTPException(400, ingest_result.get("error") or "灌入失败")
+    else:
+        t.status = TASK_STATUS_READY
+        t.status_message = None
+        t.runner_pid = None
+        mode = ingest_result.get("inference_mode")
+        if mode:
+            ingest_full["inference_mode"] = mode
+            t.ingest_config_json = json.dumps(ingest_full, ensure_ascii=False)
+        await db.commit()
 
     cnt = await db.execute(select(func.count()).select_from(EvalSample).where(EvalSample.task_id == task_id))
     n_samples = cnt.scalar() or 0
@@ -650,6 +684,32 @@ async def ingest_task_from_dataset(
     await db.refresh(t)
     row = await _enrich_task_row(db, t, n_samples=n_samples, n_reviewed=n_reviewed)
     return {**row, "ingest_result": ingest_result}
+
+
+
+@router.post("/tasks/{task_id}/stop")
+async def stop_comparative_task(
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    current: User = Depends(require_permission("model:comparative_eval")),
+):
+    """停止灌入中的人工评估。已落盘的样本保留，供继续评审和出报告。"""
+    r = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
+    t = r.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, "评估任务不存在")
+    scope = await get_user_data_scope(db, current)
+    if scope == "own" and getattr(t, "created_by", None) != current.id:
+        raise HTTPException(404, "评估任务不存在")
+    if t.status != TASK_STATUS_INGESTING:
+        raise HTTPException(400, "只能停止灌入中的任务")
+    t.status = TASK_STATUS_FAILED
+    t.status_message = "用户终止，已保留已落盘的样本"
+    t.runner_pid = None
+    await db.commit()
+    await recompute_summary(db, task_id)
+    await db.commit()
+    return {"message": "评估已终止", "status": TASK_STATUS_FAILED}
 
 
 @router.get("/tasks/{task_id}")

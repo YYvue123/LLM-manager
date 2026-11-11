@@ -168,6 +168,7 @@ export const comparativeEvalApi = {
   deleteTask: (taskId) => request.delete(`/comparative-eval/tasks/${taskId}`),
   ingestFromDataset: (taskId, data) =>
     request.post(`/comparative-eval/tasks/${taskId}/ingest-from-dataset`, data),
+  stopTask: (taskId) => request.post(`/comparative-eval/tasks/${taskId}/stop`),
   getTask: (taskId) => request.get(`/comparative-eval/tasks/${taskId}`),
   listSamples: (taskId, params) => request.get(`/comparative-eval/tasks/${taskId}/samples`, { params }),
   getSample: (taskId, sampleId) => request.get(`/comparative-eval/tasks/${taskId}/samples/${sampleId}`),

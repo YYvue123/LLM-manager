@@ -111,6 +111,7 @@ async def init_db():
             ("eval_tasks", "remote_reference_config_json", "ALTER TABLE eval_tasks ADD COLUMN remote_reference_config_json TEXT DEFAULT '{}'"),
             ("eval_tasks", "remote_llm_config_id", "ALTER TABLE eval_tasks ADD COLUMN remote_llm_config_id INTEGER"),
             ("eval_tasks", "status", "ALTER TABLE eval_tasks ADD COLUMN status VARCHAR(32) DEFAULT 'ready'"),
+            ("eval_tasks", "runner_pid", "ALTER TABLE eval_tasks ADD COLUMN runner_pid INTEGER"),
             (
                 "eval_tasks",
                 "status_message",

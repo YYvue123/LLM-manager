@@ -33,6 +33,7 @@ class EvalTask(Base):
     # ready | ingesting | failed（新建任务并选数据集时先 ingesting，后台灌入完成后 ready）
     status: Mapped[str] = mapped_column(String(32), default="ready", index=True)
     status_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    runner_pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     samples: Mapped[list["EvalSample"]] = relationship(
         "EvalSample", back_populates="task", cascade="all, delete-orphan"

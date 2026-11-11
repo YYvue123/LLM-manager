@@ -128,10 +128,17 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="170" />
-        <el-table-column label="操作" width="168" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <div class="op-btns">
               <el-button link type="primary" size="small" @click="goWorkspace(row.id)">工作台</el-button>
+              <el-button
+                v-if="userStore.hasPermission('model:comparative_eval') && row.status === 'ingesting'"
+                link
+                type="warning"
+                size="small"
+                @click="stopTask(row)"
+              >停止</el-button>
               <el-button link type="danger" size="small" @click="confirmDelete(row)">删除</el-button>
             </div>
           </template>
@@ -397,6 +404,25 @@ async function loadData(silent = false) {
     ElMessage.error(e.response?.data?.detail || '加载失败')
   } finally {
     if (!silent) loading.value = false
+  }
+}
+
+async function stopTask(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定停止「${row.name}」的灌入吗？已完成的样本会保留。`,
+      '停止灌入',
+      { type: 'warning', confirmButtonText: '停止', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await comparativeEvalApi.stopTask(row.id)
+    ElMessage.success(res?.message || '评估已终止')
+    await loadData()
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || e.response?.data?.message || '停止失败')
   }
 }
 
