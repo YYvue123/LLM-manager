@@ -1,0 +1,568 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e7]:
+    - generic [ref=e9]:
+      - link [ref=e12] [cursor=pointer]:
+        - /url: "#/"
+        - img [ref=e13]
+      - navigation "网站导航" [ref=e14]:
+        - menubar [ref=e19]:
+          - menuitem "首页" [ref=e20] [cursor=pointer]:
+            - generic [ref=e21]: 首页
+          - menuitem "排行榜" [ref=e22]:
+            - generic [ref=e23] [cursor=pointer]:
+              - generic [ref=e24]: 排行榜
+              - img [ref=e26]
+          - menuitem "大模型角斗场" [ref=e28]:
+            - generic [ref=e29] [cursor=pointer]:
+              - img [ref=e31]
+              - generic [ref=e33]: 大模型角斗场
+              - img [ref=e35]
+          - menuitem "具身评测" [ref=e37] [cursor=pointer]:
+            - generic [ref=e38]: 具身评测
+          - menuitem "评测介绍" [ref=e39] [cursor=pointer]:
+            - generic [ref=e40]: 评测介绍
+          - menuitem "新闻" [ref=e41] [cursor=pointer]:
+            - generic [ref=e42]: 新闻
+      - generic [ref=e44]:
+        - button "评测控制台" [ref=e45] [cursor=pointer]
+        - img [ref=e48] [cursor=pointer]
+        - button "语言" [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+        - button "登录/注册" [ref=e57] [cursor=pointer]
+    - generic [ref=e10982]:
+      - generic [ref=e10983]:
+        - generic [ref=e10984]:
+          - generic [ref=e10985]: 多模态模型评测榜单
+          - generic [ref=e10987]:
+            - generic [ref=e10988]: 切换排行榜
+            - generic [ref=e10991] [cursor=pointer]:
+              - generic:
+                - combobox [ref=e10993]
+                - generic [ref=e10994]: 多模态模型评测榜单
+              - img [ref=e10997]
+          - generic [ref=e11000]:
+            - generic [ref=e11001]: 模型类型
+            - generic [ref=e11002]:
+              - generic [ref=e11003] [cursor=pointer]: 视觉语言模型
+              - generic [ref=e11004] [cursor=pointer]: 文生图
+              - generic [ref=e11005] [cursor=pointer]: 文生视频
+              - generic [ref=e11006] [cursor=pointer]: 语音语言大模型
+        - generic [ref=e11007]:
+          - generic [ref=e11009]:
+            - generic [ref=e11010]: 开闭源类型
+            - generic [ref=e11011]:
+              - generic [ref=e11012] [cursor=pointer]: 全部
+              - generic [ref=e11013] [cursor=pointer]: 开源
+              - generic [ref=e11014] [cursor=pointer]: 闭源
+          - generic [ref=e11997] [cursor=pointer]:
+            - generic:
+              - combobox [ref=e11999]
+              - generic [ref=e12000]: 2412期
+            - img [ref=e12003]
+      - generic [ref=e11025]:
+        - generic [ref=e12007]:
+          - table [ref=e12009]:
+            - rowgroup [ref=e12023]:
+              - row "模型名称 参数规模 开闭源类型 主观综合 主观中文 主观英文 主观中文一致性 主观中文图片质量 主观英文一致性 主观英文图片质量 分辨率" [ref=e12024]:
+                - columnheader [ref=e12025]
+                - columnheader "模型名称" [ref=e12026]:
+                  - generic [ref=e12027]: 模型名称
+                - columnheader "参数规模" [ref=e12028]:
+                  - generic [ref=e12029]: 参数规模
+                - columnheader "开闭源类型" [ref=e12030]:
+                  - generic [ref=e12031]: 开闭源类型
+                - columnheader "主观综合" [ref=e12032] [cursor=pointer]:
+                  - generic [ref=e12033]: 主观综合
+                - columnheader "主观中文" [ref=e12037] [cursor=pointer]:
+                  - generic [ref=e12038]: 主观中文
+                - columnheader "主观英文" [ref=e12042] [cursor=pointer]:
+                  - generic [ref=e12043]: 主观英文
+                - columnheader "主观中文一致性" [ref=e12047] [cursor=pointer]:
+                  - generic [ref=e12048]: 主观中文一致性
+                - columnheader "主观中文图片质量" [ref=e12052] [cursor=pointer]:
+                  - generic [ref=e12053]: 主观中文图片质量
+                - columnheader "主观英文一致性" [ref=e12057] [cursor=pointer]:
+                  - generic [ref=e12058]: 主观英文一致性
+                - columnheader "主观英文图片质量" [ref=e12062] [cursor=pointer]:
+                  - generic [ref=e12063]: 主观英文图片质量
+                - columnheader "分辨率" [ref=e12067] [cursor=pointer]:
+                  - generic [ref=e12068]: 分辨率
+          - table [ref=e12076]:
+            - rowgroup [ref=e12090]:
+              - row "1 Hunyuan-Image 腾讯 - 闭源 71.74 71.02 73 65.2 65.67 67.93 66.67 1024*1024" [ref=e12091]:
+                - cell "1" [ref=e12092]:
+                  - generic [ref=e12093]: "1"
+                - cell "Hunyuan-Image 腾讯" [ref=e12094]:
+                  - generic [ref=e12095]:
+                    - link "Hunyuan-Image" [ref=e12096] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=443&p=2412"
+                      - generic [ref=e12098]: Hunyuan-Image
+                    - generic [ref=e12099]: 腾讯
+                - cell "-" [ref=e12100]:
+                  - generic [ref=e12101]: "-"
+                - cell "闭源" [ref=e12102]:
+                  - generic [ref=e12103]: 闭源
+                - cell "71.74" [ref=e12104]:
+                  - generic [ref=e12105]: "71.74"
+                - cell "71.02" [ref=e12106]:
+                  - generic [ref=e12107]: "71.02"
+                - cell "73" [ref=e12108]:
+                  - generic [ref=e12109]: "73"
+                - cell "65.2" [ref=e12110]:
+                  - generic [ref=e12111]: "65.2"
+                - cell "65.67" [ref=e12112]:
+                  - generic [ref=e12113]: "65.67"
+                - cell "67.93" [ref=e12114]:
+                  - generic [ref=e12115]: "67.93"
+                - cell "66.67" [ref=e12116]:
+                  - generic [ref=e12117]: "66.67"
+                - cell "1024*1024" [ref=e12118]:
+                  - generic [ref=e12119]: 1024*1024
+              - row "2 Doubao Image v2.1 字节跳动 - 闭源 70.23 69.5 71.74 66.08 62.09 69.79 61.9 1024*1024" [ref=e12120]:
+                - cell "2" [ref=e12121]:
+                  - generic [ref=e12122]: "2"
+                - cell "Doubao Image v2.1 字节跳动" [ref=e12123]:
+                  - generic [ref=e12124]:
+                    - link "Doubao Image v2.1" [ref=e12125] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=444&p=2412"
+                      - generic [ref=e12127]: Doubao Image v2.1
+                    - generic [ref=e12128]: 字节跳动
+                - cell "-" [ref=e12129]:
+                  - generic [ref=e12130]: "-"
+                - cell "闭源" [ref=e12131]:
+                  - generic [ref=e12132]: 闭源
+                - cell "70.23" [ref=e12133]:
+                  - generic [ref=e12134]: "70.23"
+                - cell "69.5" [ref=e12135]:
+                  - generic [ref=e12136]: "69.5"
+                - cell "71.74" [ref=e12137]:
+                  - generic [ref=e12138]: "71.74"
+                - cell "66.08" [ref=e12139]:
+                  - generic [ref=e12140]: "66.08"
+                - cell "62.09" [ref=e12141]:
+                  - generic [ref=e12142]: "62.09"
+                - cell "69.79" [ref=e12143]:
+                  - generic [ref=e12144]: "69.79"
+                - cell "61.9" [ref=e12145]:
+                  - generic [ref=e12146]: "61.9"
+                - cell "1024*1024" [ref=e12147]:
+                  - generic [ref=e12148]: 1024*1024
+              - row "3 Ideogram 2.0 Ideogram AI - 闭源 69.75 68.82 71.96 66.34 58.63 70.98 60.04 1024*1024" [ref=e12149]:
+                - cell "3" [ref=e12150]:
+                  - generic [ref=e12151]: "3"
+                - cell "Ideogram 2.0 Ideogram AI" [ref=e12152]:
+                  - generic [ref=e12153]:
+                    - link "Ideogram 2.0" [ref=e12154] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=445&p=2412"
+                      - generic [ref=e12156]: Ideogram 2.0
+                    - generic [ref=e12157]: Ideogram AI
+                - cell "-" [ref=e12158]:
+                  - generic [ref=e12159]: "-"
+                - cell "闭源" [ref=e12160]:
+                  - generic [ref=e12161]: 闭源
+                - cell "69.75" [ref=e12162]:
+                  - generic [ref=e12163]: "69.75"
+                - cell "68.82" [ref=e12164]:
+                  - generic [ref=e12165]: "68.82"
+                - cell "71.96" [ref=e12166]:
+                  - generic [ref=e12167]: "71.96"
+                - cell "66.34" [ref=e12168]:
+                  - generic [ref=e12169]: "66.34"
+                - cell "58.63" [ref=e12170]:
+                  - generic [ref=e12171]: "58.63"
+                - cell "70.98" [ref=e12172]:
+                  - generic [ref=e12173]: "70.98"
+                - cell "60.04" [ref=e12174]:
+                  - generic [ref=e12175]: "60.04"
+                - cell "1024*1024" [ref=e12176]:
+                  - generic [ref=e12177]: 1024*1024
+              - row "4 Doubao Image v2.0 字节跳动 - 闭源 69.7 69.08 71.49 70.13 55.49 73.96 56.03 1024*1024" [ref=e12178]:
+                - cell "4" [ref=e12179]:
+                  - generic [ref=e12180]: "4"
+                - cell "Doubao Image v2.0 字节跳动" [ref=e12181]:
+                  - generic [ref=e12182]:
+                    - link "Doubao Image v2.0" [ref=e12183] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=446&p=2412"
+                      - generic [ref=e12185]: Doubao Image v2.0
+                    - generic [ref=e12186]: 字节跳动
+                - cell "-" [ref=e12187]:
+                  - generic [ref=e12188]: "-"
+                - cell "闭源" [ref=e12189]:
+                  - generic [ref=e12190]: 闭源
+                - cell "69.7" [ref=e12191]:
+                  - generic [ref=e12192]: "69.7"
+                - cell "69.08" [ref=e12193]:
+                  - generic [ref=e12194]: "69.08"
+                - cell "71.49" [ref=e12195]:
+                  - generic [ref=e12196]: "71.49"
+                - cell "70.13" [ref=e12197]:
+                  - generic [ref=e12198]: "70.13"
+                - cell "55.49" [ref=e12199]:
+                  - generic [ref=e12200]: "55.49"
+                - cell "73.96" [ref=e12201]:
+                  - generic [ref=e12202]: "73.96"
+                - cell "56.03" [ref=e12203]:
+                  - generic [ref=e12204]: "56.03"
+                - cell "1024*1024" [ref=e12205]:
+                  - generic [ref=e12206]: 1024*1024
+              - row "5 DALL-E3 OpenAI - 闭源 68.76 67.99 70.12 67.84 55.31 70.24 57.51 1024*1024" [ref=e12207]:
+                - cell "5" [ref=e12208]:
+                  - generic [ref=e12209]: "5"
+                - cell "DALL-E3 OpenAI" [ref=e12210]:
+                  - generic [ref=e12211]:
+                    - link "DALL-E3" [ref=e12212] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=447&p=2412"
+                      - generic [ref=e12214]: DALL-E3
+                    - generic [ref=e12215]: OpenAI
+                - cell "-" [ref=e12216]:
+                  - generic [ref=e12217]: "-"
+                - cell "闭源" [ref=e12218]:
+                  - generic [ref=e12219]: 闭源
+                - cell "68.76" [ref=e12220]:
+                  - generic [ref=e12221]: "68.76"
+                - cell "67.99" [ref=e12222]:
+                  - generic [ref=e12223]: "67.99"
+                - cell "70.12" [ref=e12224]:
+                  - generic [ref=e12225]: "70.12"
+                - cell "67.84" [ref=e12226]:
+                  - generic [ref=e12227]: "67.84"
+                - cell "55.31" [ref=e12228]:
+                  - generic [ref=e12229]: "55.31"
+                - cell "70.24" [ref=e12230]:
+                  - generic [ref=e12231]: "70.24"
+                - cell "57.51" [ref=e12232]:
+                  - generic [ref=e12233]: "57.51"
+                - cell "1024*1024" [ref=e12234]:
+                  - generic [ref=e12235]: 1024*1024
+              - row "6 可图 快手 - 闭源 67.42 66.73 68.8 66.78 59.8 68.53 62.43 1024*1024" [ref=e12236]:
+                - cell "6" [ref=e12237]:
+                  - generic [ref=e12238]: "6"
+                - cell "可图 快手" [ref=e12239]:
+                  - generic [ref=e12240]:
+                    - link "可图" [ref=e12241] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=448&p=2412"
+                      - generic [ref=e12243]: 可图
+                    - generic [ref=e12244]: 快手
+                - cell "-" [ref=e12245]:
+                  - generic [ref=e12246]: "-"
+                - cell "闭源" [ref=e12247]:
+                  - generic [ref=e12248]: 闭源
+                - cell "67.42" [ref=e12249]:
+                  - generic [ref=e12250]: "67.42"
+                - cell "66.73" [ref=e12251]:
+                  - generic [ref=e12252]: "66.73"
+                - cell "68.8" [ref=e12253]:
+                  - generic [ref=e12254]: "68.8"
+                - cell "66.78" [ref=e12255]:
+                  - generic [ref=e12256]: "66.78"
+                - cell "59.8" [ref=e12257]:
+                  - generic [ref=e12258]: "59.8"
+                - cell "68.53" [ref=e12259]:
+                  - generic [ref=e12260]: "68.53"
+                - cell "62.43" [ref=e12261]:
+                  - generic [ref=e12262]: "62.43"
+                - cell "1024*1024" [ref=e12263]:
+                  - generic [ref=e12264]: 1024*1024
+              - row "7 通义万相 阿里巴巴 - 闭源 63.08 61.43 67.02 57.54 55.96 64.96 57.37 1024*1024" [ref=e12265]:
+                - cell "7" [ref=e12266]:
+                  - generic [ref=e12267]: "7"
+                - cell "通义万相 阿里巴巴" [ref=e12268]:
+                  - generic [ref=e12269]:
+                    - link "通义万相" [ref=e12270] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=449&p=2412"
+                      - generic [ref=e12272]: 通义万相
+                    - generic [ref=e12273]: 阿里巴巴
+                - cell "-" [ref=e12274]:
+                  - generic [ref=e12275]: "-"
+                - cell "闭源" [ref=e12276]:
+                  - generic [ref=e12277]: 闭源
+                - cell "63.08" [ref=e12278]:
+                  - generic [ref=e12279]: "63.08"
+                - cell "61.43" [ref=e12280]:
+                  - generic [ref=e12281]: "61.43"
+                - cell "67.02" [ref=e12282]:
+                  - generic [ref=e12283]: "67.02"
+                - cell "57.54" [ref=e12284]:
+                  - generic [ref=e12285]: "57.54"
+                - cell "55.96" [ref=e12286]:
+                  - generic [ref=e12287]: "55.96"
+                - cell "64.96" [ref=e12288]:
+                  - generic [ref=e12289]: "64.96"
+                - cell "57.37" [ref=e12290]:
+                  - generic [ref=e12291]: "57.37"
+                - cell "1024*1024" [ref=e12292]:
+                  - generic [ref=e12293]: 1024*1024
+              - row "8 Firefly Image 3 Adobe - 闭源 62.07 60.68 66.15 54.14 55.81 62.8 57.07 2048*2048" [ref=e12294]:
+                - cell "8" [ref=e12295]:
+                  - generic [ref=e12296]: "8"
+                - cell "Firefly Image 3 Adobe" [ref=e12297]:
+                  - generic [ref=e12298]:
+                    - link "Firefly Image 3" [ref=e12299] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=450&p=2412"
+                      - generic [ref=e12301]: Firefly Image 3
+                    - generic [ref=e12302]: Adobe
+                - cell "-" [ref=e12303]:
+                  - generic [ref=e12304]: "-"
+                - cell "闭源" [ref=e12305]:
+                  - generic [ref=e12306]: 闭源
+                - cell "62.07" [ref=e12307]:
+                  - generic [ref=e12308]: "62.07"
+                - cell "60.68" [ref=e12309]:
+                  - generic [ref=e12310]: "60.68"
+                - cell "66.15" [ref=e12311]:
+                  - generic [ref=e12312]: "66.15"
+                - cell "54.14" [ref=e12313]:
+                  - generic [ref=e12314]: "54.14"
+                - cell "55.81" [ref=e12315]:
+                  - generic [ref=e12316]: "55.81"
+                - cell "62.8" [ref=e12317]:
+                  - generic [ref=e12318]: "62.8"
+                - cell "57.07" [ref=e12319]:
+                  - generic [ref=e12320]: "57.07"
+                - cell "2048*2048" [ref=e12321]:
+                  - generic [ref=e12322]: 2048*2048
+              - row "9 CogView-3 Plus 智谱华章 - 闭源 58.66 56.09 64.34 56.95 39.94 67.63 45.68 1024*1024" [ref=e12323]:
+                - cell "9" [ref=e12324]:
+                  - generic [ref=e12325]: "9"
+                - cell "CogView-3 Plus 智谱华章" [ref=e12326]:
+                  - generic [ref=e12327]:
+                    - link "CogView-3 Plus" [ref=e12328] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=451&p=2412"
+                      - generic [ref=e12330]: CogView-3 Plus
+                    - generic [ref=e12331]: 智谱华章
+                - cell "-" [ref=e12332]:
+                  - generic [ref=e12333]: "-"
+                - cell "闭源" [ref=e12334]:
+                  - generic [ref=e12335]: 闭源
+                - cell "58.66" [ref=e12336]:
+                  - generic [ref=e12337]: "58.66"
+                - cell "56.09" [ref=e12338]:
+                  - generic [ref=e12339]: "56.09"
+                - cell "64.34" [ref=e12340]:
+                  - generic [ref=e12341]: "64.34"
+                - cell "56.95" [ref=e12342]:
+                  - generic [ref=e12343]: "56.95"
+                - cell "39.94" [ref=e12344]:
+                  - generic [ref=e12345]: "39.94"
+                - cell "67.63" [ref=e12346]:
+                  - generic [ref=e12347]: "67.63"
+                - cell "45.68" [ref=e12348]:
+                  - generic [ref=e12349]: "45.68"
+                - cell "1024*1024" [ref=e12350]:
+                  - generic [ref=e12351]: 1024*1024
+              - row "10 PixWeave 生数科技 - 闭源 57.52 55.42 63.77 59.3 35.33 70.91 38.17 1024*1024" [ref=e12352]:
+                - cell "10" [ref=e12353]:
+                  - generic [ref=e12354]: "10"
+                - cell "PixWeave 生数科技" [ref=e12355]:
+                  - generic [ref=e12356]:
+                    - link "PixWeave" [ref=e12357] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=452&p=2412"
+                      - generic [ref=e12359]: PixWeave
+                    - generic [ref=e12360]: 生数科技
+                - cell "-" [ref=e12361]:
+                  - generic [ref=e12362]: "-"
+                - cell "闭源" [ref=e12363]:
+                  - generic [ref=e12364]: 闭源
+                - cell "57.52" [ref=e12365]:
+                  - generic [ref=e12366]: "57.52"
+                - cell "55.42" [ref=e12367]:
+                  - generic [ref=e12368]: "55.42"
+                - cell "63.77" [ref=e12369]:
+                  - generic [ref=e12370]: "63.77"
+                - cell "59.3" [ref=e12371]:
+                  - generic [ref=e12372]: "59.3"
+                - cell "35.33" [ref=e12373]:
+                  - generic [ref=e12374]: "35.33"
+                - cell "70.91" [ref=e12375]:
+                  - generic [ref=e12376]: "70.91"
+                - cell "38.17" [ref=e12377]:
+                  - generic [ref=e12378]: "38.17"
+                - cell "1024*1024" [ref=e12379]:
+                  - generic [ref=e12380]: 1024*1024
+              - row "11 FLUX.1「schnell」 Black Forest Labs 12B 开源 51.08 43.98 68.39 6.12 75.82 61.95 64.34 1024*1024" [ref=e12381]:
+                - cell "11" [ref=e12382]:
+                  - generic [ref=e12383]: "11"
+                - cell "FLUX.1「schnell」 Black Forest Labs" [ref=e12384]:
+                  - generic [ref=e12385]:
+                    - link "FLUX.1「schnell」" [ref=e12386] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=453&p=2412"
+                      - generic [ref=e12388]: FLUX.1「schnell」
+                    - generic [ref=e12389]: Black Forest Labs
+                - cell "12B" [ref=e12390]:
+                  - generic [ref=e12391]: 12B
+                - cell "开源" [ref=e12392]:
+                  - generic [ref=e12393]: 开源
+                - cell "51.08" [ref=e12394]:
+                  - generic [ref=e12395]: "51.08"
+                - cell "43.98" [ref=e12396]:
+                  - generic [ref=e12397]: "43.98"
+                - cell "68.39" [ref=e12398]:
+                  - generic [ref=e12399]: "68.39"
+                - cell "6.12" [ref=e12400]:
+                  - generic [ref=e12401]: "6.12"
+                - cell "75.82" [ref=e12402]:
+                  - generic [ref=e12403]: "75.82"
+                - cell "61.95" [ref=e12404]:
+                  - generic [ref=e12405]: "61.95"
+                - cell "64.34" [ref=e12406]:
+                  - generic [ref=e12407]: "64.34"
+                - cell "1024*1024" [ref=e12408]:
+                  - generic [ref=e12409]: 1024*1024
+              - row "12 Midjourney v6.1 Midjourney - 闭源 47.29 39.53 65.91 9.27 58.95 67.56 46.95 1024*1024" [ref=e12410]:
+                - cell "12" [ref=e12411]:
+                  - generic [ref=e12412]: "12"
+                - cell "Midjourney v6.1 Midjourney" [ref=e12413]:
+                  - generic [ref=e12414]:
+                    - link "Midjourney v6.1" [ref=e12415] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=454&p=2412"
+                      - generic [ref=e12417]: Midjourney v6.1
+                    - generic [ref=e12418]: Midjourney
+                - cell "-" [ref=e12419]:
+                  - generic [ref=e12420]: "-"
+                - cell "闭源" [ref=e12421]:
+                  - generic [ref=e12422]: 闭源
+                - cell "47.29" [ref=e12423]:
+                  - generic [ref=e12424]: "47.29"
+                - cell "39.53" [ref=e12425]:
+                  - generic [ref=e12426]: "39.53"
+                - cell "65.91" [ref=e12427]:
+                  - generic [ref=e12428]: "65.91"
+                - cell "9.27" [ref=e12429]:
+                  - generic [ref=e12430]: "9.27"
+                - cell "58.95" [ref=e12431]:
+                  - generic [ref=e12432]: "58.95"
+                - cell "67.56" [ref=e12433]:
+                  - generic [ref=e12434]: "67.56"
+                - cell "46.95" [ref=e12435]:
+                  - generic [ref=e12436]: "46.95"
+                - cell "1024*1024" [ref=e12437]:
+                  - generic [ref=e12438]: 1024*1024
+              - row "13 FLUX.1 「dev」 Black Forest Labs 12B 开源 46.99 38.34 67.7 1.76 68.08 64.36 57.44 1024*1024" [ref=e12439]:
+                - cell "13" [ref=e12440]:
+                  - generic [ref=e12441]: "13"
+                - cell "FLUX.1 「dev」 Black Forest Labs" [ref=e12442]:
+                  - generic [ref=e12443]:
+                    - link "FLUX.1 「dev」" [ref=e12444] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=455&p=2412"
+                      - generic [ref=e12446]: FLUX.1 「dev」
+                    - generic [ref=e12447]: Black Forest Labs
+                - cell "12B" [ref=e12448]:
+                  - generic [ref=e12449]: 12B
+                - cell "开源" [ref=e12450]:
+                  - generic [ref=e12451]: 开源
+                - cell "46.99" [ref=e12452]:
+                  - generic [ref=e12453]: "46.99"
+                - cell "38.34" [ref=e12454]:
+                  - generic [ref=e12455]: "38.34"
+                - cell "67.7" [ref=e12456]:
+                  - generic [ref=e12457]: "67.7"
+                - cell "1.76" [ref=e12458]:
+                  - generic [ref=e12459]: "1.76"
+                - cell "68.08" [ref=e12460]:
+                  - generic [ref=e12461]: "68.08"
+                - cell "64.36" [ref=e12462]:
+                  - generic [ref=e12463]: "64.36"
+                - cell "57.44" [ref=e12464]:
+                  - generic [ref=e12465]: "57.44"
+                - cell "1024*1024" [ref=e12466]:
+                  - generic [ref=e12467]: 1024*1024
+              - row "14 Stable Diffusion 3.5 Large Stability AI 8B 开源 45.54 37.24 65.22 14.96 40.58 67.86 45.61 1024*1024" [ref=e12468]:
+                - cell "14" [ref=e12469]:
+                  - generic [ref=e12470]: "14"
+                - cell "Stable Diffusion 3.5 Large Stability AI" [ref=e12471]:
+                  - generic [ref=e12472]:
+                    - link "Stable Diffusion 3.5 Large" [ref=e12473] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=456&p=2412"
+                      - generic [ref=e12475]: Stable Diffusion 3.5 Large
+                    - generic [ref=e12476]: Stability AI
+                - cell "8B" [ref=e12477]:
+                  - generic [ref=e12478]: 8B
+                - cell "开源" [ref=e12479]:
+                  - generic [ref=e12480]: 开源
+                - cell "45.54" [ref=e12481]:
+                  - generic [ref=e12482]: "45.54"
+                - cell "37.24" [ref=e12483]:
+                  - generic [ref=e12484]: "37.24"
+                - cell "65.22" [ref=e12485]:
+                  - generic [ref=e12486]: "65.22"
+                - cell "14.96" [ref=e12487]:
+                  - generic [ref=e12488]: "14.96"
+                - cell "40.58" [ref=e12489]:
+                  - generic [ref=e12490]: "40.58"
+                - cell "67.86" [ref=e12491]:
+                  - generic [ref=e12492]: "67.86"
+                - cell "45.61" [ref=e12493]:
+                  - generic [ref=e12494]: "45.61"
+                - cell "1024*1024" [ref=e12495]:
+                  - generic [ref=e12496]: 1024*1024
+              - row "15 Flux 1.1 Pro Black Forest Labs - 闭源 45.35 34.87 70.79 3.05 56.69 68.3 60.94 1024*1024" [ref=e12497]:
+                - cell "15" [ref=e12498]:
+                  - generic [ref=e12499]: "15"
+                - cell "Flux 1.1 Pro Black Forest Labs" [ref=e12500]:
+                  - generic [ref=e12501]:
+                    - link "Flux 1.1 Pro" [ref=e12502] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=457&p=2412"
+                      - generic [ref=e12504]: Flux 1.1 Pro
+                    - generic [ref=e12505]: Black Forest Labs
+                - cell "-" [ref=e12506]:
+                  - generic [ref=e12507]: "-"
+                - cell "闭源" [ref=e12508]:
+                  - generic [ref=e12509]: 闭源
+                - cell "45.35" [ref=e12510]:
+                  - generic [ref=e12511]: "45.35"
+                - cell "34.87" [ref=e12512]:
+                  - generic [ref=e12513]: "34.87"
+                - cell "70.79" [ref=e12514]:
+                  - generic [ref=e12515]: "70.79"
+                - cell "3.05" [ref=e12516]:
+                  - generic [ref=e12517]: "3.05"
+                - cell "56.69" [ref=e12518]:
+                  - generic [ref=e12519]: "56.69"
+                - cell "68.3" [ref=e12520]:
+                  - generic [ref=e12521]: "68.3"
+                - cell "60.94" [ref=e12522]:
+                  - generic [ref=e12523]: "60.94"
+                - cell "1024*1024" [ref=e12524]:
+                  - generic [ref=e12525]: 1024*1024
+              - row "16 Runway Image Runway - 闭源 38.37 30.85 56.67 7.34 41.26 54.46 45.83 2048*2048" [ref=e12526]:
+                - cell "16" [ref=e12527]:
+                  - generic [ref=e12528]: "16"
+                - cell "Runway Image Runway" [ref=e12529]:
+                  - generic [ref=e12530]:
+                    - link "Runway Image" [ref=e12531] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2i&id=458&p=2412"
+                      - generic [ref=e12533]: Runway Image
+                    - generic [ref=e12534]: Runway
+                - cell "-" [ref=e12535]:
+                  - generic [ref=e12536]: "-"
+                - cell "闭源" [ref=e12537]:
+                  - generic [ref=e12538]: 闭源
+                - cell "38.37" [ref=e12539]:
+                  - generic [ref=e12540]: "38.37"
+                - cell "30.85" [ref=e12541]:
+                  - generic [ref=e12542]: "30.85"
+                - cell "56.67" [ref=e12543]:
+                  - generic [ref=e12544]: "56.67"
+                - cell "7.34" [ref=e12545]:
+                  - generic [ref=e12546]: "7.34"
+                - cell "41.26" [ref=e12547]:
+                  - generic [ref=e12548]: "41.26"
+                - cell "54.46" [ref=e12549]:
+                  - generic [ref=e12550]: "54.46"
+                - cell "45.83" [ref=e12551]:
+                  - generic [ref=e12552]: "45.83"
+                - cell "2048*2048" [ref=e12553]:
+                  - generic [ref=e12554]: 2048*2048
+        - generic [ref=e12558]:
+          - generic [ref=e12560]: 排行榜说明：
+          - generic [ref=e12561]:
+            - generic [ref=e12562]: 1. 评测方式说明
+            - generic [ref=e12564]: a. 采用主观评测作为排名依据，客观评测数据仅供参考
+            - generic [ref=e12566]: b. 主观评测：主观评测从图文一致性，图片质量，美学质量和安全性四个维度进行人工打分，在最终主观排名里，这四个维度的权重分别0.5，0.2，0.2， 0.1 以此分数作为最终主观排名分数。
+            - generic [ref=e12568]: c. 客观评测：采用了VQAScore和Onealign两种方式计算指标。
+            - generic [ref=e12569]: 2. 局限性说明
+            - generic [ref=e12571]: a. 本次评测每张图片每个维度的得分由三个标注人员打分取平均，人工主观结果存在个体间差异
+            - generic [ref=e12573]: b. 由于评测数据集的规模及类别的限制，评测结果会存在一定局限性
+            - generic [ref=e12575]: c. 客观指标本身具有局限性，对于强大的文生图模型判别能力不佳
+    - paragraph [ref=e1143]: ©2024 北京智源人工智能研究院 京ICP备19012194号-1
+  - img

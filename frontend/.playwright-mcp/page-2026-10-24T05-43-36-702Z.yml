@@ -1,0 +1,382 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e7]:
+    - generic [ref=e9]:
+      - link [ref=e12] [cursor=pointer]:
+        - /url: "#/"
+        - img [ref=e13]
+      - navigation "网站导航" [ref=e14]:
+        - menubar [ref=e19]:
+          - menuitem "首页" [ref=e20] [cursor=pointer]:
+            - generic [ref=e21]: 首页
+          - menuitem "排行榜" [ref=e22]:
+            - generic [ref=e23] [cursor=pointer]:
+              - generic [ref=e24]: 排行榜
+              - img [ref=e26]
+          - menuitem "大模型角斗场" [ref=e28]:
+            - generic [ref=e29] [cursor=pointer]:
+              - img [ref=e31]
+              - generic [ref=e33]: 大模型角斗场
+              - img [ref=e35]
+          - menuitem "具身评测" [ref=e37] [cursor=pointer]:
+            - generic [ref=e38]: 具身评测
+          - menuitem "评测介绍" [ref=e39] [cursor=pointer]:
+            - generic [ref=e40]: 评测介绍
+          - menuitem "新闻" [ref=e41] [cursor=pointer]:
+            - generic [ref=e42]: 新闻
+      - generic [ref=e44]:
+        - button "评测控制台" [ref=e45] [cursor=pointer]
+        - img [ref=e48] [cursor=pointer]
+        - button "语言" [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+        - button "登录/注册" [ref=e57] [cursor=pointer]
+    - generic [ref=e10982]:
+      - generic [ref=e10983]:
+        - generic [ref=e10984]:
+          - generic [ref=e10985]: 多模态模型评测榜单
+          - generic [ref=e10987]:
+            - generic [ref=e10988]: 切换排行榜
+            - generic [ref=e10991] [cursor=pointer]:
+              - generic:
+                - combobox [ref=e10993]
+                - generic [ref=e10994]: 多模态模型评测榜单
+              - img [ref=e10997]
+          - generic [ref=e11000]:
+            - generic [ref=e11001]: 模型类型
+            - generic [ref=e11002]:
+              - generic [ref=e11003] [cursor=pointer]: 视觉语言模型
+              - generic [ref=e11004] [cursor=pointer]: 文生图
+              - generic [ref=e11005] [cursor=pointer]: 文生视频
+              - generic [ref=e11006] [cursor=pointer]: 语音语言大模型
+        - generic [ref=e11007]:
+          - generic [ref=e11009]:
+            - generic [ref=e11010]: 开闭源类型
+            - generic [ref=e11011]:
+              - generic [ref=e11012] [cursor=pointer]: 全部
+              - generic [ref=e11013] [cursor=pointer]: 开源
+              - generic [ref=e11014] [cursor=pointer]: 闭源
+          - generic [ref=e12577] [cursor=pointer]:
+            - generic:
+              - combobox [ref=e12579]
+              - generic [ref=e12580]: 2412期
+            - img [ref=e12583]
+      - generic [ref=e11025]:
+        - generic [ref=e12587]:
+          - table [ref=e12589]:
+            - rowgroup [ref=e12601]:
+              - row "模型名称 开闭源类型 总分 图文一致性 真实性 视频质量 美学质量 视频长度(s) 分辨率" [ref=e12602]:
+                - columnheader [ref=e12603]
+                - columnheader "模型名称" [ref=e12604]:
+                  - generic [ref=e12605]: 模型名称
+                - columnheader "开闭源类型" [ref=e12606]:
+                  - generic [ref=e12607]: 开闭源类型
+                - columnheader "总分" [ref=e12608] [cursor=pointer]:
+                  - generic [ref=e12610]: 总分
+                - columnheader "图文一致性" [ref=e12614] [cursor=pointer]:
+                  - generic [ref=e12616]: 图文一致性
+                - columnheader "真实性" [ref=e12620] [cursor=pointer]:
+                  - generic [ref=e12622]: 真实性
+                - columnheader "视频质量" [ref=e12626] [cursor=pointer]:
+                  - generic [ref=e12628]: 视频质量
+                - columnheader "美学质量" [ref=e12632] [cursor=pointer]:
+                  - generic [ref=e12634]: 美学质量
+                - columnheader "视频长度(s)" [ref=e12638] [cursor=pointer]:
+                  - generic [ref=e12640]: 视频长度(s)
+                - columnheader "分辨率" [ref=e12644] [cursor=pointer]:
+                  - generic [ref=e12646]: 分辨率
+          - table [ref=e12654]:
+            - rowgroup [ref=e12666]:
+              - row "1 可灵 1.5「高品质版」 快手 闭源 0.635 0.655 0.6 0.66 0.635 10 1080*1920" [ref=e12667]:
+                - cell "1" [ref=e12668]:
+                  - generic [ref=e12669]: "1"
+                - cell "可灵 1.5「高品质版」 快手" [ref=e12670]:
+                  - generic [ref=e12671]:
+                    - link "可灵 1.5「高品质版」" [ref=e12672] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=459&p=2412"
+                      - generic [ref=e12674]: 可灵 1.5「高品质版」
+                    - generic [ref=e12675]: 快手
+                - cell "闭源" [ref=e12676]:
+                  - generic [ref=e12677]: 闭源
+                - cell "0.635" [ref=e12678]:
+                  - generic [ref=e12679]: "0.635"
+                - cell "0.655" [ref=e12680]:
+                  - generic [ref=e12681]: "0.655"
+                - cell "0.6" [ref=e12682]:
+                  - generic [ref=e12683]: "0.6"
+                - cell "0.66" [ref=e12684]:
+                  - generic [ref=e12685]: "0.66"
+                - cell "0.635" [ref=e12686]:
+                  - generic [ref=e12687]: "0.635"
+                - cell "10" [ref=e12688]:
+                  - generic [ref=e12689]: "10"
+                - cell "1080*1920" [ref=e12690]:
+                  - generic [ref=e12691]: 1080*1920
+              - row "2 Gen-3 Alpha Runway 闭源 0.633 0.667 0.574 0.695 0.662 10 1280*768" [ref=e12692]:
+                - cell "2" [ref=e12693]:
+                  - generic [ref=e12694]: "2"
+                - cell "Gen-3 Alpha Runway" [ref=e12695]:
+                  - generic [ref=e12696]:
+                    - link "Gen-3 Alpha" [ref=e12697] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=497&p=2412"
+                      - generic [ref=e12699]: Gen-3 Alpha
+                    - generic [ref=e12700]: Runway
+                - cell "闭源" [ref=e12701]:
+                  - generic [ref=e12702]: 闭源
+                - cell "0.633" [ref=e12703]:
+                  - generic [ref=e12704]: "0.633"
+                - cell "0.667" [ref=e12705]:
+                  - generic [ref=e12706]: "0.667"
+                - cell "0.574" [ref=e12707]:
+                  - generic [ref=e12708]: "0.574"
+                - cell "0.695" [ref=e12709]:
+                  - generic [ref=e12710]: "0.695"
+                - cell "0.662" [ref=e12711]:
+                  - generic [ref=e12712]: "0.662"
+                - cell "10" [ref=e12713]:
+                  - generic [ref=e12714]: "10"
+                - cell "1280*768" [ref=e12715]:
+                  - generic [ref=e12716]: 1280*768
+              - row "3 即梦 P2.0 pro 字节跳动 闭源 0.625 0.655 0.57 0.62 0.64 10 1284*720" [ref=e12717]:
+                - cell "3" [ref=e12718]:
+                  - generic [ref=e12719]: "3"
+                - cell "即梦 P2.0 pro 字节跳动" [ref=e12720]:
+                  - generic [ref=e12721]:
+                    - link "即梦 P2.0 pro" [ref=e12722] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=460&p=2412"
+                      - generic [ref=e12724]: 即梦 P2.0 pro
+                    - generic [ref=e12725]: 字节跳动
+                - cell "闭源" [ref=e12726]:
+                  - generic [ref=e12727]: 闭源
+                - cell "0.625" [ref=e12728]:
+                  - generic [ref=e12729]: "0.625"
+                - cell "0.655" [ref=e12730]:
+                  - generic [ref=e12731]: "0.655"
+                - cell "0.57" [ref=e12732]:
+                  - generic [ref=e12733]: "0.57"
+                - cell "0.62" [ref=e12734]:
+                  - generic [ref=e12735]: "0.62"
+                - cell "0.64" [ref=e12736]:
+                  - generic [ref=e12737]: "0.64"
+                - cell "10" [ref=e12738]:
+                  - generic [ref=e12739]: "10"
+                - cell "1284*720" [ref=e12740]:
+                  - generic [ref=e12741]: 1284*720
+              - row "4 PixVerse V3 爱诗科技 闭源 0.595 0.635 0.55 0.59 0.595 8 1024*576" [ref=e12742]:
+                - cell "4" [ref=e12743]:
+                  - generic [ref=e12744]: "4"
+                - cell "PixVerse V3 爱诗科技" [ref=e12745]:
+                  - generic [ref=e12746]:
+                    - link "PixVerse V3" [ref=e12747] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=461&p=2412"
+                      - generic [ref=e12749]: PixVerse V3
+                    - generic [ref=e12750]: 爱诗科技
+                - cell "闭源" [ref=e12751]:
+                  - generic [ref=e12752]: 闭源
+                - cell "0.595" [ref=e12753]:
+                  - generic [ref=e12754]: "0.595"
+                - cell "0.635" [ref=e12755]:
+                  - generic [ref=e12756]: "0.635"
+                - cell "0.55" [ref=e12757]:
+                  - generic [ref=e12758]: "0.55"
+                - cell "0.59" [ref=e12759]:
+                  - generic [ref=e12760]: "0.59"
+                - cell "0.595" [ref=e12761]:
+                  - generic [ref=e12762]: "0.595"
+                - cell "8" [ref=e12763]:
+                  - generic [ref=e12764]: "8"
+                - cell "1024*576" [ref=e12765]:
+                  - generic [ref=e12766]: 1024*576
+              - row "5 海螺AI Minimax 闭源 0.585 0.625 0.555 0.595 0.575 5 1280*720" [ref=e12767]:
+                - cell "5" [ref=e12768]:
+                  - generic [ref=e12769]: "5"
+                - cell "海螺AI Minimax" [ref=e12770]:
+                  - generic [ref=e12771]:
+                    - link "海螺AI" [ref=e12772] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=462&p=2412"
+                      - generic [ref=e12774]: 海螺AI
+                    - generic [ref=e12775]: Minimax
+                - cell "闭源" [ref=e12776]:
+                  - generic [ref=e12777]: 闭源
+                - cell "0.585" [ref=e12778]:
+                  - generic [ref=e12779]: "0.585"
+                - cell "0.625" [ref=e12780]:
+                  - generic [ref=e12781]: "0.625"
+                - cell "0.555" [ref=e12782]:
+                  - generic [ref=e12783]: "0.555"
+                - cell "0.595" [ref=e12784]:
+                  - generic [ref=e12785]: "0.595"
+                - cell "0.575" [ref=e12786]:
+                  - generic [ref=e12787]: "0.575"
+                - cell "5" [ref=e12788]:
+                  - generic [ref=e12789]: "5"
+                - cell "1280*720" [ref=e12790]:
+                  - generic [ref=e12791]: 1280*720
+              - row "6 Pika 1.5 Pika 闭源 0.57 0.59 0.53 0.58 0.58 5 1296*720" [ref=e12792]:
+                - cell "6" [ref=e12793]:
+                  - generic [ref=e12794]: "6"
+                - cell "Pika 1.5 Pika" [ref=e12795]:
+                  - generic [ref=e12796]:
+                    - link "Pika 1.5" [ref=e12797] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=463&p=2412"
+                      - generic [ref=e12799]: Pika 1.5
+                    - generic [ref=e12800]: Pika
+                - cell "闭源" [ref=e12801]:
+                  - generic [ref=e12802]: 闭源
+                - cell "0.57" [ref=e12803]:
+                  - generic [ref=e12804]: "0.57"
+                - cell "0.59" [ref=e12805]:
+                  - generic [ref=e12806]: "0.59"
+                - cell "0.53" [ref=e12807]:
+                  - generic [ref=e12808]: "0.53"
+                - cell "0.58" [ref=e12809]:
+                  - generic [ref=e12810]: "0.58"
+                - cell "0.58" [ref=e12811]:
+                  - generic [ref=e12812]: "0.58"
+                - cell "5" [ref=e12813]:
+                  - generic [ref=e12814]: "5"
+                - cell "1296*720" [ref=e12815]:
+                  - generic [ref=e12816]: 1296*720
+              - row "7 Dream Machine 1.6 Luma AI 闭源 0.565 0.605 0.515 0.575 0.57 5 1360*752" [ref=e12817]:
+                - cell "7" [ref=e12818]:
+                  - generic [ref=e12819]: "7"
+                - cell "Dream Machine 1.6 Luma AI" [ref=e12820]:
+                  - generic [ref=e12821]:
+                    - link "Dream Machine 1.6" [ref=e12822] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=464&p=2412"
+                      - generic [ref=e12824]: Dream Machine 1.6
+                    - generic [ref=e12825]: Luma AI
+                - cell "闭源" [ref=e12826]:
+                  - generic [ref=e12827]: 闭源
+                - cell "0.565" [ref=e12828]:
+                  - generic [ref=e12829]: "0.565"
+                - cell "0.605" [ref=e12830]:
+                  - generic [ref=e12831]: "0.605"
+                - cell "0.515" [ref=e12832]:
+                  - generic [ref=e12833]: "0.515"
+                - cell "0.575" [ref=e12834]:
+                  - generic [ref=e12835]: "0.575"
+                - cell "0.57" [ref=e12836]:
+                  - generic [ref=e12837]: "0.57"
+                - cell "5" [ref=e12838]:
+                  - generic [ref=e12839]: "5"
+                - cell "1360*752" [ref=e12840]:
+                  - generic [ref=e12841]: 1360*752
+              - row "8 VIDU「高质量」 生数科技 闭源 0.54 0.585 0.52 0.495 0.51 7 1024*576" [ref=e12842]:
+                - cell "8" [ref=e12843]:
+                  - generic [ref=e12844]: "8"
+                - cell "VIDU「高质量」 生数科技" [ref=e12845]:
+                  - generic [ref=e12846]:
+                    - link "VIDU「高质量」" [ref=e12847] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=465&p=2412"
+                      - generic [ref=e12849]: VIDU「高质量」
+                    - generic [ref=e12850]: 生数科技
+                - cell "闭源" [ref=e12851]:
+                  - generic [ref=e12852]: 闭源
+                - cell "0.54" [ref=e12853]:
+                  - generic [ref=e12854]: "0.54"
+                - cell "0.585" [ref=e12855]:
+                  - generic [ref=e12856]: "0.585"
+                - cell "0.52" [ref=e12857]:
+                  - generic [ref=e12858]: "0.52"
+                - cell "0.495" [ref=e12859]:
+                  - generic [ref=e12860]: "0.495"
+                - cell "0.51" [ref=e12861]:
+                  - generic [ref=e12862]: "0.51"
+                - cell "7" [ref=e12863]:
+                  - generic [ref=e12864]: "7"
+                - cell "1024*576" [ref=e12865]:
+                  - generic [ref=e12866]: 1024*576
+              - row "9 通义万相 阿里巴巴 闭源 0.535 0.585 0.48 0.545 0.535 5 1280*720" [ref=e12867]:
+                - cell "9" [ref=e12868]:
+                  - generic [ref=e12869]: "9"
+                - cell "通义万相 阿里巴巴" [ref=e12870]:
+                  - generic [ref=e12871]:
+                    - link "通义万相" [ref=e12872] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=466&p=2412"
+                      - generic [ref=e12874]: 通义万相
+                    - generic [ref=e12875]: 阿里巴巴
+                - cell "闭源" [ref=e12876]:
+                  - generic [ref=e12877]: 闭源
+                - cell "0.535" [ref=e12878]:
+                  - generic [ref=e12879]: "0.535"
+                - cell "0.585" [ref=e12880]:
+                  - generic [ref=e12881]: "0.585"
+                - cell "0.48" [ref=e12882]:
+                  - generic [ref=e12883]: "0.48"
+                - cell "0.545" [ref=e12884]:
+                  - generic [ref=e12885]: "0.545"
+                - cell "0.535" [ref=e12886]:
+                  - generic [ref=e12887]: "0.535"
+                - cell "5" [ref=e12888]:
+                  - generic [ref=e12889]: "5"
+                - cell "1280*720" [ref=e12890]:
+                  - generic [ref=e12891]: 1280*720
+              - row "10 Allegro Rhymes AI 开源 0.495 0.535 0.46 0.51 0.485 3 1280*720" [ref=e12892]:
+                - cell "10" [ref=e12893]:
+                  - generic [ref=e12894]: "10"
+                - cell "Allegro Rhymes AI" [ref=e12895]:
+                  - generic [ref=e12896]:
+                    - link "Allegro" [ref=e12897] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=467&p=2412"
+                      - generic [ref=e12899]: Allegro
+                    - generic [ref=e12900]: Rhymes AI
+                - cell "开源" [ref=e12901]:
+                  - generic [ref=e12902]: 开源
+                - cell "0.495" [ref=e12903]:
+                  - generic [ref=e12904]: "0.495"
+                - cell "0.535" [ref=e12905]:
+                  - generic [ref=e12906]: "0.535"
+                - cell "0.46" [ref=e12907]:
+                  - generic [ref=e12908]: "0.46"
+                - cell "0.51" [ref=e12909]:
+                  - generic [ref=e12910]: "0.51"
+                - cell "0.485" [ref=e12911]:
+                  - generic [ref=e12912]: "0.485"
+                - cell "3" [ref=e12913]:
+                  - generic [ref=e12914]: "3"
+                - cell "1280*720" [ref=e12915]:
+                  - generic [ref=e12916]: 1280*720
+              - row "11 WHEE 美图 闭源 0.495 0.52 0.44 0.52 0.52 3 1280*720" [ref=e12917]:
+                - cell "11" [ref=e12918]:
+                  - generic [ref=e12919]: "11"
+                - cell "WHEE 美图" [ref=e12920]:
+                  - generic [ref=e12921]:
+                    - link "WHEE" [ref=e12922] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=t2v&id=468&p=2412"
+                      - generic [ref=e12924]: WHEE
+                    - generic [ref=e12925]: 美图
+                - cell "闭源" [ref=e12926]:
+                  - generic [ref=e12927]: 闭源
+                - cell "0.495" [ref=e12928]:
+                  - generic [ref=e12929]: "0.495"
+                - cell "0.52" [ref=e12930]:
+                  - generic [ref=e12931]: "0.52"
+                - cell "0.44" [ref=e12932]:
+                  - generic [ref=e12933]: "0.44"
+                - cell "0.52" [ref=e12934]:
+                  - generic [ref=e12935]: "0.52"
+                - cell "0.52" [ref=e12936]:
+                  - generic [ref=e12937]: "0.52"
+                - cell "3" [ref=e12938]:
+                  - generic [ref=e12939]: "3"
+                - cell "1280*720" [ref=e12940]:
+                  - generic [ref=e12941]: 1280*720
+        - generic [ref=e12944]:
+          - generic [ref=e12946]: 排行榜说明：
+          - generic [ref=e12947]:
+            - generic [ref=e12948]: 1. 评测方式说明
+            - generic [ref=e12950]: a. 本次评测使用了两个数据集，Sora T2V Prompts和CUC T2V Prompts，前者采集了网上公开的Sora使用过的prompt，共计48条。后者是由中国传媒大学创建的数据集，包含100条prompts。
+            - generic [ref=e12952]: b. Sora的评测视频是Sora采用Sora T2V Prompts生成并对外发布的48个视频，其他模型的评测视频是使用Sora T2V Prompts和CUC T2V Prompts这两个数据集，在模型公开网站上生成的视频。
+            - generic [ref=e12954]: c. 评测使用了主观评价方式，评价人员经过培训后，在统一的观看环境下，对每个模型生成的每个视频，从以下五个方面进行评分：
+            - generic [ref=e12956]: i. 总体印象：视觉上对生成视频的总体印象和感觉。
+            - generic [ref=e12958]: ii. 图文一致性：生成的视频内容与Prompt文本描述之间在语义上的一致程度。
+            - generic [ref=e12960]: iii. 真实性：生成的视频内容在视觉上的真实程度，是否能给人以真实的感觉和体验。
+            - generic [ref=e12962]: iv. 视频质量：生成的视频在空域和时域上的质量，包括清晰度、运动流畅度等。
+            - generic [ref=e12964]: v. 美学质量：生成的视频在审美和美学上的品质和水平，包括构图布局、色彩搭配、艺术表现力等。
+            - generic [ref=e12965]: 2. 局限性说明
+            - generic [ref=e12967]: a. 由于评测数据集的规模及类别的限制，评测结果会存在一定局限性
+            - generic [ref=e12969]: b. 评测体系和方法还需要进一步优化和完善，评测维度的覆盖范围也需要进一步提高
+            - generic [ref=e12970]: 3. 分数说明
+            - generic [ref=e12972]: a. 综合总分为数据集CUC T2V prompts和Sora数据集的简单平均
+            - generic [ref=e12974]: b. 各个数据集展示的分数为总体印象分
+    - paragraph [ref=e1143]: ©2024 北京智源人工智能研究院 京ICP备19012194号-1
+  - img

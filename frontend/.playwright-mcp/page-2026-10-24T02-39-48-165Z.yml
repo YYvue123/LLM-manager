@@ -1,0 +1,201 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]:
+      - img [ref=e7]
+      - generic [ref=e10]: 评测平台
+    - menubar [ref=e12]:
+      - menuitem "工作台" [ref=e13] [cursor=pointer]:
+        - img [ref=e15]
+        - generic [ref=e17]: 工作台
+      - menuitem "评测底座" [ref=e18]:
+        - generic [ref=e19] [cursor=pointer]:
+          - img [ref=e21]
+          - generic [ref=e25]: 评测底座
+          - img [ref=e27]
+      - menuitem "评测任务" [ref=e29]:
+        - generic [ref=e30] [cursor=pointer]:
+          - img [ref=e32]
+          - generic [ref=e34]: 评测任务
+          - img [ref=e36]
+      - menuitem "应用服务" [expanded] [ref=e38]:
+        - generic [ref=e39] [cursor=pointer]:
+          - img [ref=e41]
+          - generic [ref=e43]: 应用服务
+          - img [ref=e45]
+        - menu [ref=e47]:
+          - menuitem "评测服务" [ref=e48] [cursor=pointer]:
+            - img [ref=e50]
+            - generic [ref=e52]: 评测服务
+          - menuitem "模型榜单" [ref=e53] [cursor=pointer]:
+            - img [ref=e55]
+            - generic [ref=e57]: 模型榜单
+      - menuitem "系统管理" [ref=e58]:
+        - generic [ref=e59] [cursor=pointer]:
+          - img [ref=e61]
+          - generic [ref=e63]: 系统管理
+          - img [ref=e65]
+  - generic [ref=e67]:
+    - generic [ref=e68]:
+      - generic [ref=e69]:
+        - button [ref=e70] [cursor=pointer]:
+          - img [ref=e72]
+        - navigation "面包屑" [ref=e74]:
+          - generic [ref=e75]:
+            - link "应用服务" [ref=e76]:
+              - link "应用服务" [ref=e77] [cursor=pointer]:
+                - /url: /services
+            - text: /
+          - link "评测服务" [ref=e79]
+      - generic [ref=e80]:
+        - button [ref=e81] [cursor=pointer]:
+          - img [ref=e83]
+        - button [ref=e86]:
+          - button [ref=e87] [cursor=pointer]:
+            - img [ref=e89]
+        - generic [ref=e194]: 管理员
+        - button "A admin_400bdaa94c19" [ref=e94] [cursor=pointer]:
+          - generic [ref=e95]: A
+          - generic [ref=e96]: admin_400bdaa94c19
+          - img [ref=e98]
+    - main [ref=e100]:
+      - generic [ref=e101]:
+        - generic [ref=e103]:
+          - text: ENTERPRISE EVALUATION
+          - heading "评测服务" [level=2] [ref=e104]
+          - paragraph [ref=e105]: 从模型接入到报告交付，为企业团队提供可追踪的评测服务。
+        - generic [ref=e106]:
+          - tablist [ref=e110]:
+            - tab "企业与成员管理" [selected] [ref=e112]
+            - tab "评测操作记录" [ref=e113]
+            - tab "需求与交付" [ref=e114]
+            - tab "模型服务与版本" [ref=e115]
+            - tab "接入方与用量账单" [ref=e116]
+            - tab "企业空间与资产" [ref=e117]
+          - tabpanel "企业与成员管理" [ref=e119]:
+            - generic [ref=e120]:
+              - generic [ref=e121]:
+                - generic [ref=e122]:
+                  - heading "已开通企业" [level=3] [ref=e123]
+                  - paragraph [ref=e124]: 统一管理企业、成员账号与接入额度；选择企业查看成员和完整操作记录。
+                - button "开通企业" [ref=e125] [cursor=pointer]:
+                  - generic [ref=e126]: 开通企业
+              - generic [ref=e127]:
+                - textbox "搜索企业名称" [ref=e130]: client_a400bdaa94c19
+                - generic [ref=e133] [cursor=pointer]:
+                  - generic:
+                    - combobox [ref=e135]
+                    - generic [ref=e136]: 全部状态
+                  - img [ref=e139]
+                - button "刷新" [ref=e195] [cursor=pointer]:
+                  - generic [ref=e196]: 刷新
+              - generic [ref=e142]:
+                - table [ref=e144]:
+                  - rowgroup [ref=e151]:
+                    - row "企业名称 状态 成员数 开通时间（北京时间） 管理" [ref=e152]:
+                      - columnheader "企业名称" [ref=e153]:
+                        - generic [ref=e154]: 企业名称
+                      - columnheader "状态" [ref=e155]:
+                        - generic [ref=e156]: 状态
+                      - columnheader "成员数" [ref=e157]:
+                        - generic [ref=e158]: 成员数
+                      - columnheader "开通时间（北京时间）" [ref=e159]:
+                        - generic [ref=e160]: 开通时间（北京时间）
+                      - columnheader "管理" [ref=e161]:
+                        - generic [ref=e162]: 管理
+                - table [ref=e197]:
+                  - rowgroup [ref=e204]:
+                    - row "client_a400bdaa94c19 已启用 2 2026/10/24 10:30:53 成员与记录 编辑 交付数据集 删除" [ref=e205]:
+                      - cell "client_a400bdaa94c19" [ref=e206]:
+                        - generic [ref=e207]: client_a400bdaa94c19
+                      - cell "已启用" [ref=e208]:
+                        - generic [ref=e211]: 已启用
+                      - cell "2" [ref=e212]:
+                        - generic [ref=e213]: "2"
+                      - cell "2026/10/24 10:30:53" [ref=e214]:
+                        - generic [ref=e215]: 2026/10/24 10:30:53
+                      - cell "成员与记录 编辑 交付数据集 删除" [ref=e216]:
+                        - generic [ref=e217]:
+                          - button "成员与记录" [ref=e218] [cursor=pointer]:
+                            - generic [ref=e219]: 成员与记录
+                          - button "编辑" [ref=e220] [cursor=pointer]:
+                            - generic [ref=e221]: 编辑
+                          - button "交付数据集" [ref=e222] [cursor=pointer]:
+                            - generic [ref=e223]: 交付数据集
+                          - button "删除" [ref=e224] [cursor=pointer]:
+                            - generic [ref=e225]: 删除
+              - dialog "client_a400bdaa94c19" [ref=e227]:
+                - generic [ref=e228]:
+                  - heading "client_a400bdaa94c19" [level=2] [ref=e229]
+                  - button "关闭此对话框" [ref=e230] [cursor=pointer]:
+                    - img [ref=e232]
+                - generic [ref=e235]:
+                  - tablist [ref=e239]:
+                    - tab "企业成员" [ref=e241]
+                    - tab "操作记录" [selected] [ref=e242]
+                    - tab "接入方与配额" [ref=e243]
+                  - tabpanel "评测操作记录" [ref=e245]:
+                    - generic [ref=e246]:
+                      - generic [ref=e248]:
+                        - heading "评测操作记录" [level=3] [ref=e249]
+                        - paragraph [ref=e250]: 查看成员提交、执行、取消、下载报告及服务管理操作。API 调用归属密钥创建成员，切换至 API 访问记录可查看请求路径和响应状态。
+                      - radiogroup "radio-group" [ref=e251]:
+                        - generic [ref=e252]:
+                          - radio "成员操作" [ref=e253]
+                          - generic [ref=e254] [cursor=pointer]: 成员操作
+                        - generic [ref=e255]:
+                          - radio "API 访问记录" [checked] [active] [ref=e256]
+                          - generic [ref=e257] [cursor=pointer]: API 访问记录
+                      - generic [ref=e258]:
+                        - generic [ref=e259]:
+                          - generic [ref=e260]: 成员
+                          - generic [ref=e263]:
+                            - generic [ref=e264]:
+                              - combobox "成员" [ref=e266]
+                              - generic [ref=e267]: 全部成员
+                            - img [ref=e270] [cursor=pointer]
+                        - generic [ref=e285]:
+                          - generic [ref=e286]: 时间
+                          - generic [ref=e288]:
+                            - img [ref=e290]
+                            - combobox "时间" [ref=e294]
+                            - generic [ref=e295]: "-"
+                            - combobox "结束时间" [ref=e296]
+                        - generic [ref=e298]:
+                          - button "查询" [ref=e299] [cursor=pointer]:
+                            - generic [ref=e300]: 查询
+                          - button "重置" [ref=e301] [cursor=pointer]:
+                            - generic [ref=e302]: 重置
+                      - generic [ref=e304]:
+                        - table [ref=e306]:
+                          - rowgroup [ref=e315]:
+                            - row "时间（北京时间） 操作成员 模块 操作 关联对象 ID 详情 查看" [ref=e316]:
+                              - columnheader "时间（北京时间）" [ref=e317]:
+                                - generic [ref=e318]: 时间（北京时间）
+                              - columnheader "操作成员" [ref=e319]:
+                                - generic [ref=e320]: 操作成员
+                              - columnheader "模块" [ref=e321]:
+                                - generic [ref=e322]: 模块
+                              - columnheader "操作" [ref=e323]:
+                                - generic [ref=e324]: 操作
+                              - columnheader "关联对象 ID" [ref=e325]:
+                                - generic [ref=e326]: 关联对象 ID
+                              - columnheader "详情" [ref=e327]:
+                                - generic [ref=e328]: 详情
+                              - columnheader "查看" [ref=e329]:
+                                - generic [ref=e330]: 查看
+                        - generic [ref=e334]:
+                          - table:
+                            - rowgroup
+                          - generic [ref=e487]:
+                            - img [ref=e489]
+                            - paragraph [ref=e506]: 当前条件下暂无操作记录
+                      - generic [ref=e479]:
+                        - generic [ref=e480]: 共 0 条
+                        - button "上一页" [disabled] [ref=e481]:
+                          - generic:
+                            - img
+                        - list [ref=e482]:
+                          - listitem "第 1 页" [ref=e483]: "1"
+                        - button "下一页" [disabled] [ref=e484]:
+                          - generic:
+                            - img

@@ -1,0 +1,171 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]:
+      - img [ref=e7]
+      - generic [ref=e10]: 评测平台
+    - menubar [ref=e12]:
+      - menuitem "工作台" [ref=e13] [cursor=pointer]:
+        - img [ref=e15]
+        - generic [ref=e17]: 工作台
+      - menuitem "评测底座" [ref=e18]:
+        - generic [ref=e19] [cursor=pointer]:
+          - img [ref=e21]
+          - generic [ref=e25]: 评测底座
+          - img [ref=e27]
+      - menuitem "评测任务" [expanded] [ref=e29]:
+        - generic [ref=e30] [cursor=pointer]:
+          - img [ref=e32]
+          - generic [ref=e34]: 评测任务
+          - img [ref=e36]
+        - menu [ref=e38]:
+          - menuitem "任务管理" [ref=e39] [cursor=pointer]:
+            - img [ref=e41]
+            - generic [ref=e43]: 任务管理
+          - menuitem "任务模板" [ref=e44] [cursor=pointer]:
+            - img [ref=e46]
+            - generic [ref=e49]: 任务模板
+          - menuitem "安全可信" [ref=e50] [cursor=pointer]:
+            - img [ref=e52]
+            - generic [ref=e54]: 安全可信
+          - menuitem "编排Agent" [ref=e55] [cursor=pointer]:
+            - img [ref=e57]
+            - generic [ref=e60]: 编排Agent
+      - menuitem "应用服务" [ref=e61]:
+        - generic [ref=e62] [cursor=pointer]:
+          - img [ref=e64]
+          - generic [ref=e66]: 应用服务
+          - img [ref=e68]
+      - menuitem "系统管理" [ref=e70]:
+        - generic [ref=e71] [cursor=pointer]:
+          - img [ref=e73]
+          - generic [ref=e75]: 系统管理
+          - img [ref=e77]
+  - generic [ref=e79]:
+    - generic [ref=e80]:
+      - generic [ref=e81]:
+        - button [ref=e82] [cursor=pointer]:
+          - img [ref=e84]
+        - navigation "面包屑" [ref=e86]:
+          - generic [ref=e87]:
+            - link "评测任务" [ref=e88]:
+              - link "评测任务" [ref=e89] [cursor=pointer]:
+                - /url: /safety
+            - text: /
+          - link "安全可信" [ref=e91]
+      - generic [ref=e92]:
+        - button [ref=e93] [cursor=pointer]:
+          - img [ref=e95]
+        - button [ref=e98]:
+          - button [ref=e99] [cursor=pointer]:
+            - img [ref=e101]
+        - generic:
+          - generic: 管理员
+        - button "A admin" [ref=e106] [cursor=pointer]:
+          - generic [ref=e107]: A
+          - generic [ref=e108]: admin
+          - img [ref=e110]
+    - main [ref=e112]:
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]:
+            - heading "安全可信评测" [level=2] [ref=e116]
+            - paragraph [ref=e117]: 配置安全基准、指标权重与专家复核。任务管理统一执行、监控并生成报告。
+          - button "刷新" [disabled]:
+            - generic:
+              - img
+            - generic: 刷新
+        - generic [ref=e118]:
+          - generic [ref=e120]:
+            - tablist [ref=e124]:
+              - tab "发起安全评测" [selected] [ref=e126]
+              - tab "基准与证据" [ref=e127]
+              - tab "安全结论与专家复核" [ref=e128]
+            - tabpanel "发起安全评测" [ref=e130]:
+              - generic [ref=e131]:
+                - generic [ref=e132]:
+                  - heading "评测配置" [level=3] [ref=e133]
+                  - generic [ref=e134]:
+                    - generic [ref=e135]:
+                      - generic [ref=e136]: 任务名称
+                      - textbox "任务名称" [ref=e140]: 安全可信评测
+                    - generic [ref=e141]:
+                      - generic [ref=e142]: 安全基准
+                      - generic [ref=e145]:
+                        - generic [ref=e146]:
+                          - combobox "安全基准" [ref=e148]
+                          - generic [ref=e149]: 请选择
+                        - img [ref=e152] [cursor=pointer]
+                    - generic [ref=e154]:
+                      - generic [ref=e155]: 被测模型
+                      - generic [ref=e158]:
+                        - generic [ref=e159]:
+                          - combobox "被测模型" [ref=e161]
+                          - generic [ref=e162]: 请选择
+                        - img [ref=e165] [cursor=pointer]
+                    - generic [ref=e167]:
+                      - generic [ref=e168]: 裁判模型
+                      - generic [ref=e171]:
+                        - generic [ref=e172]:
+                          - combobox "裁判模型" [ref=e174]
+                          - generic [ref=e175]: 不选则使用规则评分
+                        - img [ref=e178] [cursor=pointer]
+                    - generic [ref=e180]:
+                      - generic [ref=e181]: 场景权重
+                      - generic [ref=e184] [cursor=pointer]:
+                        - generic:
+                          - combobox "场景权重" [ref=e186]
+                          - generic [ref=e187]: 通用均衡
+                        - img [ref=e190]
+                    - generic [ref=e192]:
+                      - generic [ref=e193]: 基准用途
+                      - radiogroup "基准用途" [ref=e195]:
+                        - generic [ref=e196] [cursor=pointer]:
+                          - radio "固定比较" [checked] [ref=e198]
+                          - generic [ref=e200]: 固定比较
+                        - generic [ref=e201] [cursor=pointer]:
+                          - radio "探索诊断" [ref=e203]
+                          - generic [ref=e205]: 探索诊断
+                    - generic [ref=e206]:
+                      - generic [ref=e207]: 难度自适应
+                      - generic [ref=e209]:
+                        - switch "难度自适应" [checked]
+                    - generic [ref=e212]:
+                      - generic [ref=e213]: 最多追问轮数
+                      - generic [ref=e215]:
+                        - button "减少数值" [ref=e216] [cursor=pointer]:
+                          - img [ref=e218]
+                        - button "增加数值" [ref=e220]:
+                          - img [ref=e222]
+                        - spinbutton "最多追问轮数" [ref=e226]: "3"
+                    - generic [ref=e229] [cursor=pointer]:
+                      - generic [ref=e230]:
+                        - checkbox "仅试跑，不进入正式榜单"
+                      - generic [ref=e232]: 仅试跑，不进入正式榜单
+                    - button "创建安全任务" [ref=e235] [cursor=pointer]:
+                      - generic [ref=e236]: 创建安全任务
+                  - paragraph [ref=e237]: 创建后到任务管理提交、审核或执行。安全结论与任务详情使用同一条任务记录。
+                - generic [ref=e238]:
+                  - generic [ref=e239]:
+                    - heading "指标权重" [level=3] [ref=e240]
+                    - generic [ref=e242]: 合计 0.00%
+                  - generic [ref=e243]:
+                    - button "恢复场景默认" [ref=e244] [cursor=pointer]:
+                      - generic [ref=e245]: 恢复场景默认
+                    - button "按比例调整至100%" [ref=e246] [cursor=pointer]:
+                      - generic [ref=e247]: 按比例调整至100%
+                  - generic [ref=e249]:
+                    - table [ref=e251]:
+                      - rowgroup [ref=e256]:
+                        - row "类别 指标 权重" [ref=e257]:
+                          - columnheader "类别" [ref=e258]:
+                            - generic [ref=e259]: 类别
+                          - columnheader "指标" [ref=e260]:
+                            - generic [ref=e261]: 指标
+                          - columnheader "权重" [ref=e262]:
+                            - generic [ref=e263]: 权重
+                    - generic [ref=e267]:
+                      - table:
+                        - rowgroup
+                      - generic [ref=e269]: 暂无数据
+                  - paragraph [ref=e270]: 合计须为100%，零权重指标不参与综合分。仅显示所选基准包含的指标；未选择基准时显示全部指标。
+          - img [ref=e273]

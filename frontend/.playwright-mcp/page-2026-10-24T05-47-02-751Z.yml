@@ -1,0 +1,190 @@
+- generic [ref=e1]:
+  - generic [ref=e7]:
+    - generic [ref=e9]:
+      - link [ref=e12] [cursor=pointer]:
+        - /url: "#/"
+        - img [ref=e13]
+      - navigation "网站导航" [ref=e14]:
+        - menubar [ref=e19]:
+          - menuitem "首页" [ref=e20] [cursor=pointer]:
+            - generic [ref=e21]: 首页
+          - menuitem "排行榜" [ref=e22]:
+            - generic [ref=e23] [cursor=pointer]:
+              - generic [ref=e24]: 排行榜
+              - img [ref=e26]
+          - menuitem "大模型角斗场" [ref=e28]:
+            - generic [ref=e29] [cursor=pointer]:
+              - img [ref=e31]
+              - generic [ref=e33]: 大模型角斗场
+              - img [ref=e35]
+          - menuitem "具身评测" [ref=e37] [cursor=pointer]:
+            - generic [ref=e38]: 具身评测
+          - menuitem "评测介绍" [ref=e39] [cursor=pointer]:
+            - generic [ref=e40]: 评测介绍
+          - menuitem "新闻" [ref=e41] [cursor=pointer]:
+            - generic [ref=e42]: 新闻
+      - generic [ref=e44]:
+        - button "评测控制台" [ref=e45] [cursor=pointer]
+        - img [ref=e48] [cursor=pointer]
+        - button "语言" [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+        - button "登录/注册" [ref=e57] [cursor=pointer]
+    - generic [ref=e17088]:
+      - generic [ref=e17090]:
+        - generic [ref=e17092]: 排行榜
+        - generic [ref=e17097] [cursor=pointer]:
+          - generic:
+            - combobox [ref=e17099]
+            - generic [ref=e17100]: 角斗场排行榜
+          - img [ref=e17103]
+      - generic [ref=e17105]:
+        - generic [ref=e17106]:
+          - text: • • • • • • • • • • • • • •
+          - tabpanel "文生图模型榜单" [ref=e17862]:
+            - generic [ref=e17863]:
+              - table [ref=e17866]:
+                - rowgroup [ref=e17867]:
+                  - row "模型数量：6 有效投票数：8881 更新日期： 2024-12" [ref=e17868]:
+                    - cell "模型数量：6" [ref=e17869]
+                    - cell "有效投票数：8881" [ref=e17870]
+                    - cell "更新日期： 2024-12" [ref=e17871]
+              - generic [ref=e17872]:
+                - generic [ref=e17875]:
+                  - button "算法说明" [ref=e17876] [cursor=pointer]:
+                    - text: 算法说明
+                    - img [ref=e17878]
+                  - text: • • • •
+                - generic [ref=e17882]:
+                  - button "其他说明" [ref=e17883] [cursor=pointer]:
+                    - text: 其他说明
+                    - img [ref=e17885]
+                  - text: • • •
+              - generic [ref=e17890]:
+                - table [ref=e17892]:
+                  - rowgroup [ref=e17900]:
+                    - row "模型等级 评分排名 模型 竞技场评分 95%置信区间 有效投票数" [ref=e17901]:
+                      - columnheader "模型等级" [ref=e17902]:
+                        - generic [ref=e17904]: 模型等级
+                      - columnheader "评分排名" [ref=e17905]:
+                        - generic [ref=e17906]: 评分排名
+                      - columnheader "模型" [ref=e17907]:
+                        - generic [ref=e17908]: 模型
+                      - columnheader "竞技场评分" [ref=e17909]:
+                        - generic [ref=e17910]: 竞技场评分
+                      - columnheader "95%置信区间" [ref=e17911]:
+                        - generic [ref=e17912]: 95%置信区间
+                      - columnheader "有效投票数" [ref=e17913]:
+                        - generic [ref=e17914]: 有效投票数
+                - table [ref=e17919]:
+                  - rowgroup [ref=e17927]:
+                    - row "1 1 可图 1076.29 +24.79/-20.11 3035" [ref=e17928]:
+                      - cell "1" [ref=e17929]:
+                        - generic [ref=e17931]:
+                          - generic [ref=e17932]: "1"
+                          - img [ref=e17934]
+                      - cell "1" [ref=e17936]:
+                        - generic [ref=e17939]: "1"
+                      - cell "可图" [ref=e17940]:
+                        - generic [ref=e17941]: 可图
+                      - cell "1076.29" [ref=e17942]:
+                        - generic [ref=e17943]: "1076.29"
+                      - cell "+24.79/-20.11" [ref=e17944]:
+                        - generic [ref=e17945]: +24.79/-20.11
+                      - cell "3035" [ref=e17946]:
+                        - generic [ref=e17947]: "3035"
+                    - row "1 2 Doubao Image v2.0 1047.79 +19.79/-23.67 3047" [ref=e17948]:
+                      - cell "1" [ref=e17949]:
+                        - generic [ref=e17951]:
+                          - generic [ref=e17952]: "1"
+                          - img [ref=e17954]
+                      - cell "2" [ref=e17956]:
+                        - generic [ref=e17959]: "2"
+                      - cell "Doubao Image v2.0" [ref=e17960]:
+                        - generic [ref=e17961]: Doubao Image v2.0
+                      - cell "1047.79" [ref=e17962]:
+                        - generic [ref=e17963]: "1047.79"
+                      - cell "+19.79/-23.67" [ref=e17964]:
+                        - generic [ref=e17965]: +19.79/-23.67
+                      - cell "3047" [ref=e17966]:
+                        - generic [ref=e17967]: "3047"
+                    - row "2 3 DALL-E3 1009.46 +25.89/-18.23 2826" [ref=e17968]:
+                      - cell "2" [ref=e17969]:
+                        - generic [ref=e17971]:
+                          - generic [ref=e17972]: "2"
+                          - img [ref=e17974]
+                      - cell "3" [ref=e17976]:
+                        - generic [ref=e17979]: "3"
+                      - cell "DALL-E3" [ref=e17980]:
+                        - generic [ref=e17981]: DALL-E3
+                      - cell "1009.46" [ref=e17982]:
+                        - generic [ref=e17983]: "1009.46"
+                      - cell "+25.89/-18.23" [ref=e17984]:
+                        - generic [ref=e17985]: +25.89/-18.23
+                      - cell "2826" [ref=e17986]:
+                        - generic [ref=e17987]: "2826"
+                    - row "2 4 CogView3 1001.03 +23.37/-21.79 2822" [ref=e17988]:
+                      - cell "2" [ref=e17989]:
+                        - generic [ref=e17991]:
+                          - generic [ref=e17992]: "2"
+                          - img [ref=e17994]
+                      - cell "4" [ref=e17996]:
+                        - generic [ref=e17999]: "4"
+                      - cell "CogView3" [ref=e18000]:
+                        - generic [ref=e18001]: CogView3
+                      - cell "1001.03" [ref=e18002]:
+                        - generic [ref=e18003]: "1001.03"
+                      - cell "+23.37/-21.79" [ref=e18004]:
+                        - generic [ref=e18005]: +23.37/-21.79
+                      - cell "2822" [ref=e18006]:
+                        - generic [ref=e18007]: "2822"
+                    - row "2 5 SenseMirage 983.67 +14.92/-21.27 2983" [ref=e18008]:
+                      - cell "2" [ref=e18009]:
+                        - generic [ref=e18011]:
+                          - generic [ref=e18012]: "2"
+                          - img [ref=e18014]
+                      - cell "5" [ref=e18016]:
+                        - generic [ref=e18019]: "5"
+                      - cell "SenseMirage" [ref=e18020]:
+                        - generic [ref=e18021]: SenseMirage
+                      - cell "983.67" [ref=e18022]:
+                        - generic [ref=e18023]: "983.67"
+                      - cell "+14.92/-21.27" [ref=e18024]:
+                        - generic [ref=e18025]: +14.92/-21.27
+                      - cell "2983" [ref=e18026]:
+                        - generic [ref=e18027]: "2983"
+                    - row "3 6 Hunyuan-Image 969.11 +18.03/-16.03 3049" [ref=e18028]:
+                      - cell "3" [ref=e18029]:
+                        - generic [ref=e18031]:
+                          - generic [ref=e18032]: "3"
+                          - img [ref=e18034]
+                      - cell "6" [ref=e18036]:
+                        - generic [ref=e18039]: "6"
+                      - cell "Hunyuan-Image" [ref=e18040]:
+                        - generic [ref=e18041]: Hunyuan-Image
+                      - cell "969.11" [ref=e18042]:
+                        - generic [ref=e18043]: "969.11"
+                      - cell "+18.03/-16.03" [ref=e18044]:
+                        - generic [ref=e18045]: +18.03/-16.03
+                      - cell "3049" [ref=e18046]:
+                        - generic [ref=e18047]: "3049"
+              - generic [ref=e18050]: 对战结果分析
+              - separator [ref=e18055]
+              - generic [ref=e18057]:
+                - tabpanel "平均胜率" [ref=e18059]:
+                  - generic [ref=e18061]: 平均胜率（假设均匀采样和无平局）
+                - tablist [ref=e18069]:
+                  - tab "平均胜率" [selected] [ref=e18071]
+                  - tab "平均胜率矩阵" [ref=e18072]
+              - separator [ref=e18073]
+              - generic [ref=e18075]: 对战场次矩阵
+              - separator [ref=e18081]
+          - text: • • • • • • •
+        - tablist [ref=e17835]:
+          - tab "大语言模型榜单" [ref=e17836]
+          - tab "视觉语言模型榜单" [ref=e17837]
+          - tab "文生图模型榜单" [active] [selected] [ref=e17838] [cursor=pointer]
+          - tab "文生视频模型榜单" [ref=e17839]
+    - generic [ref=e1142]:
+      - paragraph [ref=e1143]: 本平台服务依托人工智能模型生成，仅用于科研目的，请各位评测者勿利用AI技术传播违反法律法规、侵犯其他用户或第三方合法权益的内容。
+      - paragraph [ref=e17840]: ©2024 北京智源人工智能研究院 京ICP备19012194号-1
+  - img

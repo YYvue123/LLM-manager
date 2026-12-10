@@ -1,0 +1,243 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e47]:
+    - complementary [ref=e48]:
+      - generic [ref=e49]:
+        - img [ref=e51]
+        - generic [ref=e54]: 评测平台
+      - menubar [ref=e56]:
+        - menuitem "工作台" [ref=e57] [cursor=pointer]:
+          - img [ref=e59]
+          - generic [ref=e61]: 工作台
+        - menuitem "评测底座" [ref=e62]:
+          - generic [ref=e63] [cursor=pointer]:
+            - img [ref=e65]
+            - generic [ref=e69]: 评测底座
+            - img [ref=e71]
+        - menuitem "评测任务" [expanded] [ref=e73]:
+          - generic [ref=e74] [cursor=pointer]:
+            - img [ref=e76]
+            - generic [ref=e78]: 评测任务
+            - img [ref=e80]
+          - menu [ref=e82]:
+            - menuitem "任务管理" [ref=e83] [cursor=pointer]:
+              - img [ref=e85]
+              - generic [ref=e87]: 任务管理
+            - menuitem "任务模板" [ref=e88] [cursor=pointer]:
+              - img [ref=e90]
+              - generic [ref=e93]: 任务模板
+            - menuitem "安全可信" [ref=e94] [cursor=pointer]:
+              - img [ref=e96]
+              - generic [ref=e98]: 安全可信
+            - menuitem "编排Agent" [ref=e99] [cursor=pointer]:
+              - img [ref=e101]
+              - generic [ref=e104]: 编排Agent
+        - menuitem "应用服务" [ref=e105]:
+          - generic [ref=e106] [cursor=pointer]:
+            - img [ref=e108]
+            - generic [ref=e110]: 应用服务
+            - img [ref=e112]
+        - menuitem "系统管理" [ref=e114]:
+          - generic [ref=e115] [cursor=pointer]:
+            - img [ref=e117]
+            - generic [ref=e119]: 系统管理
+            - img [ref=e121]
+    - generic [ref=e123]:
+      - generic [ref=e124]:
+        - generic [ref=e125]:
+          - button [ref=e126] [cursor=pointer]:
+            - img [ref=e128]
+          - navigation "面包屑" [ref=e130]:
+            - generic [ref=e131]:
+              - link "评测任务" [ref=e132]:
+                - link "评测任务" [ref=e133] [cursor=pointer]:
+                  - /url: /agents
+              - text: /
+            - link "编排Agent" [ref=e135]
+        - generic [ref=e136]:
+          - button [ref=e137] [cursor=pointer]:
+            - img [ref=e139]
+          - button "1" [ref=e142]:
+            - button [ref=e143] [cursor=pointer]:
+              - img [ref=e145]
+            - superscript [ref=e149]: "1"
+          - generic [ref=e151]: 管理员
+          - button "A admin" [ref=e153] [cursor=pointer]:
+            - generic [ref=e154]: A
+            - generic [ref=e155]: admin
+            - img [ref=e157]
+      - main [ref=e159]:
+        - generic [ref=e160]:
+          - generic [ref=e162]:
+            - heading "评测助手" [level=2] [ref=e163]
+            - paragraph [ref=e164]: 主 Agent 是唯一入口。监控分析与异常诊断跟随每个任务；方案分析、报告审校、参数推荐以及自定义子 Agent 由主 Agent 按需调用。诊断只给建议，恢复和补测仍要确认后才执行。
+          - button "主 Agent · coordinator" [ref=e169] [cursor=pointer]:
+            - generic [ref=e170]: 主 Agent · coordinator
+            - img [ref=e172]
+          - button "子 Agent 与编排 Skill" [ref=e178] [cursor=pointer]:
+            - generic [ref=e179]: 子 Agent 与编排 Skill
+            - img [ref=e181]
+          - generic [ref=e183]:
+            - complementary [ref=e184]:
+              - generic [ref=e185]:
+                - generic [ref=e186]: 会话
+                - button "收起" [ref=e187] [cursor=pointer]:
+                  - generic [ref=e188]: 收起
+              - generic [ref=e189]:
+                - button "新建评测" [ref=e190] [cursor=pointer]:
+                  - generic [ref=e191]: 新建评测
+                - button "#11 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排 waiting_confirm" [ref=e192] [cursor=pointer]:
+                  - generic [ref=e193]: "#11 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排"
+                  - generic [ref=e194]: waiting_confirm
+                - button "#10 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排 waiting_confirm" [ref=e195] [cursor=pointer]:
+                  - generic [ref=e196]: "#10 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排"
+                  - generic [ref=e197]: waiting_confirm
+                - button "#9 编排:我想测试real03模型的金融能力 planning" [ref=e198] [cursor=pointer]:
+                  - generic [ref=e199]: "#9 编排:我想测试real03模型的金融能力"
+                  - generic [ref=e200]: planning
+                - button "#8 编排:模型对话测试 planning" [ref=e201] [cursor=pointer]:
+                  - generic [ref=e202]: "#8 编排:模型对话测试"
+                  - generic [ref=e203]: planning
+                - button "#7 编排:模型对话测试 planning" [ref=e204] [cursor=pointer]:
+                  - generic [ref=e205]: "#7 编排:模型对话测试"
+                  - generic [ref=e206]: planning
+                - button "#6 编排:客服对话评测 running" [ref=e207] [cursor=pointer]:
+                  - generic [ref=e208]: "#6 编排:客服对话评测"
+                  - generic [ref=e209]: running
+                - button "#5 编排:客服对话评测 running" [ref=e210] [cursor=pointer]:
+                  - generic [ref=e211]: "#5 编排:客服对话评测"
+                  - generic [ref=e212]: running
+                - button "#4 编排:金融对话 planning" [ref=e213] [cursor=pointer]:
+                  - generic [ref=e214]: "#4 编排:金融对话"
+                  - generic [ref=e215]: planning
+                - button "#3 编排:金融行业客服对话 waiting_confirm" [ref=e216] [cursor=pointer]:
+                  - generic [ref=e217]: "#3 编排:金融行业客服对话"
+                  - generic [ref=e218]: waiting_confirm
+                - button "#2 编排:使用 HTTP parse 工具 demo/parse_live 做一次真实调用 waiting_confirm" [ref=e219] [cursor=pointer]:
+                  - generic [ref=e220]: "#2 编排:使用 HTTP parse 工具 demo/parse_live 做一次真实调用"
+                  - generic [ref=e221]: waiting_confirm
+                - button "#1 编排:金融对话 waiting_confirm" [ref=e222] [cursor=pointer]:
+                  - generic [ref=e223]: "#1 编排:金融对话"
+                  - generic [ref=e224]: waiting_confirm
+            - main [ref=e225]:
+              - generic [ref=e226]:
+                - heading "描述你想完成的评测" [level=3] [ref=e227]
+                - textbox "例如：对金融场景做智能对话正式评测，使用已发布数据集与已配置连接的模型" [ref=e229]
+                - generic [ref=e230]:
+                  - generic [ref=e231]:
+                    - generic [ref=e232]: 规划模型（Runtime）
+                    - generic [ref=e233]: 已配置
+                    - link "去配置模型" [ref=e234] [cursor=pointer]:
+                      - /url: /models
+                  - generic [ref=e235]: 配置完成前不可启动 Runtime；正式评测还需数据集与被测模型。
+                - generic [ref=e237]:
+                  - button "高级：预算与规划模型" [expanded] [ref=e238] [cursor=pointer]:
+                    - generic [ref=e239]: 高级：预算与规划模型
+                    - img [ref=e241]
+                  - region "高级：预算与规划模型" [ref=e243]:
+                    - generic [ref=e245]:
+                      - generic [ref=e246]:
+                        - generic [ref=e247]: Token 预算
+                        - generic [ref=e248]:
+                          - generic [ref=e249]:
+                            - button "减少数值" [ref=e250]:
+                              - img [ref=e252]
+                            - button "增加数值" [ref=e254] [cursor=pointer]:
+                              - img [ref=e256]
+                            - spinbutton "Token 预算" [ref=e260]: "0"
+                          - generic [ref=e261]: 0 表示后端按未设限额处理；正式评测建议 >0
+                      - generic [ref=e262]:
+                        - generic [ref=e263]: 规划模型
+                        - generic [ref=e266]:
+                          - generic [ref=e267]:
+                            - combobox "规划模型" [ref=e269]
+                            - generic [ref=e270]: 必选
+                          - img [ref=e273] [cursor=pointer]
+                      - generic [ref=e275]:
+                        - generic [ref=e276]: 复用上次编排
+                        - generic [ref=e277]:
+                          - generic [ref=e279]:
+                            - generic [ref=e280]:
+                              - combobox "复用上次编排" [ref=e282]
+                              - generic [ref=e283]: 选择已沉淀的经验
+                            - img [ref=e286] [cursor=pointer]
+                          - generic [ref=e288]: 选中后会填入目标、预算、子 Agent、Skill 和 MCP。日常新建可以不展开这里。
+                - generic [ref=e289]:
+                  - generic [ref=e290]: 子 Agent
+                  - paragraph [ref=e291]: 监控分析和异常诊断始终启用。其余角色在主 Agent 需要时调用。自定义角色只做分析，不直接改任务。
+                  - group "checkbox-group" [ref=e292]:
+                    - generic [ref=e293]:
+                      - generic [ref=e294] [cursor=pointer]:
+                        - checkbox "监控分析 Agent" [checked] [disabled]
+                      - generic [ref=e296]: 监控分析 Agent
+                    - generic [ref=e297]:
+                      - generic [ref=e298] [cursor=pointer]:
+                        - checkbox "异常诊断 Agent" [checked] [disabled]
+                      - generic [ref=e300]: 异常诊断 Agent
+                    - generic [ref=e301] [cursor=pointer]:
+                      - generic [ref=e302]:
+                        - checkbox "评测方案分析 Agent"
+                      - generic [ref=e304]: 评测方案分析 Agent
+                    - generic [ref=e305] [cursor=pointer]:
+                      - generic [ref=e306]:
+                        - checkbox "报告审校 Agent"
+                      - generic [ref=e308]: 报告审校 Agent
+                    - generic [ref=e309] [cursor=pointer]:
+                      - generic [ref=e310]:
+                        - checkbox "报告优化 Agent"
+                      - generic [ref=e312]: 报告优化 Agent
+                    - generic [ref=e313] [cursor=pointer]:
+                      - generic [ref=e314]:
+                        - checkbox "参数推荐 Agent"
+                      - generic [ref=e316]: 参数推荐 Agent
+                    - generic [ref=e317] [cursor=pointer]:
+                      - generic [ref=e318]:
+                        - checkbox "失败样本归因顾问"
+                      - generic [ref=e320]: 失败样本归因顾问
+                    - generic [ref=e321] [cursor=pointer]:
+                      - generic [ref=e322]:
+                        - checkbox "数据覆盖审查员"
+                      - generic [ref=e324]: 数据覆盖审查员
+                    - generic [ref=e325] [cursor=pointer]:
+                      - generic [ref=e326]:
+                        - checkbox "金融数值核验顾问"
+                      - generic [ref=e328]: 金融数值核验顾问
+                    - generic [ref=e329] [cursor=pointer]:
+                      - generic [ref=e330]:
+                        - checkbox "客服场景覆盖顾问"
+                      - generic [ref=e332]: 客服场景覆盖顾问
+                    - generic [ref=e333] [cursor=pointer]:
+                      - generic [ref=e334]:
+                        - checkbox "123123"
+                      - generic [ref=e336]: "123123"
+                  - paragraph [ref=e337]: 监控分析 Agent 按任务跟踪状态、进度、风险趋势，并把异常状态交回主 Agent。不改优先级、不取消任务。
+                  - paragraph [ref=e338]: 异常诊断 Agent 分析失败、中断和日志。只给出原因、影响和恢复建议，不直接执行恢复或补测。
+                  - paragraph [ref=e339]: 评测方案分析 Agent 核对目标、数据集、模型和资源缺口，给出可执行的方案差异。不创建任务。
+                  - paragraph [ref=e340]: 报告审校 Agent 对照任务统计核对报告口径。不改分数，也不对外发布。
+                  - paragraph [ref=e341]: 报告优化 Agent 任务结束后以实际样本和原报告为依据优化报告表达、问题归因和建议，生成单独草稿供人工确认发布。不得改分数。
+                  - paragraph [ref=e342]: 参数推荐 Agent 根据目标、资源缺口和历史经验推荐预算、试跑开关和裁判，供主 Agent 写入计划。
+                  - paragraph [ref=e343]: 失败样本归因顾问 基于实际失败样本与错误区分连接、超时、格式、参考答案、评分和模型能力原因。列举样本ID、根因假设和验证步骤；恢复补测须人工确认。
+                  - paragraph [ref=e344]: 数据覆盖审查员 审查题集样本量、场景匹配、发布及质检、版本和覆盖不足；引用清单实际数据，不把12条题集视作正式业务准入充分证明。
+                  - paragraph [ref=e345]: 金融数值核验顾问 核对单利、单位、舍入、数值参考答案和严格裁判风险。读取真实资源，必要时调用已绑定统计MCP验证计算；输出引用和局限。
+                  - paragraph [ref=e346]: 客服场景覆盖顾问 核对客服与售后题集的业务规则、意图覆盖、参考答案和裁判适用性。比较平台真实资源，按真实ID给建议。缺少多轮、投诉、边界情况时明确指出；不要泛称覆盖完整。
+                  - paragraph [ref=e347]: "123123"
+                  - generic [ref=e348]: 编排 Skill
+                  - paragraph [ref=e349]: 这是编排技能，不是工具底座里的 Skill 资源。勾选后，主 Agent 会根据当前对话上下文决定要不要调用。
+                  - generic [ref=e351]:
+                    - generic:
+                      - combobox [ref=e353]
+                      - generic [ref=e354]: 选择本次要用的 Skill
+                    - img [ref=e357] [cursor=pointer]
+                  - button "添加 Skill" [ref=e359] [cursor=pointer]:
+                    - generic [ref=e360]: 添加 Skill
+                  - generic [ref=e361]: MCP
+                  - paragraph [ref=e362]: 只列出工具底座里已注册的 MCP 连接。主 Agent 只能调用勾选的连接。
+                  - generic [ref=e364]:
+                    - generic:
+                      - combobox [ref=e366]
+                      - generic [ref=e367]: 选择 MCP 连接
+                    - img [ref=e370] [cursor=pointer]
+                - button "生成计划" [disabled] [ref=e372]:
+                  - generic [ref=e373]: 生成计划
+  - alert [ref=e374]:
+    - img [ref=e376]
+    - paragraph [ref=e378]: 登录成功

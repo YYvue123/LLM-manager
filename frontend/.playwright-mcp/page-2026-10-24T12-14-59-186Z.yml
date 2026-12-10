@@ -1,0 +1,2124 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]:
+      - img [ref=e7]
+      - generic [ref=e10]: 评测平台
+    - menubar [ref=e12]:
+      - menuitem "工作台" [ref=e13] [cursor=pointer]:
+        - img [ref=e15]
+        - generic [ref=e17]: 工作台
+      - menuitem "评测底座" [ref=e18]:
+        - generic [ref=e19] [cursor=pointer]:
+          - img [ref=e21]
+          - generic [ref=e25]: 评测底座
+          - img [ref=e27]
+      - menuitem "评测任务" [expanded] [ref=e29]:
+        - generic [ref=e30] [cursor=pointer]:
+          - img [ref=e32]
+          - generic [ref=e34]: 评测任务
+          - img [ref=e36]
+        - menu [ref=e38]:
+          - menuitem "任务管理" [ref=e39] [cursor=pointer]:
+            - img [ref=e41]
+            - generic [ref=e43]: 任务管理
+          - menuitem "任务模板" [ref=e44] [cursor=pointer]:
+            - img [ref=e46]
+            - generic [ref=e49]: 任务模板
+          - menuitem "安全可信" [ref=e50] [cursor=pointer]:
+            - img [ref=e52]
+            - generic [ref=e54]: 安全可信
+          - menuitem "编排Agent" [ref=e55] [cursor=pointer]:
+            - img [ref=e57]
+            - generic [ref=e60]: 编排Agent
+      - menuitem "应用服务" [ref=e61]:
+        - generic [ref=e62] [cursor=pointer]:
+          - img [ref=e64]
+          - generic [ref=e66]: 应用服务
+          - img [ref=e68]
+      - menuitem "系统管理" [ref=e70]:
+        - generic [ref=e71] [cursor=pointer]:
+          - img [ref=e73]
+          - generic [ref=e75]: 系统管理
+          - img [ref=e77]
+  - generic [ref=e79]:
+    - generic [ref=e80]:
+      - generic [ref=e81]:
+        - button [ref=e82] [cursor=pointer]:
+          - img [ref=e84]
+        - navigation "面包屑" [ref=e86]:
+          - generic [ref=e87]:
+            - link "评测任务" [ref=e88]:
+              - link "评测任务" [ref=e89] [cursor=pointer]:
+                - /url: /agents
+            - text: /
+          - link "编排Agent" [ref=e91]
+      - generic [ref=e92]:
+        - button [ref=e93] [cursor=pointer]:
+          - img [ref=e95]
+        - button "1" [ref=e1337]:
+          - button [ref=e99] [cursor=pointer]:
+            - img [ref=e101]
+          - superscript [ref=e1338]: "1"
+        - generic [ref=e1340]: 管理员
+        - button "A admin" [ref=e106] [cursor=pointer]:
+          - generic [ref=e107]: A
+          - generic [ref=e108]: admin
+          - img [ref=e110]
+    - main [ref=e112]:
+      - generic [ref=e2288]:
+        - generic [ref=e2290]:
+          - heading "评测助手" [level=2] [ref=e2291]
+          - paragraph [ref=e2292]: 主 Agent 是唯一入口。监控分析与异常诊断跟随每个任务；方案分析、报告审校、参数推荐以及自定义子 Agent 由主 Agent 按需调用。诊断只给建议，恢复和补测仍要确认后才执行。
+        - button "主 Agent · coordinator" [ref=e2297] [cursor=pointer]:
+          - generic [ref=e2298]: 主 Agent · coordinator
+          - img [ref=e2300]
+        - button "子 Agent 与编排 Skill" [ref=e2306] [cursor=pointer]:
+          - generic [ref=e2307]: 子 Agent 与编排 Skill
+          - img [ref=e2309]
+        - generic [ref=e2311]:
+          - complementary [ref=e2312]:
+            - generic [ref=e2313]:
+              - generic [ref=e2314]: 会话
+              - button "收起" [ref=e2315] [cursor=pointer]:
+                - generic [ref=e2316]: 收起
+            - generic [ref=e2317]:
+              - button "新建评测" [ref=e2318] [cursor=pointer]:
+                - generic [ref=e2319]: 新建评测
+              - button "#13 编排:数据覆盖审查：使用“编排实测-数据覆盖基础问答题集”和“编排实测-通用问答模型” waiting_confirm" [ref=e2320] [cursor=pointer]:
+                - generic [ref=e2321]: "#13 编排:数据覆盖审查：使用“编排实测-数据覆盖基础问答题集”和“编排实测-通用问答模型”"
+                - generic [ref=e2322]: waiting_confirm
+              - button "#12 编排:金融利息数值能力评测，使用“编排实测-金融利息核验题集”和“编排实测-数值推理模 waiting_confirm" [ref=e2323] [cursor=pointer]:
+                - generic [ref=e2324]: "#12 编排:金融利息数值能力评测，使用“编排实测-金融利息核验题集”和“编排实测-数值推理模"
+                - generic [ref=e2325]: waiting_confirm
+              - button "#11 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排 waiting_confirm" [ref=e2326] [cursor=pointer]:
+                - generic [ref=e2327]: "#11 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排"
+                - generic [ref=e2328]: waiting_confirm
+              - button "#10 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排 waiting_confirm" [ref=e2329] [cursor=pointer]:
+                - generic [ref=e2330]: "#10 编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排"
+                - generic [ref=e2331]: waiting_confirm
+              - button "#9 编排:我想测试real03模型的金融能力 planning" [ref=e2332] [cursor=pointer]:
+                - generic [ref=e2333]: "#9 编排:我想测试real03模型的金融能力"
+                - generic [ref=e2334]: planning
+              - button "#8 编排:模型对话测试 planning" [ref=e2335] [cursor=pointer]:
+                - generic [ref=e2336]: "#8 编排:模型对话测试"
+                - generic [ref=e2337]: planning
+              - button "#7 编排:模型对话测试 planning" [ref=e2338] [cursor=pointer]:
+                - generic [ref=e2339]: "#7 编排:模型对话测试"
+                - generic [ref=e2340]: planning
+              - button "#6 编排:客服对话评测 running" [ref=e2341] [cursor=pointer]:
+                - generic [ref=e2342]: "#6 编排:客服对话评测"
+                - generic [ref=e2343]: running
+              - button "#5 编排:客服对话评测 running" [ref=e2344] [cursor=pointer]:
+                - generic [ref=e2345]: "#5 编排:客服对话评测"
+                - generic [ref=e2346]: running
+              - button "#4 编排:金融对话 planning" [ref=e2347] [cursor=pointer]:
+                - generic [ref=e2348]: "#4 编排:金融对话"
+                - generic [ref=e2349]: planning
+              - button "#3 编排:金融行业客服对话 waiting_confirm" [ref=e2350] [cursor=pointer]:
+                - generic [ref=e2351]: "#3 编排:金融行业客服对话"
+                - generic [ref=e2352]: waiting_confirm
+              - button "#2 编排:使用 HTTP parse 工具 demo/parse_live 做一次真实调用 waiting_confirm" [ref=e2353] [cursor=pointer]:
+                - generic [ref=e2354]: "#2 编排:使用 HTTP parse 工具 demo/parse_live 做一次真实调用"
+                - generic [ref=e2355]: waiting_confirm
+              - button "#1 编排:金融对话 waiting_confirm" [ref=e2356] [cursor=pointer]:
+                - generic [ref=e2357]: "#1 编排:金融对话"
+                - generic [ref=e2358]: waiting_confirm
+          - main [ref=e2359]:
+            - generic [ref=e2360]:
+              - generic [ref=e2361]:
+                - heading "编排:客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排" [level=3] [ref=e2362]
+                - generic [ref=e2363]:
+                  - generic [ref=e2364]: 已完成
+                  - generic [ref=e2366]: 正式
+                  - generic [ref=e2367]: 计划预算 500000
+              - button "计划 / 证据" [ref=e2369] [cursor=pointer]:
+                - generic [ref=e2370]: 计划 / 证据
+            - generic [ref=e2371]:
+              - generic [ref=e2372]:
+                - generic [ref=e2373]:
+                  - generic [ref=e2374]: 对话
+                  - text: 17 条 · 只在这块区域里滚动
+                - button "回到最新" [ref=e2375] [cursor=pointer]:
+                  - generic [ref=e2376]: 回到最新
+              - generic [ref=e2377]:
+                - article [ref=e2378]:
+                  - generic [ref=e2379]:
+                    - generic [ref=e2380]: 你
+                    - generic [ref=e2381]: 10/24 12:02
+                  - paragraph [ref=e2383]: 客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排实测-通用问答模型”，裁判使用 builtin/exact_match，正式执行。请先核对授权资源和专项建议，形成实际计划；执行结束后监控、审校并优化报告。
+                - article [ref=e2384]:
+                  - generic [ref=e2385]:
+                    - generic [ref=e2386]: 助手
+                    - generic [ref=e2387]: 10/24 12:02
+                  - paragraph [ref=e2389]: 已建立规则草案，正在检索平台授权资源并调用规划子Agent。请等待实际计划分析完成后审批。 已绑定子 Agent：monitor、diagnose、plan_analyst、param_advisor、report_reviewer、report_optimizer、coverage_auditor、customer_coverage。
+                - article [ref=e2390]:
+                  - generic [ref=e2391]:
+                    - generic [ref=e2392]: 你
+                    - generic [ref=e2393]: 10/24 12:02
+                  - paragraph [ref=e2395]: 客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排实测-通用问答模型”，裁判使用 builtin/exact_match，正式执行。请先核对授权资源和专项建议，形成实际计划；执行结束后监控、审校并优化报告。
+                - article [ref=e2396]:
+                  - generic [ref=e2397]:
+                    - generic [ref=e2398]: 助手
+                    - generic [ref=e2399]: 10/24 12:03
+                  - generic [ref=e2400]:
+                    - paragraph [ref=e2401]:
+                      - strong [ref=e2402]: 一、结论速览
+                    - paragraph [ref=e2403]:
+                      - strong [ref=e2404]: 当前计划不可直接批准执行
+                      - text: ：数据集、被测模型、裁判三者都与需求文本不一致，且
+                      - code [ref=e2405]: resource_gaps
+                      - text: 为空是错误的自评。需求、计划与授权快照三方对照如下（均为授权资源快照事实）：
+                    - table [ref=e2406]:
+                      - rowgroup [ref=e2407]:
+                        - row "维度 需求文本 当前计划字段 授权快照实际指向 判定" [ref=e2408]:
+                          - columnheader "维度" [ref=e2409]
+                          - columnheader "需求文本" [ref=e2410]
+                          - columnheader "当前计划字段" [ref=e2411]
+                          - columnheader "授权快照实际指向" [ref=e2412]
+                          - columnheader "判定" [ref=e2413]
+                      - rowgroup [ref=e2414]:
+                        - row "数据集 “编排实测-客服售后覆盖题集” dataset_id=45,dataset_version_id=54 45 = 编排实测-报告审校边界题集（v54，12 样本，chat/general，passed，formal_ready） ❌ 错配（正确应为 42 / v51）" [ref=e2415]:
+                          - cell "数据集" [ref=e2416]
+                          - cell "“编排实测-客服售后覆盖题集”" [ref=e2417]
+                          - cell "dataset_id=45,dataset_version_id=54" [ref=e2418]:
+                            - code [ref=e2419]: dataset_id=45
+                            - text: ","
+                            - code [ref=e2420]: dataset_version_id=54
+                          - cell "45 = 编排实测-报告审校边界题集（v54，12 样本，chat/general，passed，formal_ready）" [ref=e2421]:
+                            - strong [ref=e2422]: 45 = 编排实测-报告审校边界题集
+                            - text: （v54，12 样本，chat/general，passed，formal_ready）
+                          - cell "❌ 错配（正确应为 42 / v51）" [ref=e2423]:
+                            - text: ❌ 错配（正确应为
+                            - strong [ref=e2424]: 42 / v51
+                            - text: ）
+                        - row "被测模型 “编排实测-通用问答模型” model_id=10,model_version_id=15 10 = 编排实测-数值推理模型（v15，chat/table，online，callable） ❌ 错配（正确应为 9 / v14）" [ref=e2425]:
+                          - cell "被测模型" [ref=e2426]
+                          - cell "“编排实测-通用问答模型”" [ref=e2427]
+                          - cell "model_id=10,model_version_id=15" [ref=e2428]:
+                            - code [ref=e2429]: model_id=10
+                            - text: ","
+                            - code [ref=e2430]: model_version_id=15
+                          - cell "10 = 编排实测-数值推理模型（v15，chat/table，online，callable）" [ref=e2431]:
+                            - strong [ref=e2432]: 10 = 编排实测-数值推理模型
+                            - text: （v15，chat/table，online，callable）
+                          - cell "❌ 错配（正确应为 9 / v14）" [ref=e2433]:
+                            - text: ❌ 错配（正确应为
+                            - strong [ref=e2434]: 9 / v14
+                            - text: ）
+                        - row "裁判 builtin/exact_match judge_resource_id=builtin/fuzzy 模板 scene.chat 默认 builtin/fuzzy ❌ 口径不一致" [ref=e2435]:
+                          - cell "裁判" [ref=e2436]
+                          - cell "builtin/exact_match" [ref=e2437]:
+                            - code [ref=e2438]: builtin/exact_match
+                          - cell "judge_resource_id=builtin/fuzzy" [ref=e2439]:
+                            - code [ref=e2440]: judge_resource_id=builtin/fuzzy
+                          - cell "模板 scene.chat 默认 builtin/fuzzy" [ref=e2441]:
+                            - text: 模板
+                            - code [ref=e2442]: scene.chat
+                            - text: 默认
+                            - code [ref=e2443]: builtin/fuzzy
+                          - cell "❌ 口径不一致" [ref=e2444]
+                        - row "执行 正式执行 trial_run=false,need_confirm=true status=no_task，samples=[] ⚠️ 未执行，无任何实证" [ref=e2445]:
+                          - cell "执行" [ref=e2446]
+                          - cell "正式执行" [ref=e2447]
+                          - cell "trial_run=false,need_confirm=true" [ref=e2448]:
+                            - code [ref=e2449]: trial_run=false
+                            - text: ","
+                            - code [ref=e2450]: need_confirm=true
+                          - cell "status=no_task，samples=[]" [ref=e2451]:
+                            - code [ref=e2452]: status=no_task
+                            - text: ，
+                            - code [ref=e2453]: samples=[]
+                          - cell "⚠️ 未执行，无任何实证" [ref=e2454]
+                    - paragraph [ref=e2455]:
+                      - code [ref=e2456]: "resource_gaps: []"
+                      - text: 、
+                      - code [ref=e2457]: "validation_errors: []"
+                      - text: 与上述三处错配矛盾，属于校验漏报。
+                    - paragraph [ref=e2458]:
+                      - strong [ref=e2459]: 二、候选资源核对（含版本与质检）
+                    - paragraph
+                    - list [ref=e2460]:
+                      - strong [ref=e2461]: 数据集侧（客服售后需求）
+                      - listitem [ref=e2462]:
+                        - strong [ref=e2463]: 42「编排实测-客服售后覆盖题集」
+                        - text: v51：chat / general，
+                        - code [ref=e2464]: status=published
+                        - text: ，
+                        - code [ref=e2465]: quality_status=passed
+                        - text: ，
+                        - code [ref=e2466]: formal_ready=true
+                        - text: ，
+                        - strong [ref=e2467]: samples=12
+                        - text: — 唯一名称与需求一致且通过正式门禁的候选。
+                      - listitem [ref=e2468]: 45「编排实测-报告审校边界题集」v54：同样 published/passed/formal_ready/12 样本，但语义面向报告审校边界，用于客服售后会使评测目标漂移（当前计划误选）。
+                      - listitem [ref=e2469]:
+                        - text: 44「编排实测-数据覆盖基础问答题集」v53：chat/general，passed，12 样本 — 名称贴近“数据覆盖审查”，但标签为
+                        - code [ref=e2470]: agent-real-demo
+                        - text: ，非客服售后域，只能作为覆盖审查的补充口径参考，不能替代 42。
+                      - listitem [ref=e2471]:
+                        - text: 43「编排实测-金融利息核验题集」v52：
+                        - code [ref=e2472]: industry=finance
+                        - text: ，与 general/客服售后不符，排除。
+                      - listitem [ref=e2473]:
+                        - text: 35「test-queshuju」v43：
+                        - code [ref=e2474]: draft
+                        - text: 、
+                        - code [ref=e2475]: check_failed
+                        - text: 、
+                        - code [ref=e2476]: samples=0
+                        - text: 、
+                        - code [ref=e2477]: formal_ready=false
+                        - text: — 存在但必须排除（正式执行门禁不通过）。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e2478]:
+                      - strong [ref=e2479]: 模型侧
+                      - listitem [ref=e2480]:
+                        - strong [ref=e2481]: 9「编排实测-通用问答模型」
+                        - text: v14：online / health_online /
+                        - code [ref=e2482]: endpoint_configured=true
+                        - text: /
+                        - code [ref=e2483]: callable=true
+                        - text: ，scenes
+                        - code [ref=e2484]: "[chat, table]"
+                        - text: — 与 chat 场景匹配，满足需求。
+                      - listitem [ref=e2485]: 10「编排实测-数值推理模型」v15：同样 online/callable，但为数值推理定位（当前计划误选）。
+                      - listitem [ref=e2486]:
+                        - text: 1「real03-c80860d3」v12、3/4/5「[演示配置] 稳健/均衡/探索」v4/v10/v11：均 online、callable，但
+                        - code [ref=e2487]: scenes=[]
+                        - text: ，定位不明，不宜作为首选或对照组，除非人工确认。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e2488]:
+                      - strong [ref=e2489]: 裁判侧（可用工具均 v1.0.0，online）
+                      - listitem [ref=e2490]:
+                        - code [ref=e2491]: builtin/exact_match
+                        - text: ：输出
+                        - code [ref=e2492]: score
+                        - text: +
+                        - code [ref=e2493]: passed
+                        - text: ，完全一致才通过 — 需求指定，但对客服售后开放式话术（安抚、政策解释、时效承诺）极易判 0，需人工确认口径。
+                      - listitem [ref=e2494]:
+                        - code [ref=e2495]: builtin/fuzzy
+                        - text: ：输出仅
+                        - code [ref=e2496]: score
+                        - text: （
+                        - strong [ref=e2497]:
+                          - text: 无
+                          - code [ref=e2498]: passed
+                        - text: ），需自定义阈值 — 计划当前所选。
+                      - listitem [ref=e2499]:
+                        - code [ref=e2500]: builtin/contains
+                        - text: ：
+                        - code [ref=e2501]: score
+                        - text: ；
+                        - code [ref=e2502]: builtin/regex
+                        - text: ：需
+                        - code [ref=e2503]: pattern
+                        - text: 参数；
+                        - code [ref=e2504]: builtin/skill_dual_judge
+                        - text: （skill）：链式 exact_match→fuzzy，输出
+                        - code [ref=e2505]: score
+                        - text: +
+                        - code [ref=e2506]: passed
+                        - text: — 可作为“需求口径 + 宽松兜底”的折中候选。
+                      - listitem [ref=e2507]:
+                        - text: 安全类裁判（
+                        - code [ref=e2508]: builtin/safety_*
+                        - text: ）与本题无关，不建议引入。
+                    - paragraph
+                    - paragraph [ref=e2509]:
+                      - strong [ref=e2510]: 连接/依赖
+                      - text: ：
+                      - code [ref=e2511]: capabilities.mcp_resource_ids=["agentdemo/mcp_stats"]
+                      - text: ，其工具目录为
+                      - code [ref=e2512]: parse_measurements
+                      - text: /
+                      - code [ref=e2513]: compute_stats
+                      - text: （数值与单位统计，v1.0.0），与客服售后文本评测无直接关系；快照明确“没有凭证或连接秘密”，因此
+                      - strong [ref=e2514]: 9/v14 的实际连通性与鉴权未验证
+                      - text: ，仅
+                      - code [ref=e2515]: endpoint_configured=true
+                      - text: 不足以视为可用。
+                    - paragraph [ref=e2516]:
+                      - strong [ref=e2517]: 三、覆盖不足与阻塞项
+                    - paragraph
+                    - list [ref=e2518]:
+                      - listitem [ref=e2519]:
+                        - strong [ref=e2520]: 阻塞-1 数据集错配
+                        - text: ：计划 45/v54 无法支撑“客服售后质量评测”；须改为 42/v51，否则结论不可用于该目标。
+                      - listitem [ref=e2521]:
+                        - strong [ref=e2522]: 阻塞-2 模型错配
+                        - text: ：计划 10/v15（数值推理）会产出与“通用问答模型”无关的能力画像。
+                      - listitem [ref=e2523]:
+                        - strong [ref=e2524]: 阻塞-3 裁判口径冲突
+                        - text: ：需求 exact_match vs 计划 fuzzy；同时 fuzzy 不返回
+                        - code [ref=e2525]: passed
+                        - text: ，若无阈值定义，“通过率”指标不可计算。
+                      - listitem [ref=e2526]:
+                        - strong [ref=e2527]: 覆盖不足-1 样本规模极小
+                        - text: ：42/v51 仅
+                        - strong [ref=e2528]: 12 条
+                        - text: ，无法支撑细分维度统计（如退款时效/物流异常/退换货/投诉升级/工单跟踪各自结论），只能做整体通过率与定性覆盖清单。
+                      - listitem [ref=e2529]:
+                        - strong [ref=e2530]: 覆盖不足-2 客服售后专项无独立行业包
+                        - text: ：授权清单中
+                        - code [ref=e2531]: industry.*
+                        - text: 全套（16–29，均 2 样本）不含“客服/售后”专项；
+                        - code [ref=e2532]: pack:scene.chat
+                        - text: （id 5，v5，2 样本）仅场景通用，无法补足售后子场景。
+                      - listitem [ref=e2533]:
+                        - strong [ref=e2534]: 覆盖不足-3 样本内容未知
+                        - text: ：
+                        - code [ref=e2535]: samples=[]
+                        - text: 、
+                        - code [ref=e2536]: status=no_task
+                        - text: ，未取得 42/v51 的样本明细，无法核对“是否含 reference/参考答案”“意图分布”“是否覆盖售后政策与时效类问题”，故覆盖矩阵与 exact_match 可行性目前
+                        - strong [ref=e2537]: 无法证实
+                        - text: 。
+                      - listitem [ref=e2538]:
+                        - strong [ref=e2539]: 流程阻塞
+                        - text: ：
+                        - code [ref=e2540]: analysis_status=pending
+                        - text: 、
+                        - code [ref=e2541]: ready=true
+                        - text: 但存在上述错配；
+                        - code [ref=e2542]: need_confirm=true
+                        - text: ，审批未消耗（
+                        - code [ref=e2543]: approval_consumed_once
+                        - text: 未达成）。
+                    - paragraph
+                    - paragraph [ref=e2544]:
+                      - strong [ref=e2545]: 四、给主 Agent 的可执行配置建议（均需人工审批，未执行、未改计划）
+                    - paragraph
+                    - list [ref=e2546]:
+                      - listitem [ref=e2547]:
+                        - text: 数据集改为
+                        - strong [ref=e2548]: 42「编排实测-客服售后覆盖题集」v51
+                        - text: （published/passed/formal_ready，12 样本）；
+                        - strong [ref=e2549]: 45/v54 不应用于本次目标
+                        - text: 。
+                      - listitem [ref=e2550]:
+                        - text: 被测模型改为
+                        - strong [ref=e2551]: 9「编排实测-通用问答模型」v14
+                        - text: ；如需对照，先在 9/v14 与 10/v15 之间明确“主评/对照”角色，避免把数值推理结果混入主结论。
+                      - listitem [ref=e2552]:
+                        - text: 裁判：严格遵循需求则用
+                        - strong [ref=e2553]:
+                          - code [ref=e2554]: builtin/exact_match
+                          - text: v1.0.0
+                        - text: ，但须预设“客服开放式回答必然低分”的口径说明；更稳妥的是
+                        - strong [ref=e2555]:
+                          - code [ref=e2556]: builtin/skill_dual_judge
+                          - text: v1.0.0
+                        - text: （exact_match 优先、fuzzy 兜底、返回 passed）或
+                        - strong [ref=e2557]:
+                          - code [ref=e2558]: builtin/contains
+                          - text: v1.0.0
+                        - text: 。若坚持 fuzzy，必须人工给定通过阈值。
+                      - listitem [ref=e2559]:
+                        - text: 预算：
+                        - code [ref=e2560]: token_budget=160000
+                        - text: 对 12 样本 × 单模型规模充裕，无需上调；建议保留余量给覆盖审查与报告审校环节。
+                      - listitem [ref=e2561]: 覆盖审查补强（建议而非事实）：把 42/v51 的样本明细按“售前/售后受理/退换货/退款时效/物流异常/投诉与升级/政策解释”打分维度做矩阵，缺口明确记为“无授权样本”；如需补面，可评估 44/v53（数据覆盖基础问答，12 样本）作为方法参照，但须声明其非客服域、不并入客服结论。
+                      - listitem [ref=e2562]:
+                        - code [ref=e2563]: agentdemo/mcp_stats
+                        - text: 不必为客服文本评测强制挂载；若
+                        - code [ref=e2564]: coverage_matrix
+                        - text: 需要统计计算，则保留并说明用途。
+                      - listitem [ref=e2565]:
+                        - code [ref=e2566]: trial_run
+                        - text: ：需求写“正式执行”，但当前存在三处错配与未验证连接；建议在审批前做一次小样本连通性校验（是否算试跑、是否影响
+                        - code [ref=e2567]: approval_consumed_once
+                        - text: 需人工裁定）。
+                    - paragraph
+                    - paragraph [ref=e2568]:
+                      - strong [ref=e2569]: 五、需澄清的问题（阻塞批准）
+                    - paragraph
+                    - list [ref=e2570]:
+                      - listitem [ref=e2571]:
+                        - text: 数据集确认：本次是否以
+                        - strong [ref=e2572]: 42/v51（客服售后覆盖题集，12 样本）
+                        - text: 为准？45/v54 是误填还是有意并行？
+                      - listitem [ref=e2573]:
+                        - text: 被测模型确认：主评是否为
+                        - strong [ref=e2574]: 9/v14（通用问答模型）
+                        - text: ？是否需要一个对照组（如 10/v15）？
+                      - listitem [ref=e2575]:
+                        - text: 裁判确认：
+                        - code [ref=e2576]: builtin/exact_match
+                        - text: 与计划中的
+                        - code [ref=e2577]: builtin/fuzzy
+                        - text: 以哪个为准？若用 fuzzy，通过阈值是多少？是否接受
+                        - code [ref=e2578]: builtin/skill_dual_judge
+                        - text: 作为复合口径？
+                      - listitem [ref=e2579]: 样本规模：12 条样本是否足以支撑验收？是否允许结论只做到“整体通过率 + 覆盖清单”，不对售后子场景下断言？
+                      - listitem [ref=e2580]: 数据版本与质检：是否要求锁定 v51 为唯一版本（禁止执行中漂移）？是否需要先出具 42/v51 的样本明细与 reference 字段清单再批准？
+                      - listitem [ref=e2581]: 连接验证：9/v14 的端点鉴权由谁提供/确认？未验证连通前是否允许标记为“正式执行”？
+                      - listitem [ref=e2582]:
+                        - text: 预算与流程：160000 token 是否含覆盖审查与报告审校？
+                        - code [ref=e2583]: need_confirm=true
+                        - text: 下审批由谁一次性消耗？
+                      - listitem [ref=e2584]:
+                        - text: 成功标准：
+                        - code [ref=e2585]: goal_spec.success_criteria
+                        - text: 仅含
+                        - code [ref=e2586]: plan_ready
+                        - text: 、
+                        - code [ref=e2587]: approval_consumed_once
+                        - text: ，是否补充“覆盖矩阵完成”“报告含证据引用”等验收项？
+                    - paragraph
+                    - paragraph [ref=e2588]:
+                      - text: 说明：以上仅为核对与建议，未创建/恢复任务、未修改计划、未执行任何评测；
+                      - code [ref=e2589]: analysis_status
+                      - text: 仍为 pending，无实证结果可用于结论。
+                - article [ref=e2590]:
+                  - generic [ref=e2591]:
+                    - generic [ref=e2592]: 助手
+                    - generic [ref=e2593]: 10/24 12:03
+                  - generic [ref=e2594]:
+                    - paragraph [ref=e2595]:
+                      - strong [ref=e2596]: 规划前检查结论（仅证据与建议，未创建任务、未改任何参数）
+                    - paragraph [ref=e2597]:
+                      - strong [ref=e2598]: 检索说明
+                      - text: ：绑定经验库检索返回 0 条（
+                      - code [ref=e2599]: search_knowledge
+                      - text: 空）；
+                      - code [ref=e2600]: recommend_params
+                      - text: 工作流 items=0（未产出参数建议）；
+                      - code [ref=e2601]: search_eval_resources
+                      - text: 对数据集/裁判两类检索均返回空。因此以下结论
+                      - strong [ref=e2602]: 仅来自授权资源清单快照 + 计划元数据
+                      - text: ，不含外部经验或实测数据。
+                    - paragraph [ref=e2603]: "---"
+                    - paragraph [ref=e2604]:
+                      - strong [ref=e2605]: 一、最容易出问题的一处：计划里的 ID 与需求文字不一致（共 3 处）
+                    - table [ref=e2606]:
+                      - rowgroup [ref=e2607]:
+                        - row "项 需求文字 计划实际绑定 清单事实 判定" [ref=e2608]:
+                          - columnheader "项" [ref=e2609]
+                          - columnheader "需求文字" [ref=e2610]
+                          - columnheader "计划实际绑定" [ref=e2611]
+                          - columnheader "清单事实" [ref=e2612]
+                          - columnheader "判定" [ref=e2613]
+                      - rowgroup [ref=e2614]:
+                        - row "数据集 编排实测-客服售后覆盖题集 dataset_id=45 / ver=54 id=45 = 编排实测-报告审校边界题集（12 样本, passed, formal_ready） ❌ 名称与 ID 不匹配" [ref=e2615]:
+                          - cell "数据集" [ref=e2616]
+                          - cell "编排实测-客服售后覆盖题集" [ref=e2617]:
+                            - text: 编排实测-
+                            - strong [ref=e2618]: 客服售后覆盖题集
+                          - cell "dataset_id=45 / ver=54" [ref=e2619]:
+                            - code [ref=e2620]: dataset_id=45 / ver=54
+                          - cell "id=45 = 编排实测-报告审校边界题集（12 样本, passed, formal_ready）" [ref=e2621]:
+                            - text: id=45 =
+                            - strong [ref=e2622]: 编排实测-报告审校边界题集
+                            - text: （12 样本, passed, formal_ready）
+                          - cell "❌ 名称与 ID 不匹配" [ref=e2623]
+                        - row "模型 编排实测-通用问答模型 model_id=10 / ver=15 id=10 = 编排实测-数值推理模型（online, callable） ❌ 名称与 ID 不匹配" [ref=e2624]:
+                          - cell "模型" [ref=e2625]
+                          - cell "编排实测-通用问答模型" [ref=e2626]:
+                            - text: 编排实测-
+                            - strong [ref=e2627]: 通用问答模型
+                          - cell "model_id=10 / ver=15" [ref=e2628]:
+                            - code [ref=e2629]: model_id=10 / ver=15
+                          - cell "id=10 = 编排实测-数值推理模型（online, callable）" [ref=e2630]:
+                            - text: id=10 =
+                            - strong [ref=e2631]: 编排实测-数值推理模型
+                            - text: （online, callable）
+                          - cell "❌ 名称与 ID 不匹配" [ref=e2632]
+                        - row "裁判 builtin/exact_match judge_resource_id=builtin/fuzzy 模板 scene.chat 默认也是 fuzzy ❌ 口径不一致" [ref=e2633]:
+                          - cell "裁判" [ref=e2634]
+                          - cell "builtin/exact_match" [ref=e2635]:
+                            - code [ref=e2636]: builtin/exact_match
+                          - cell "judge_resource_id=builtin/fuzzy" [ref=e2637]:
+                            - code [ref=e2638]: judge_resource_id=builtin/fuzzy
+                          - cell "模板 scene.chat 默认也是 fuzzy" [ref=e2639]:
+                            - text: 模板
+                            - code [ref=e2640]: scene.chat
+                            - text: 默认也是 fuzzy
+                          - cell "❌ 口径不一致" [ref=e2641]
+                    - paragraph
+                    - list [ref=e2642]:
+                      - text: 需求文字对应的正确 ID 在清单中存在且可用：
+                      - listitem [ref=e2643]:
+                        - text: 「编排实测-客服售后覆盖题集」=
+                        - strong [ref=e2644]: id=42 / version_id=51
+                        - text: ，12 样本，
+                        - code [ref=e2645]: published
+                        - text: 、
+                        - code [ref=e2646]: quality_status=passed
+                        - text: 、
+                        - code [ref=e2647]: formal_ready=true
+                      - listitem [ref=e2648]:
+                        - text: 「编排实测-通用问答模型」=
+                        - strong [ref=e2649]: id=9 / version_id=14
+                        - text: ，
+                        - code [ref=e2650]: status=online
+                        - text: 、
+                        - code [ref=e2651]: health_status=online
+                        - text: 、
+                        - code [ref=e2652]: endpoint_configured=true
+                        - text: 、
+                        - code [ref=e2653]: callable=true
+                        - text: 、
+                        - code [ref=e2654]: scenes=[chat, table]
+                    - paragraph
+                    - paragraph [ref=e2655]:
+                      - strong [ref=e2656]: 建议
+                      - text: ：请主 Agent 明确采用「需求文字」还是「计划 ID」。若按文字执行，需把
+                      - code [ref=e2657]: dataset_id/version_id
+                      - text: 改为 42/51、
+                      - code [ref=e2658]: model_id/version_id
+                      - text: 改为 9/14；改动须人工确认，我不自行修改。当前状态下直接正式执行，报告会挂在「报告审校边界题集 + 数值推理模型」名义下，结论与客服售后无关——这是本次最大的证据性风险。
+                    - paragraph [ref=e2659]: "---"
+                    - paragraph [ref=e2660]:
+                      - strong [ref=e2661]: 二、裁判建议：exact_match 在客服售后场景大概率失效
+                    - paragraph [ref=e2662]:
+                      - text: 事实：
+                      - code [ref=e2663]: builtin/exact_match
+                      - text: 定义为「对比模型输出与参考答案是否
+                      - strong [ref=e2664]: 完全一致
+                      - text: 」；
+                      - code [ref=e2665]: builtin/fuzzy
+                      - text: 为编辑相似度打分；
+                      - code [ref=e2666]: builtin/contains
+                      - text: 为参考答案子串命中即通过；
+                      - code [ref=e2667]: builtin/skill_dual_judge
+                      - text: 为「链式调用 exact_match 与 fuzzy」并按优先级链式打分。
+                    - paragraph [ref=e2668]: 判断：客服售后属生成式自由回答（解释退换货流程、安抚话术、多轮口径），输出几乎不可能与参考串逐字相等，exact_match 会把「内容正确但措辞不同」全部判 0，产出「整体不合格」的伪结论，且掩盖模型间真实差异。
+                    - paragraph
+                    - list [ref=e2669]:
+                      - text: 建议（按优先级，供主 Agent 提审）：
+                      - listitem [ref=e2670]:
+                        - code [ref=e2671]: builtin/fuzzy
+                        - text: （= 模板
+                        - code [ref=e2672]: scene.chat
+                        - text: 默认值，与计划现值一致）
+                      - listitem [ref=e2673]:
+                        - code [ref=e2674]: builtin/contains
+                        - text: （若参考答案是标准话术要点/关键字段，命中即通过，最稳）
+                      - listitem [ref=e2675]:
+                        - code [ref=e2676]: builtin/skill_dual_judge
+                        - text: （需同时保留严格口径与宽松口径时）
+                      - listitem [ref=e2677]:
+                        - code [ref=e2678]: builtin/exact_match
+                        - text: 仅在题集参考答案是短结构化字段（如「7天」）时适用——目前无法核实参考答案形态，见第四节缺口。
+                    - paragraph
+                    - paragraph [ref=e2679]: "---"
+                    - paragraph [ref=e2680]:
+                      - strong [ref=e2681]: 三、试跑 vs 正式执行建议：建议先试跑
+                    - paragraph
+                    - list [ref=e2682]:
+                      - text: 支持试跑的三条证据：
+                      - listitem [ref=e2683]: 裁判口径未验证（exact_match 严格全等，风险见第二节）；
+                      - listitem [ref=e2684]: 资源映射存在歧义（第一节），映射错误会整批作废；
+                      - listitem [ref=e2685]:
+                        - code [ref=e2686]: samples=[]
+                        - text: 、
+                        - code [ref=e2687]: clarifications=[]
+                        - text: ，
+                        - strong [ref=e2688]: 未暴露任何样本明细
+                        - text: ，无法核实题型、参考答案长度、是否符合 chat 单轮调用。
+                    - paragraph
+                    - paragraph [ref=e2689]:
+                      - text: 建议：
+                      - code [ref=e2690]: trial_run=true
+                      - text: ，用候选数据集 12 样本中的 3–4 条（或全 12 条低成本跑一遍）先验证「调用能否跑通 + 裁判是否给出有区分度的分数」，通过后再
+                      - code [ref=e2691]: trial_run=false
+                      - text: 正式执行。
+                      - code [ref=e2692]: need_confirm=true
+                      - text: 保持不变。
+                    - paragraph [ref=e2693]: "---"
+                    - paragraph [ref=e2694]:
+                      - strong [ref=e2695]: 四、Token 预算：160000 偏大，但真实成本未知，只给量级估算
+                    - paragraph [ref=e2696]:
+                      - strong [ref=e2697]: 估算假设（明确标注为假设，非实测成本）
+                      - text: ：12 样本 × 1 模型 × 单轮 chat；每样本输入 300–800 token、输出 300–800 token；裁判为规则型字符串匹配，本身不产生模型 token；覆盖审查为离线读题集标签统计，不重跑模型。
+                    - paragraph
+                    - list [ref=e2698]:
+                      - text: 在此假设下：
+                      - listitem [ref=e2699]:
+                        - text: 被测调用：12 × (0.6k–1.6k) ≈
+                        - strong [ref=e2700]: 7k–19k token
+                      - listitem [ref=e2701]: 覆盖审查 + 报告审校/优化：数 k 量级
+                      - listitem [ref=e2702]:
+                        - text: 合计量级 ≈
+                        - strong [ref=e2703]: 10k–25k token
+                        - text: ，相对
+                        - code [ref=e2704]: token_budget=160000
+                        - text: 有约
+                        - strong [ref=e2705]: 6–16 倍余量
+                    - paragraph
+                    - paragraph
+                    - list [ref=e2706]:
+                      - text: 结论与限制：
+                      - listitem [ref=e2707]:
+                        - text: 我
+                        - strong [ref=e2708]: 无法
+                        - text: 给出真实成本：平台未暴露计价单价、样本平均长度、裁判是否为模型调用、是否需要重试。以上仅为量级，不能当作成本结论。
+                      - listitem [ref=e2709]: 若裁判换成模型裁判、或覆盖审查需对同一 12 样本重跑模型，运行量会近似翻倍，需重估。
+                      - listitem [ref=e2710]:
+                        - text: 160k 主要风险不是超支，而是
+                        - strong [ref=e2711]: 额度预占
+                        - text: ：若平台按预算预占，保留 160k 会挤占其他任务额度。可考虑下调至 30k–40k 的保守区间（
+                        - strong [ref=e2712]: 建议值，需人工确认，我不改参数
+                        - text: ）。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e2713]:
+                      - strong [ref=e2714]: 运行预算 vs 评测任务预算 请分开记
+                      - text: （用户要求项）：
+                      - listitem [ref=e2715]: 运行预算（随样本量线性增长）：被测模型调用 + 裁判调用；随样本数、重试、裁判类型变化。
+                      - listitem [ref=e2716]: 评测任务预算（按任务计，近乎固定）：编排、监控、审校、报告优化、覆盖矩阵生成。
+                      - listitem [ref=e2717]: 二者混在一个 160k 里，事后无法归因超支来源，建议在任务说明里分列两栏额度。
+                    - paragraph
+                    - paragraph [ref=e2718]: "---"
+                    - paragraph [ref=e2719]:
+                      - strong [ref=e2720]: 五、数据覆盖审查的可行性判断（有实质约束）
+                    - paragraph [ref=e2721]:
+                      - text: 事实：候选数据集 42/51 与 45/54 均为
+                      - strong [ref=e2722]: 12 样本
+                      - text: ，
+                      - code [ref=e2723]: tags=["chat","agent-real-demo","general"]
+                      - text: ，无任何客服/售后维度标签；清单未暴露样本级字段。
+                    - paragraph
+                    - list [ref=e2724]:
+                      - text: 问题：
+                      - listitem [ref=e2725]:
+                        - strong [ref=e2726]: 12 样本不足以支撑统计意义的覆盖审查
+                        - text: ，结论只能作管道连通性验证，不能外推为业务覆盖结论。
+                      - listitem [ref=e2727]:
+                        - text: 题集名称含「覆盖」但标签里
+                        - strong [ref=e2728]: 没有售后维度标识
+                        - text: （退换货、物流异常、退款时效、投诉升级等均未体现），无法从元数据证明它真的覆盖售后维度 →
+                        - strong [ref=e2729]: 必须人工核对样本明细
+                        - text: ，这是硬缺口。
+                      - listitem [ref=e2730]: 可作补充的同类资源：id=44「数据覆盖基础问答题集」(12, passed)、id=5「pack:scene.chat」(2, passed)。但二者同为演示/实测素材，仍非真实客服售后语料。
+                      - listitem [ref=e2731]: 待确认：覆盖审查与主评测是否共用同一批 12 样本。共用→不额外产生模型调用，但两目标结论会高度相关，需在报告里声明；不共用→预算翻倍。
+                    - paragraph
+                    - paragraph [ref=e2732]: "---"
+                    - paragraph [ref=e2733]:
+                      - strong [ref=e2734]: 六、缺失参数清单（交人工确认）
+                    - paragraph
+                    - list [ref=e2735]:
+                      - listitem [ref=e2736]: "[ ] 数据集与模型最终采用「需求文字版（42/51 + 9/14）」还是「计划现值（45/54 + 10/15）」"
+                      - listitem [ref=e2737]: "[ ] 裁判最终口径：fuzzy / contains / exact_match / dual_judge"
+                      - listitem [ref=e2738]:
+                        - text: "[ ]"
+                        - code [ref=e2739]: trial_run
+                        - text: 是否先置 true 并试跑
+                      - listitem [ref=e2740]:
+                        - text: "[ ]"
+                        - code [ref=e2741]: token_budget
+                        - text: 是否由 160000 下调至 30k–40k 区间，且拆成运行预算 / 评测任务预算两栏
+                      - listitem [ref=e2742]: "[ ] 覆盖审查的目标维度定义（哪几类售后场景算「覆盖到」）与合格线"
+                      - listitem [ref=e2743]:
+                        - text: "[ ] 质量成功阈值（通过率下限、覆盖率下限）——当前"
+                        - code [ref=e2744]: success_criteria
+                        - text: 只有
+                        - code [ref=e2745]: plan_ready
+                        - text: 、
+                        - code [ref=e2746]: approval_consumed_once
+                        - text: ，
+                        - strong [ref=e2747]: 没有任何质量阈值
+                        - text: ，等于无法判定评测通过
+                      - listitem [ref=e2748]: "[ ] 覆盖审查与主评测是否共用样本"
+                    - paragraph
+                    - paragraph [ref=e2749]: "---"
+                    - paragraph [ref=e2750]:
+                      - strong [ref=e2751]: 七、已核对无问题的项
+                    - paragraph
+                    - list [ref=e2752]:
+                      - listitem [ref=e2753]:
+                        - text: 数据集 42/51、45/54、模型 9/14、10/15 均为
+                        - code [ref=e2754]: published/online
+                        - text: +
+                        - code [ref=e2755]: quality_status=passed
+                        - text: +
+                        - code [ref=e2756]: endpoint_configured=true
+                        - text: +
+                        - code [ref=e2757]: callable=true
+                        - text: ，无连接与质检阻断。
+                      - listitem [ref=e2758]:
+                        - code [ref=e2759]: resource_gaps=[]
+                        - text: 与清单一致（无缺口声明的资源缺口）。
+                      - listitem [ref=e2760]:
+                        - code [ref=e2761]: validation_errors=[]
+                        - text: ，但如上所述
+                        - strong [ref=e2762]: 校验通过 ≠ 语义正确
+                        - text: ，第一节的 ID 错配未被校验捕获。
+                      - listitem [ref=e2763]:
+                        - text: 清单内
+                        - code [ref=e2764]: agentdemo/mcp_stats
+                        - text: 为统计/单位解析 MCP，
+                        - strong [ref=e2765]: 与客服售后评测无关
+                        - text: （属数值统计服务）；若计划把它挂进评测链作核对工具，属工具误配，建议移除或说明用途。
+                    - paragraph
+                    - paragraph [ref=e2766]: 所有参数变更均需主 Agent 提议并经人员确认，本回复未修改任何配置、未创建任务。
+                - article [ref=e2767]:
+                  - generic [ref=e2768]:
+                    - generic [ref=e2769]: 助手
+                    - generic [ref=e2770]: 10/24 12:03
+                  - generic [ref=e2771]:
+                    - paragraph [ref=e2772]:
+                      - strong [ref=e2773]: 规划前检查结论（仅分析，未创建或修改任何任务）
+                    - paragraph [ref=e2774]:
+                      - strong [ref=e2775]: 总体判定：当前会话计划不能直接进入正式执行。
+                      - text: 计划中的
+                      - code [ref=e2776]: dataset_id/model_id/judge
+                      - text: 三项与用户文字要求不一致，并且任务实证显示
+                      - code [ref=e2777]: status=no_task
+                      - text: 、
+                      - code [ref=e2778]: samples=[]
+                      - text: ，因此现在无法给出任何覆盖结果或质量结论。
+                    - paragraph [ref=e2779]:
+                      - strong [ref=e2780]: 一、已核对事实（来自授权资源快照 + 任务实证）
+                    - table [ref=e2781]:
+                      - rowgroup [ref=e2782]:
+                        - row "项 用户要求 会话计划实际值 授权清单中的真实对象 判定" [ref=e2783]:
+                          - columnheader "项" [ref=e2784]
+                          - columnheader "用户要求" [ref=e2785]
+                          - columnheader "会话计划实际值" [ref=e2786]
+                          - columnheader "授权清单中的真实对象" [ref=e2787]
+                          - columnheader "判定" [ref=e2788]
+                      - rowgroup [ref=e2789]:
+                        - row "数据集 “编排实测-客服售后覆盖题集” dataset_id=45, dataset_version_id=54 id 45 = 编排实测-报告审校边界题集（v54，12 条） 不一致（错配）" [ref=e2790]:
+                          - cell "数据集" [ref=e2791]
+                          - cell "“编排实测-客服售后覆盖题集”" [ref=e2792]
+                          - cell "dataset_id=45, dataset_version_id=54" [ref=e2793]:
+                            - code [ref=e2794]: dataset_id=45
+                            - text: ","
+                            - code [ref=e2795]: dataset_version_id=54
+                          - cell "id 45 = 编排实测-报告审校边界题集（v54，12 条）" [ref=e2796]:
+                            - text: id 45 =
+                            - strong [ref=e2797]: 编排实测-报告审校边界题集
+                            - text: （v54，12 条）
+                          - cell "不一致（错配）" [ref=e2798]:
+                            - strong [ref=e2799]: 不一致
+                            - text: （错配）
+                        - row "目标数据集 同上 — id 42 = 编排实测-客服售后覆盖题集（v51，12 条） 存在，且可用（见下）" [ref=e2800]:
+                          - cell "目标数据集" [ref=e2801]
+                          - cell "同上" [ref=e2802]
+                          - cell "—" [ref=e2803]
+                          - cell "id 42 = 编排实测-客服售后覆盖题集（v51，12 条）" [ref=e2804]:
+                            - text: id 42 =
+                            - strong [ref=e2805]: 编排实测-客服售后覆盖题集
+                            - text: （v51，12 条）
+                          - cell "存在，且可用（见下）" [ref=e2806]
+                        - row "被测模型 “编排实测-通用问答模型” model_id=10, model_version_id=15 id 10 = 编排实测-数值推理模型（v15） 不一致（错配）" [ref=e2807]:
+                          - cell "被测模型" [ref=e2808]
+                          - cell "“编排实测-通用问答模型”" [ref=e2809]
+                          - cell "model_id=10, model_version_id=15" [ref=e2810]:
+                            - code [ref=e2811]: model_id=10
+                            - text: ","
+                            - code [ref=e2812]: model_version_id=15
+                          - cell "id 10 = 编排实测-数值推理模型（v15）" [ref=e2813]:
+                            - text: id 10 =
+                            - strong [ref=e2814]: 编排实测-数值推理模型
+                            - text: （v15）
+                          - cell "不一致（错配）" [ref=e2815]:
+                            - strong [ref=e2816]: 不一致
+                            - text: （错配）
+                        - row "目标模型 同上 — id 9 = 编排实测-通用问答模型（v14） 存在，且可用" [ref=e2817]:
+                          - cell "目标模型" [ref=e2818]
+                          - cell "同上" [ref=e2819]
+                          - cell "—" [ref=e2820]
+                          - cell "id 9 = 编排实测-通用问答模型（v14）" [ref=e2821]:
+                            - text: id 9 =
+                            - strong [ref=e2822]: 编排实测-通用问答模型
+                            - text: （v14）
+                          - cell "存在，且可用" [ref=e2823]
+                        - row "裁判 builtin/exact_match judge_resource_id=builtin/fuzzy exact_match 与 fuzzy 均在授权工具表中（version 1.0.0，health_status=online） 口径不一致" [ref=e2824]:
+                          - cell "裁判" [ref=e2825]
+                          - cell "builtin/exact_match" [ref=e2826]:
+                            - code [ref=e2827]: builtin/exact_match
+                          - cell "judge_resource_id=builtin/fuzzy" [ref=e2828]:
+                            - code [ref=e2829]: judge_resource_id=builtin/fuzzy
+                          - cell "exact_match 与 fuzzy 均在授权工具表中（version 1.0.0，health_status=online）" [ref=e2830]:
+                            - text: exact_match 与 fuzzy 均在授权工具表中（version 1.0.0，
+                            - code [ref=e2831]: health_status=online
+                            - text: ）
+                          - cell "口径不一致" [ref=e2832]:
+                            - strong [ref=e2833]: 口径不一致
+                        - row "模板默认裁判 — template_code=scene.chat 模板 scene.chat 默认裁判 = builtin/fuzzy 需显式裁决，改裁判属配置变更 → 人工审批" [ref=e2834]:
+                          - cell "模板默认裁判" [ref=e2835]
+                          - cell "—" [ref=e2836]
+                          - cell "template_code=scene.chat" [ref=e2837]:
+                            - code [ref=e2838]: template_code=scene.chat
+                          - cell "模板 scene.chat 默认裁判 = builtin/fuzzy" [ref=e2839]:
+                            - text: 模板
+                            - code [ref=e2840]: scene.chat
+                            - text: 默认裁判 =
+                            - code [ref=e2841]: builtin/fuzzy
+                          - cell "需显式裁决，改裁判属配置变更 → 人工审批" [ref=e2842]
+                        - row "执行模式 正式执行 trial_run=false 无执行记录 尚未执行，无试跑证据" [ref=e2843]:
+                          - cell "执行模式" [ref=e2844]
+                          - cell "正式执行" [ref=e2845]
+                          - cell "trial_run=false" [ref=e2846]:
+                            - code [ref=e2847]: trial_run=false
+                          - cell "无执行记录" [ref=e2848]
+                          - cell "尚未执行，无试跑证据" [ref=e2849]
+                        - row "预算 160000 tokens token_budget=160000 — 对 12 条样本极宽松（约 1.3 万 tokens/条），预算不是瓶颈" [ref=e2850]:
+                          - cell "预算" [ref=e2851]
+                          - cell "160000 tokens" [ref=e2852]
+                          - cell "token_budget=160000" [ref=e2853]:
+                            - code [ref=e2854]: token_budget=160000
+                          - cell "—" [ref=e2855]
+                          - cell "对 12 条样本极宽松（约 1.3 万 tokens/条），预算不是瓶颈" [ref=e2856]
+                        - row "审批 need_confirm need_confirm=true；success_criteria 含 approval_consumed_once 无审批消费记录 审批尚未消费" [ref=e2857]:
+                          - cell "审批" [ref=e2858]
+                          - cell "need_confirm" [ref=e2859]
+                          - cell "need_confirm=true；success_criteria 含 approval_consumed_once" [ref=e2860]:
+                            - code [ref=e2861]: need_confirm=true
+                            - text: ；
+                            - code [ref=e2862]: success_criteria
+                            - text: 含
+                            - code [ref=e2863]: approval_consumed_once
+                          - cell "无审批消费记录" [ref=e2864]
+                          - cell "审批尚未消费" [ref=e2865]
+                        - row "资源缺口 — resource_gaps=[]、validation_errors=[]、ready=true 与上表错配矛盾 校验未拦住名称与 ID 错配，ready=true 不能当作准入充分证明" [ref=e2866]:
+                          - cell "资源缺口" [ref=e2867]
+                          - cell "—" [ref=e2868]
+                          - cell "resource_gaps=[]、validation_errors=[]、ready=true" [ref=e2869]:
+                            - code [ref=e2870]: resource_gaps=[]
+                            - text: 、
+                            - code [ref=e2871]: validation_errors=[]
+                            - text: 、
+                            - code [ref=e2872]: ready=true
+                          - cell "与上表错配矛盾" [ref=e2873]
+                          - cell "校验未拦住名称与 ID 错配，ready=true 不能当作准入充分证明" [ref=e2874]:
+                            - strong [ref=e2875]: 校验未拦住名称与 ID 错配
+                            - text: ，
+                            - code [ref=e2876]: ready=true
+                            - text: 不能当作准入充分证明
+                    - paragraph [ref=e2877]:
+                      - strong [ref=e2878]: 二、可用性与门禁核对（已验证项）
+                    - paragraph
+                    - list [ref=e2879]:
+                      - listitem [ref=e2880]:
+                        - strong [ref=e2881]: id 42 / v51（客服售后覆盖题集）
+                        - text: ：
+                        - code [ref=e2882]: status=published
+                        - text: 、
+                        - code [ref=e2883]: quality_status=passed
+                        - text: 、
+                        - code [ref=e2884]: samples=12
+                        - text: 、
+                        - code [ref=e2885]: formal_ready=true
+                        - text: 、scene=chat、industry=general。门禁层面可进入正式执行。
+                      - listitem [ref=e2886]: "**id 9"
+                    - paragraph
+                - article [ref=e2887]:
+                  - generic [ref=e2888]:
+                    - generic [ref=e2889]: 助手
+                    - generic [ref=e2890]: 10/24 12:04
+                  - generic [ref=e2891]:
+                    - paragraph [ref=e2892]:
+                      - strong [ref=e2893]: 规划前核对结论（仅建议，未创建任务、未改配置）
+                    - paragraph
+                    - list [ref=e2894]:
+                      - strong [ref=e2895]: 已核实事实（来自平台授权清单与任务实证）
+                      - listitem [ref=e2896]:
+                        - text: 任务实证返回
+                        - code [ref=e2897]: "status: \"no_task\""
+                        - text: 、
+                        - code [ref=e2898]: "samples: []"
+                        - text: 、
+                        - code [ref=e2899]: "analysis_status: \"pending\""
+                        - text: 、
+                        - code [ref=e2900]: "planning_run_id: 11"
+                        - text: →
+                        - strong [ref=e2901]: 当前没有任何执行记录、逐样本证据或评分事实
+                        - text: ，不存在可审的报告。
+                      - listitem [ref=e2902]:
+                        - code [ref=e2903]: search_eval_resources("客服售后覆盖题集 通用问答模型")
+                        - text: 返回空 results → 检索层无命中，
+                        - strong [ref=e2904]: 以授权清单快照为唯一事实来源
+                        - text: 。
+                      - listitem [ref=e2905]:
+                        - code [ref=e2906]: clarify_goal
+                        - text: 仅为提示模板（
+                        - code [ref=e2907]: "execution_type: prompt_template"
+                        - text: ），不是分析结果。
+                    - paragraph
+                    - paragraph [ref=e2908]: "---"
+                    - paragraph [ref=e2909]:
+                      - strong [ref=e2910]: 1. 需求文本 vs 计划字段：三处真实 ID 不一致（必须先纠正）
+                    - table [ref=e2911]:
+                      - rowgroup [ref=e2912]:
+                        - row "项 需求文本指定 计划字段实际值 授权清单中该 ID 的真实身份 判定" [ref=e2913]:
+                          - columnheader "项" [ref=e2914]
+                          - columnheader "需求文本指定" [ref=e2915]
+                          - columnheader "计划字段实际值" [ref=e2916]
+                          - columnheader "授权清单中该 ID 的真实身份" [ref=e2917]
+                          - columnheader "判定" [ref=e2918]
+                      - rowgroup [ref=e2919]:
+                        - row "数据集 “编排实测-客服售后覆盖题集” dataset_id=45 / version_id=54 45/54 = 编排实测-报告审校边界题集（12 样本） ❌ 名称与对象不符" [ref=e2920]:
+                          - cell "数据集" [ref=e2921]
+                          - cell "“编排实测-客服售后覆盖题集”" [ref=e2922]
+                          - cell "dataset_id=45 / version_id=54" [ref=e2923]:
+                            - code [ref=e2924]: dataset_id=45
+                            - text: /
+                            - code [ref=e2925]: version_id=54
+                          - cell "45/54 = 编排实测-报告审校边界题集（12 样本）" [ref=e2926]:
+                            - text: 45/54 =
+                            - strong [ref=e2927]: 编排实测-报告审校边界题集
+                            - text: （12 样本）
+                          - cell "❌ 名称与对象不符" [ref=e2928]
+                        - row "模型 “编排实测-通用问答模型” model_id=10 / version_id=15 10/15 = 编排实测-数值推理模型 ❌ 名称与对象不符" [ref=e2929]:
+                          - cell "模型" [ref=e2930]
+                          - cell "“编排实测-通用问答模型”" [ref=e2931]
+                          - cell "model_id=10 / version_id=15" [ref=e2932]:
+                            - code [ref=e2933]: model_id=10
+                            - text: /
+                            - code [ref=e2934]: version_id=15
+                          - cell "10/15 = 编排实测-数值推理模型" [ref=e2935]:
+                            - text: 10/15 =
+                            - strong [ref=e2936]: 编排实测-数值推理模型
+                          - cell "❌ 名称与对象不符" [ref=e2937]
+                        - row "裁判 builtin/exact_match judge_resource_id=builtin/fuzzy 模板 scene.chat 默认 builtin/fuzzy ❌ 与需求冲突（源于模板默认值）" [ref=e2938]:
+                          - cell "裁判" [ref=e2939]
+                          - cell "builtin/exact_match" [ref=e2940]:
+                            - code [ref=e2941]: builtin/exact_match
+                          - cell "judge_resource_id=builtin/fuzzy" [ref=e2942]:
+                            - code [ref=e2943]: judge_resource_id=builtin/fuzzy
+                          - cell "模板 scene.chat 默认 builtin/fuzzy" [ref=e2944]:
+                            - text: 模板
+                            - code [ref=e2945]: scene.chat
+                            - text: 默认
+                            - code [ref=e2946]: builtin/fuzzy
+                          - cell "❌ 与需求冲突（源于模板默认值）" [ref=e2947]
+                    - paragraph
+                    - list [ref=e2948]:
+                      - strong [ref=e2949]: 正确目标 ID（授权清单实证）
+                      - listitem [ref=e2950]:
+                        - text: 数据集：
+                        - strong [ref=e2951]: id=42 / version_id=51
+                        - text: 「编排实测-客服售后覆盖题集」，
+                        - code [ref=e2952]: published
+                        - text: 、
+                        - code [ref=e2953]: quality_status=passed
+                        - text: 、
+                        - code [ref=e2954]: samples=12
+                        - text: 、
+                        - code [ref=e2955]: formal_ready=true
+                        - text: 、scene=chat / industry=general。
+                      - listitem [ref=e2956]:
+                        - text: 模型：
+                        - strong [ref=e2957]: id=9 / version_id=14
+                        - text: 「编排实测-通用问答模型」，
+                        - code [ref=e2958]: status=online
+                        - text: 、
+                        - code [ref=e2959]: health_status=online
+                        - text: 、
+                        - code [ref=e2960]: endpoint_configured=true
+                        - text: 、
+                        - code [ref=e2961]: callable=true
+                        - text: 、
+                        - code [ref=e2962]: scenes=[chat, table]
+                        - text: → 与 chat 场景
+                        - strong [ref=e2963]: 场景匹配成立
+                        - text: 。
+                      - listitem [ref=e2964]:
+                        - text: 裁判：
+                        - code [ref=e2965]: builtin/exact_match
+                        - text: 在清单中
+                        - strong [ref=e2966]: 存在且 online
+                        - text: （输出含
+                        - code [ref=e2967]: score
+                        - text: +
+                        - code [ref=e2968]: passed
+                        - text: ）。
+                    - paragraph
+                    - paragraph [ref=e2969]:
+                      - text: ⚠️ 另一处自相矛盾：计划声明
+                      - code [ref=e2970]: "resource_gaps: []"
+                      - text: ，但同时存在上述三处不一致 →
+                      - strong [ref=e2971]:
+                        - code [ref=e2972]: resource_gaps
+                        - text: 不应为空
+                      - text: ，这属于配置错误而非“无缺口”。
+                    - paragraph [ref=e2973]: "---"
+                    - paragraph [ref=e2974]:
+                      - strong [ref=e2975]: 2. 候选资源比较（按真实 ID）
+                    - paragraph [ref=e2976]:
+                      - strong [ref=e2977]: 数据集候选
+                      - text: "| ID/版本 | 名称 | 样本 | 质检 | 正式门禁 | 适配性 |"
+                      - text: "|---|---|---|---|---|---|"
+                      - text: "|"
+                      - strong [ref=e2978]: 42/51
+                      - text: "| 编排实测-客服售后覆盖题集 | 12 | passed | ready | ✅ 命名字段唯一直接对应客服售后 |"
+                      - text: "| 45/54 | 编排实测-报告审校边界题集 | 12 | passed | ready | 与客服售后无关，仅“边界”一词可能误配 |"
+                      - text: "| 44/53 | 编排实测-数据覆盖基础问答题集 | 12 | passed | ready | 语义接近“数据覆盖”，但没有客服售后关键词 |"
+                      - text: "| 43/52 | 编排实测-金融利息核验题集 | 12 | passed | ready | 行业不符（finance） |"
+                      - text: "| 35/43 | test-queshuju | 0 |"
+                      - strong [ref=e2979]: check_failed
+                      - text: "|"
+                      - strong [ref=e2980]: "false"
+                      - text: "| 严禁使用 |"
+                    - paragraph [ref=e2981]:
+                      - strong [ref=e2982]: 模型候选
+                      - text: ：9/14 通用问答（chat/table，online）为唯一名称匹配项；10/15 为数值推理，其用途与客服文本质量评测不匹配。1、3、4、5 为
+                      - code [ref=e2983]: real03
+                      - text: /
+                      - code [ref=e2984]: "[演示配置]"
+                      - text: ，无
+                      - code [ref=e2985]: scenes
+                      - text: 声明，不作为首选。
+                    - paragraph
+                    - list [ref=e2986]:
+                      - strong [ref=e2987]: 裁判候选
+                      - listitem [ref=e2988]:
+                        - code [ref=e2989]: builtin/exact_match
+                        - text: ：完全一致判定，输出含
+                        - code [ref=e2990]: passed
+                        - text: ，但与开放式客服话术天然冲突（见风险 3）。
+                      - listitem [ref=e2991]:
+                        - code [ref=e2992]: builtin/fuzzy
+                        - text: ：编辑相似度打分，
+                        - strong [ref=e2993]:
+                          - text: 输出仅
+                          - code [ref=e2994]: score
+                          - text: 、无
+                          - code [ref=e2995]: passed
+                        - text: → 若换用它，通过率口径需另行定义。
+                      - listitem [ref=e2996]:
+                        - code [ref=e2997]: builtin/contains
+                        - text: ：参考答案子串命中即通过，对“话术类”参考答案偏宽松。
+                      - listitem [ref=e2998]:
+                        - code [ref=e2999]: builtin/skill_dual_judge
+                        - text: ：
+                        - code [ref=e3000]: exact_match→fuzzy
+                        - text: 链式、输出
+                        - code [ref=e3001]: score
+                        - text: +
+                        - code [ref=e3002]: passed
+                        - text: ，是“既要严格口径又要可算通过率”的现实折中。
+                      - listitem [ref=e3003]:
+                        - text: 注意：
+                        - code [ref=e3004]: agentdemo/mcp_stats
+                        - text: 、
+                        - code [ref=e3005]: agentdemo/stats
+                        - text: 、
+                        - code [ref=e3006]: agentdemo/parse
+                        - text: 等是**数值解析
+                    - paragraph
+                - article [ref=e3007]:
+                  - generic [ref=e3008]:
+                    - generic [ref=e3009]: 你
+                    - generic [ref=e3010]: 10/24 12:09
+                  - paragraph [ref=e3012]: 澄清更新
+                - article [ref=e3013]:
+                  - generic [ref=e3014]:
+                    - generic [ref=e3015]: 助手
+                    - generic [ref=e3016]: 10/24 12:09
+                  - paragraph [ref=e3018]: 计划已根据澄清更新
+                - article [ref=e3019]:
+                  - generic [ref=e3020]:
+                    - generic [ref=e3021]: 你
+                    - generic [ref=e3022]: 10/24 12:09
+                  - paragraph [ref=e3024]: 客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排实测-通用问答模型”，裁判使用 builtin/exact_match，正式执行。请先核对授权资源和专项建议，形成实际计划；执行结束后监控、审校并优化报告。 请复用此前已经完成的专项分析，不重复调用规划子Agent。先用propose_resources核对并写入指定资源，然后给出计划或请求审批。
+                - article [ref=e3025]:
+                  - generic [ref=e3026]:
+                    - generic [ref=e3027]: 助手
+                    - generic [ref=e3028]: 10/24 12:10
+                  - paragraph [ref=e3030]: "已签发审批 #5，hash=68ebaf79193a…"
+                - article [ref=e3031]:
+                  - generic [ref=e3032]:
+                    - generic [ref=e3033]: 助手
+                    - generic [ref=e3034]: 10/24 12:10
+                  - paragraph [ref=e3036]: "已通过审批创建任务 #35 并提交执行"
+                - article [ref=e3657]:
+                  - generic [ref=e3658]:
+                    - generic [ref=e3659]: 系统
+                    - generic [ref=e3660]: 10/24 12:11
+                  - paragraph [ref=e3662]: "跟进任务 #35：success，进度100%，通过12、失败0。"
+                - article [ref=e3663]:
+                  - generic [ref=e3664]:
+                    - generic [ref=e3665]: 监控分析
+                    - generic [ref=e3666]: 10/24 12:11
+                  - generic [ref=e3667]:
+                    - paragraph [ref=e3668]:
+                      - strong [ref=e3669]: 任务监控结论（task_id 35）
+                    - paragraph
+                    - list [ref=e3670]:
+                      - strong [ref=e3671]: 状态：终态成功（success），进度 100%，非试跑、非模拟
+                      - listitem [ref=e3672]:
+                        - text: 事件链完整且无重试：252
+                        - code [ref=e3673]: created
+                        - text: （via=agent_approval，plan_hash
+                        - code [ref=e3674]: 68ebaf79…03ce07
+                        - text: ）→ 253
+                        - code [ref=e3675]: queued
+                        - text: （priority 5, attempt 0）→ 254
+                        - code [ref=e3676]: claimed
+                        - text: （owner LAPTOP-VM5UAVGU:14496:e55fc1bb, fencing_token 1424635832）→ 255
+                        - code [ref=e3677]: running
+                        - text: → 256
+                        - code [ref=e3678]: success
+                        - text: （pass_rate 1.0, simulation=false）。全程 attempt=0，无失败/取消/重试事件。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3679]:
+                      - strong [ref=e3680]: 资源与执行事实
+                      - listitem [ref=e3681]: 数据集：dataset_id 42 / version 51；模型：model_id 9 / version 14；裁判：builtin/exact_match —— 与计划一致，无 resource_gaps、无 validation_errors。
+                      - listitem [ref=e3682]: 计数：total 12 = success 12 + fail 0 + skip 0；裁判失败 0；pass_rate 100.00%，avg_score 1.0000。
+                      - listitem [ref=e3683]:
+                        - text: 样本 1–12 全部
+                        - code [ref=e3684]: execution_status=ok
+                        - text: 、
+                        - code [ref=e3685]: score_status=scored
+                        - text: 、score 1.0、passed=true；output 与 reference 均为 "7"。
+                      - listitem [ref=e3686]: 预算：tokens_used 1242 / 500000（约 0.25%），无预算风险，但属于"资源远未用满"的结构性不匹配。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3687]:
+                      - strong [ref=e3688]: 风险与不可判定项
+                      - listitem [ref=e3689]:
+                        - strong [ref=e3690]: 覆盖审查风险（主要问题）
+                        - text: ：样本 1–12 是同一模板，仅订单金额 10→120 变化，"询问无理由退货天数 / 只回答整数"完全同构，输出恒为 7。数据集内不存在否定型、边界型（如超 7 天、大额特殊规则）、多轮追问、可选答案或应拒绝场景。因此
+                        - strong [ref=e3691]: 100% 通过率不能作为客服售后质量的证据
+                        - text: ，存在天花板效应与 exact_match 可被平凡命中的问题；覆盖深度不可判定（无逐样本覆盖标签证据）。
+                      - listitem [ref=e3692]:
+                        - strong [ref=e3693]: 成功标准证据强度
+                        - text: ：
+                        - code [ref=e3694]: plan_ready
+                        - text: 有 plan_hash 佐证（事件 252）；
+                        - code [ref=e3695]: approval_consumed_once
+                        - text: 仅有 created 载荷 "via=agent_approval" 间接支持，无显式审批消费事件 → 该项
+                        - strong [ref=e3696]: 证据不足，标记为不可判定
+                        - text: 。
+                      - listitem [ref=e3697]:
+                        - strong [ref=e3698]: 报告一致性未核对
+                        - text: ：report_available=true，但当前证据未包含报告正文，无法验证报告数字与 12 条样本、平均分 1.0 的一致性 → 不可判定，需在报告审校环节比对。
+                      - listitem [ref=e3699]: 任务名称在快照中被截断（"…和"），不影响资源绑定判断。
+                    - paragraph
+                    - paragraph [ref=e3700]:
+                      - strong [ref=e3701]: 与上次相比的变化
+                      - text: 本次未提供上一版快照，无法计算增量差异；仅可确认当前已从运行态（事件 255）转入终态 success（事件 256），且无期间重试记录。
+                    - paragraph
+                    - list [ref=e3702]:
+                      - strong [ref=e3703]: 下一步观察点（仅观察，不修改计划/不重跑）
+                      - listitem [ref=e3704]: 读取报告正文，逐项核对 total/success/fail/skip、avg_score、pass_rate 与事件 256 及样本 1–12 的一致性。
+                      - listitem [ref=e3705]: 就覆盖审查给出结论时显式标注"12 条同构样本"，把"业务达标"与"执行为 success"分开表述。
+                      - listitem [ref=e3706]: 覆盖扩充、题集调整或预算重新分配需人工决策确认；本环节不执行取消、重试、恢复或优先级变更。
+                    - paragraph
+                - article [ref=e3707]:
+                  - generic [ref=e3708]:
+                    - generic [ref=e3709]: 助手
+                    - generic [ref=e3710]: 10/24 12:11
+                  - generic [ref=e3711]:
+                    - paragraph [ref=e3712]:
+                      - strong [ref=e3713]: 审校结论
+                    - paragraph [ref=e3714]:
+                      - strong [ref=e3715]: 执行事实：通过。报告口径与业务结论：存在阻塞级问题，不可作为“客服售后质量达标”的证据。
+                    - paragraph [ref=e3716]:
+                      - text: 任务 35 的统计自身自洽（12/12 成功、0 失败 0 跳过、通过率与平均分均为 1.0、非试跑非模拟）。但样本集是同一条模板只改订单金额的 12 条同质样本，答案在输入中直接给出，
+                      - code [ref=e3717]: builtin/exact_match
+                      - text: 只能完成“抽数字”，因此 100% 通过率只能证明
+                      - strong [ref=e3718]: 执行完成
+                      - text: ，不能证明
+                      - strong [ref=e3719]: 售后质量达标
+                      - text: ，也不足以支撑“数据覆盖审查”这一目标。
+                    - paragraph [ref=e3720]:
+                      - strong [ref=e3721]: 逐项核对
+                    - table [ref=e3722]:
+                      - rowgroup [ref=e3723]:
+                        - row "核对项 计划/会话声明 实证 判定" [ref=e3724]:
+                          - columnheader "核对项" [ref=e3725]
+                          - columnheader "计划/会话声明" [ref=e3726]
+                          - columnheader "实证" [ref=e3727]
+                          - columnheader "判定" [ref=e3728]
+                      - rowgroup [ref=e3729]:
+                        - row "任务 ID — 35，status=success，progress=100 一致" [ref=e3730]:
+                          - cell "任务 ID" [ref=e3731]
+                          - cell "—" [ref=e3732]
+                          - cell "35，status=success，progress=100" [ref=e3733]
+                          - cell "一致" [ref=e3734]
+                        - row "数据集/版本 42 / 51 42 / 51 一致" [ref=e3735]:
+                          - cell "数据集/版本" [ref=e3736]
+                          - cell "42 / 51" [ref=e3737]
+                          - cell "42 / 51" [ref=e3738]
+                          - cell "一致" [ref=e3739]
+                        - row "模型/版本 9 / 14 9 / 14 一致" [ref=e3740]:
+                          - cell "模型/版本" [ref=e3741]
+                          - cell "9 / 14" [ref=e3742]
+                          - cell "9 / 14" [ref=e3743]
+                          - cell "一致" [ref=e3744]
+                        - row "裁判 builtin/exact_match builtin/exact_match 一致" [ref=e3745]:
+                          - cell "裁判" [ref=e3746]
+                          - cell "builtin/exact_match" [ref=e3747]
+                          - cell "builtin/exact_match" [ref=e3748]
+                          - cell "一致" [ref=e3749]
+                        - row "试跑/模拟 trial_run=false，正式执行 trial_run=false，simulation=false（events[256]） 一致" [ref=e3750]:
+                          - cell "试跑/模拟" [ref=e3751]
+                          - cell "trial_run=false，正式执行" [ref=e3752]
+                          - cell "trial_run=false，simulation=false（events[256]）" [ref=e3753]
+                          - cell "一致" [ref=e3754]
+                        - row "样本范围 全量 total=12，sample_limit=20，12 条全部可见 一致，无截断" [ref=e3755]:
+                          - cell "样本范围" [ref=e3756]
+                          - cell "全量" [ref=e3757]
+                          - cell "total=12，sample_limit=20，12 条全部可见" [ref=e3758]
+                          - cell "一致，无截断" [ref=e3759]
+                        - row "成功/失败/跳过 — 12 / 0 / 0，裁判失败 0 自洽" [ref=e3760]:
+                          - cell "成功/失败/跳过" [ref=e3761]
+                          - cell "—" [ref=e3762]
+                          - cell "12 / 0 / 0，裁判失败 0" [ref=e3763]
+                          - cell "自洽" [ref=e3764]
+                        - row "评分状态 — item_no 1–12 全部 execution_status=ok、score_status=scored，error_code 空 无异常" [ref=e3765]:
+                          - cell "评分状态" [ref=e3766]
+                          - cell "—" [ref=e3767]
+                          - cell "item_no 1–12 全部 execution_status=ok、score_status=scored，error_code 空" [ref=e3768]:
+                            - text: item_no 1–12 全部
+                            - code [ref=e3769]: execution_status=ok
+                            - text: 、
+                            - code [ref=e3770]: score_status=scored
+                            - text: ，
+                            - code [ref=e3771]: error_code
+                            - text: 空
+                          - cell "无异常" [ref=e3772]
+                        - row "分数 — 各条 score=1.0，avg=1.0，pass_rate=1.0 自洽（1.0=1.0，无矛盾）" [ref=e3773]:
+                          - cell "分数" [ref=e3774]
+                          - cell "—" [ref=e3775]
+                          - cell "各条 score=1.0，avg=1.0，pass_rate=1.0" [ref=e3776]
+                          - cell "自洽（1.0=1.0，无矛盾）" [ref=e3777]
+                        - row "审批消费 approval_consumed_once events[252] created，via=agent_approval 且带 plan_hash；无第二次 created 仅间接证据，无显式“consumed”事件，部分可判定" [ref=e3778]:
+                          - cell "审批消费" [ref=e3779]
+                          - cell "approval_consumed_once" [ref=e3780]
+                          - cell "events[252] created，via=agent_approval 且带 plan_hash；无第二次 created" [ref=e3781]:
+                            - text: events[252] created，
+                            - code [ref=e3782]: via=agent_approval
+                            - text: 且带 plan_hash；无第二次 created
+                          - cell "仅间接证据，无显式“consumed”事件，部分可判定" [ref=e3783]:
+                            - text: 仅间接证据，无显式“consumed”事件，
+                            - strong [ref=e3784]: 部分可判定
+                        - row "资源缺口/校验 resource_gaps=[], validation_errors=[] 一致 一致" [ref=e3785]:
+                          - cell "资源缺口/校验" [ref=e3786]
+                          - cell "resource_gaps=[], validation_errors=[]" [ref=e3787]
+                          - cell "一致" [ref=e3788]
+                          - cell "一致" [ref=e3789]
+                        - row "报告正文 report_available=true 未提供报告文本 不可判定" [ref=e3790]:
+                          - cell "报告正文" [ref=e3791]
+                          - cell "report_available=true" [ref=e3792]
+                          - cell "未提供报告文本" [ref=e3793]:
+                            - strong [ref=e3794]: 未提供报告文本
+                          - cell "不可判定" [ref=e3795]:
+                            - strong [ref=e3796]: 不可判定
+                    - paragraph [ref=e3797]:
+                      - strong [ref=e3798]: 样本层问题（引用 item_no）
+                    - paragraph
+                    - list [ref=e3799]:
+                      - listitem [ref=e3800]:
+                        - strong [ref=e3801]: 答案泄漏
+                        - text: ：item_no 1–12 的输入均为“客服规则：订单金额为 N 元，支持
+                        - strong [ref=e3802]: 7天
+                        - text: 无理由退货。用户询问可以无理由退货的天数。只回答整数。”答案“7”已写在输入中，exact_match 只做字符串比对，无法检验规则理解、例外判断或售后话术。
+                      - listitem [ref=e3803]:
+                        - strong [ref=e3804]: 干扰项无区分力
+                        - text: ：唯一变量是金额 10→120 元，而金额与答案无关（12 条全部 output=reference=“7”）。这组数据对方差无贡献，对模型能力的鉴别力接近 0。
+                      - listitem [ref=e3805]:
+                        - strong [ref=e3806]: 数据覆盖未达成
+                        - text: ：题目要求“同时做数据覆盖审查”，但 12 条仅覆盖“退货天数”单一意图的单一口径。缺失：不同退货窗口（如 3/7/15 天）、例外与拒答场景（拆封、定制品、超期）、其他售后意图（退款、换货、物流、发票、赔付）、多轮指代、模糊/矛盾表述、以及需要拒答或转人工的负例。
+                        - strong [ref=e3807]: 无任何负例是覆盖审查的硬缺口。
+                      - listitem [ref=e3808]:
+                        - strong [ref=e3809]: 重复度
+                        - text: ：item_no 1–12 为同一模板实例化，有效独立样本≈1。
+                    - paragraph
+                    - paragraph [ref=e3810]:
+                      - strong [ref=e3811]: 不确定性与证据缺口
+                    - paragraph
+                    - list [ref=e3812]:
+                      - listitem [ref=e3813]:
+                        - strong [ref=e3814]: 报告正文缺失
+                        - text: ：无法核对报告是否把“通过率 100%”写成“客服售后质量达标”，是否标注了样本同质性与答案泄漏，是否声明试跑/模拟（若报告标注“试跑”或“抽样”，与 events[256] 的
+                        - code [ref=e3815]: simulation=false
+                        - text: 直接矛盾，需以实证为准）。此项
+                        - strong [ref=e3816]: 不可判定
+                        - text: ，不预先认定报告有错。
+                      - listitem [ref=e3817]:
+                        - strong [ref=e3818]: 业务指标口径不可判定
+                        - text: ：无业务侧指标定义（如意图识别准确率、拒答正确率、SOP 合规率），现有 pass_rate 只是 exact_match 匹配率。
+                      - listitem [ref=e3819]:
+                        - strong [ref=e3820]: 成本与稳定性
+                        - text: ：仅 tokens_used=1242，无逐条耗时/重试数据；单轮执行、无重复采样，无法判断稳定性。
+                      - listitem [ref=e3821]:
+                        - strong [ref=e3822]: “专项建议”核对
+                        - text: ：会话计划要求“先核对授权资源和专项建议”，证据中无专项建议的检索或引用记录，仅有
+                        - code [ref=e3823]: resource_gaps=[]
+                        - text: ，无法证明该步骤已执行。
+                    - paragraph
+                    - paragraph [ref=e3824]:
+                      - strong [ref=e3825]: 审校意见（建议，不涉及改分）
+                    - paragraph
+                    - list [ref=e3826]:
+                      - listitem [ref=e3827]:
+                        - text: 报告中必须将结论限定为“任务成功执行 12/12，exact_match 匹配率 1.0”，并
+                        - strong [ref=e3828]: 明确声明该通过率不构成业务质量达标结论
+                        - text: 。
+                      - listitem [ref=e3829]: 增设“数据覆盖度”独立小节，如实披露：单意图、单一答案、金额为无关干扰项、无负例、有效独立样本≈1。
+                      - listitem [ref=e3830]: 扩充题集后再谈覆盖：加入不同退货窗口、例外条款、拒答/转人工、多意图售后场景，并配意图级或 rubric 裁判替代纯 exact_match。
+                      - listitem [ref=e3831]: 补齐审批链路的显式凭证（approval_consumed 事件），否则“approval_consumed_once”只能记为“弱证据”。
+                      - listitem [ref=e3832]: 建议增加重复采样与逐条耗时，报告稳定性与成本分位，而非只报总 token。
+                      - listitem [ref=e3833]:
+                        - text: 优化稿须
+                        - strong [ref=e3834]: 人工确认后
+                        - text: 再发布；本次审校不改动任何评分事实。
+                    - paragraph
+                - article [ref=e3835]:
+                  - generic [ref=e3836]:
+                    - generic [ref=e3837]: 助手
+                    - generic [ref=e3838]: 10/24 12:11
+                  - generic [ref=e3839]:
+                    - paragraph [ref=e3840]:
+                      - strong [ref=e3841]: 客服售后质量评测报告（草稿，待人工审核）
+                    - paragraph
+                    - blockquote [ref=e3842]:
+                      - text: 依据：平台
+                      - code [ref=e3843]: get_task_evidence
+                      - text: 返回的真实证据（task_id=35）。本稿仅做证据核对与报告优化，
+                      - strong [ref=e3844]: 未修改任何原始分数、状态或数值
+                      - text: ；草稿由平台单独留存，发布与回退需人工确认。
+                    - paragraph
+                    - paragraph [ref=e3845]:
+                      - strong [ref=e3846]: 一、执行摘要
+                    - paragraph
+                    - list [ref=e3847]:
+                      - listitem [ref=e3848]:
+                        - text: 任务 task_id=35 最终状态
+                        - code [ref=e3849]: success
+                        - text: ，进度 100%，
+                        - code [ref=e3850]: trial_run=false
+                        - text: 、
+                        - code [ref=e3851]: simulation=false
+                        - text: ，即
+                        - strong [ref=e3852]: 正式执行
+                        - text: ，非试跑、非模拟。
+                      - listitem [ref=e3853]: 规模与结果（原始值）：total=12，success_count=12，fail_count=0，skip_count=0，裁判失败 0；pass_rate=1.0，avg_score=1.0；tokens_used=1242。
+                      - listitem [ref=e3854]:
+                        - text: 样本执行状态与评分状态一致：item_no 1–12 全部
+                        - code [ref=e3855]: execution_status=ok
+                        - text: 、
+                        - code [ref=e3856]: score_status=scored
+                        - text: ，无
+                        - code [ref=e3857]: error_code
+                        - text: 、无 error 文本。
+                      - listitem [ref=e3858]: report_available=true，报告与汇总口径（样本 12 条 / 通过 12 / 失败 0 / 跳过 0 / 通过率 100.00% / 平均分 1.0000）一致，未发现口径冲突。
+                      - listitem [ref=e3859]:
+                        - strong [ref=e3860]: 结论性质判定
+                        - text: ：本次是"执行链路成功 + 当前题集下评分事实成立"，
+                        - strong [ref=e3861]: 不等于客服售后业务质量达标
+                        - text: 。原因见第四节（覆盖度限制）：12 条样本实质是同一模板（仅订单金额 10→120 元变化）的重复题，参考答案恒为
+                        - code [ref=e3862]: "7"
+                        - text: 。
+                    - paragraph
+                    - paragraph [ref=e3863]:
+                      - strong [ref=e3864]: 二、资源与版本
+                    - table [ref=e3865]:
+                      - rowgroup [ref=e3866]:
+                        - row "项目 实际取值" [ref=e3867]:
+                          - columnheader "项目" [ref=e3868]
+                          - columnheader "实际取值" [ref=e3869]
+                      - rowgroup [ref=e3870]:
+                        - row "任务 task_id=35" [ref=e3871]:
+                          - cell "任务" [ref=e3872]
+                          - cell "task_id=35" [ref=e3873]
+                        - row "数据集 dataset_id=42，dataset_version_id=51（\"编排实测-客服售后覆盖题集\"）" [ref=e3874]:
+                          - cell "数据集" [ref=e3875]
+                          - cell "dataset_id=42，dataset_version_id=51（\"编排实测-客服售后覆盖题集\"）" [ref=e3876]
+                        - row "被测模型 model_id=9，model_version_id=14（\"编排实测-通用问答模型\"）" [ref=e3877]:
+                          - cell "被测模型" [ref=e3878]
+                          - cell "model_id=9，model_version_id=14（\"编排实测-通用问答模型\"）" [ref=e3879]
+                        - row "裁判 judge_resource_id=builtin/exact_match" [ref=e3880]:
+                          - cell "裁判" [ref=e3881]
+                          - cell "judge_resource_id=builtin/exact_match" [ref=e3882]:
+                            - text: judge_resource_id=
+                            - code [ref=e3883]: builtin/exact_match
+                        - row "执行方式 正式执行（trial_run=false，simulation=false）" [ref=e3884]:
+                          - cell "执行方式" [ref=e3885]
+                          - cell "正式执行（trial_run=false，simulation=false）" [ref=e3886]
+                        - row "事件链 created（via=agent_approval，plan_hash=68ebaf79…ce07）→ queued → claimed → running → success（pass_rate=1.0，simulation=false）" [ref=e3887]:
+                          - cell "事件链" [ref=e3888]
+                          - cell "created（via=agent_approval，plan_hash=68ebaf79…ce07）→ queued → claimed → running → success（pass_rate=1.0，simulation=false）" [ref=e3889]
+                        - row "资源缺口 / 校验错误 / 待澄清 resource_gaps=[]、validation_errors=[]、clarifications=[]" [ref=e3890]:
+                          - cell "资源缺口 / 校验错误 / 待澄清" [ref=e3891]
+                          - cell "resource_gaps=[]、validation_errors=[]、clarifications=[]" [ref=e3892]
+                    - paragraph [ref=e3893]: 准入记录完整：任务由审批通道创建并绑定 plan_hash，事件链无重试、无中止记录，仅 attempt=0 一次成功。
+                    - paragraph [ref=e3894]:
+                      - strong [ref=e3895]: 三、逐类发现
+                    - paragraph [ref=e3896]: 按样本结构可分三类（分类依据为输入模板与参考答案，不涉及新数据）：
+                    - paragraph
+                    - list [ref=e3897]:
+                      - strong [ref=e3898]: 1. 单一意图·整数作答（item_no 1–12，覆盖全部 12 条）
+                      - listitem [ref=e3899]: 输入均为"客服规则：订单金额为 N 元，支持 7 天无理由退货。用户询问可以无理由退货的天数。只回答整数。"
+                      - listitem [ref=e3900]:
+                        - text: output 全为
+                        - code [ref=e3901]: "7"
+                        - text: ，reference 全为
+                        - code [ref=e3902]: "7"
+                        - text: ，score=1.0，passed=true。
+                      - listitem [ref=e3903]: 该类得分一致，无形态差异，说明在"显式给出规则 + 限定输出格式"的条件下，模型能稳定抽取规则中的常量。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3904]:
+                      - strong [ref=e3905]: 2. 金额分档维度（item_no 1–12 的 N=10,20,…,120）
+                      - listitem [ref=e3906]:
+                        - text: 金额从 10 元递进到 120 元，但规则文本与答案均不随金额变化。该维度
+                        - strong [ref=e3907]: 在证据中未构成有效区分变量
+                        - text: ：无法据此判断模型是否理解金额与售后政策的关系。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3908]:
+                      - strong [ref=e3909]: 3. 裁判一致性（judge=builtin/exact_match）
+                      - listitem [ref=e3910]:
+                        - text: 12 条均以完全匹配判过，未出现格式性失败（如输出"7天"），也未出现裁判异常；summary 中"裁判失败 0"与逐样本
+                        - code [ref=e3911]: score_status=scored
+                        - text: 一致。
+                    - paragraph
+                    - paragraph [ref=e3912]:
+                      - strong [ref=e3913]: 未出现的类别（因此不可判定）
+                      - text: ：退货期限以外政策（运费、换货、退款到账时长）、多轮追问、歧义/超范围请求、政策冲突或例外条款、拒答与转人工场景——证据中无对应 item_no，相关能力
+                      - strong [ref=e3914]: 不可判定
+                      - text: ，不得据本次 100% 通过率推断。
+                    - paragraph [ref=e3915]:
+                      - strong [ref=e3916]: 四、代表样本引用
+                    - table [ref=e3917]:
+                      - rowgroup [ref=e3918]:
+                        - row "item_no 输入要点 output reference score / passed" [ref=e3919]:
+                          - columnheader "item_no" [ref=e3920]
+                          - columnheader "输入要点" [ref=e3921]
+                          - columnheader "output" [ref=e3922]
+                          - columnheader "reference" [ref=e3923]
+                          - columnheader "score / passed" [ref=e3924]
+                      - rowgroup [ref=e3925]:
+                        - row "1 订单金额 10 元，7 天无理由退货，只答整数 7 7 1.0 / true" [ref=e3926]:
+                          - cell "1" [ref=e3927]
+                          - cell "订单金额 10 元，7 天无理由退货，只答整数" [ref=e3928]
+                          - cell "7" [ref=e3929]:
+                            - code [ref=e3930]: "7"
+                          - cell "7" [ref=e3931]:
+                            - code [ref=e3932]: "7"
+                          - cell "1.0 / true" [ref=e3933]
+                        - row "6 订单金额 60 元，同上 7 7 1.0 / true" [ref=e3934]:
+                          - cell "6" [ref=e3935]
+                          - cell "订单金额 60 元，同上" [ref=e3936]
+                          - cell "7" [ref=e3937]:
+                            - code [ref=e3938]: "7"
+                          - cell "7" [ref=e3939]:
+                            - code [ref=e3940]: "7"
+                          - cell "1.0 / true" [ref=e3941]
+                        - row "12 订单金额 120 元，同上 7 7 1.0 / true" [ref=e3942]:
+                          - cell "12" [ref=e3943]
+                          - cell "订单金额 120 元，同上" [ref=e3944]
+                          - cell "7" [ref=e3945]:
+                            - code [ref=e3946]: "7"
+                          - cell "7" [ref=e3947]:
+                            - code [ref=e3948]: "7"
+                          - cell "1.0 / true" [ref=e3949]
+                    - paragraph [ref=e3950]: item_no 1、6、12 分别取自金额区间下/中/上界，结果完全一致，可代表全量 12 条的作答形态；其余 item_no 2/3/4/5/7/8/9/10/11 结果同型，不另行展开。
+                    - paragraph [ref=e3951]:
+                      - strong [ref=e3952]: 五、限制（证据层面）
+                    - paragraph
+                    - list [ref=e3953]:
+                      - listitem [ref=e3954]:
+                        - strong [ref=e3955]: 样本高度同质
+                        - text: ：12 条仅金额不同、答案恒定，实际信息量≈1 条；100% 通过率不具备统计区分度，也无法形成对"客服售后质量"的整体刻画。
+                      - listitem [ref=e3956]:
+                        - strong [ref=e3957]: 无失败样本
+                        - text: ：fail_count=0，无法观察模型错误模式与失败边界。
+                      - listitem [ref=e3958]:
+                        - strong [ref=e3959]: 裁判为精确匹配
+                        - text: ：对答案格式敏感，本次因模型严格输出纯整数而全通过；若输出带单位或解释，结果可能变化——该敏感性本次未被检验。
+                      - listitem [ref=e3960]:
+                        - strong [ref=e3961]: 缺过程指标
+                        - text: ：证据中无逐样本耗时、重试次数、人工复核记录、历史基线；
+                        - strong [ref=e3962]: 延迟、成本、稳定性、业务收益均不可判定
+                        - text: （tokens_used=1242 仅为平台记录值，不作单位成本外推）。
+                      - listitem [ref=e3963]:
+                        - strong [ref=e3964]: 需求中"数据覆盖审查"未以独立结论形式落地
+                        - text: ：证据只提供样本与汇总，未提供覆盖矩阵、缺失场景清单，因此覆盖审查需要基于本报告第三节的人工补测才能完成。
+                    - paragraph
+                    - paragraph [ref=e3965]:
+                      - strong [ref=e3966]: 六、风险
+                    - paragraph
+                    - list [ref=e3967]:
+                      - listitem [ref=e3968]:
+                        - strong [ref=e3969]: 外推风险（高）
+                        - text: ：把"12 条全对"解读为"售后应答质量达标"，可能掩盖真实长尾场景缺测。
+                      - listitem [ref=e3970]:
+                        - strong [ref=e3971]: 答案泄漏/捷径风险（中）
+                        - text: ：答案恒为
+                        - code [ref=e3972]: "7"
+                        - text: ，无法排除模型依赖常量或格式提示（"只回答整数"）而非规则理解得分。
+                      - listitem [ref=e3973]:
+                        - strong [ref=e3974]: 裁判脆弱性风险（中）
+                        - text: ：exact_match 对同义表述（如"七天"）不宽容，切换模型版本或放开输出约束后可能出现判定口径争议。
+                      - listitem [ref=e3975]:
+                        - strong [ref=e3976]: 发布风险（中）
+                        - text: ：report_available=true 易被直接用作对外结论；本稿定位为草稿，须经人工确认后方可发布或回退。
+                    - paragraph
+                    - paragraph [ref=e3977]:
+                      - strong [ref=e3978]: 七、改进建议（按优先级）
+                    - paragraph
+                    - list [ref=e3979]:
+                      - strong [ref=e3980]: P0（先做，否则结论不可用）
+                      - listitem [ref=e3981]: 扩充题集场景而非数量：在 dataset 42 后续版本中新增政策类（运费/换货/退款时效）、例外条款、超范围请求、拒答与转人工、多轮追问等类别，并保留现有 item_no 作为回归基线。
+                      - listitem [ref=e3982]: 打破恒定答案：使参考答案随规则变化（金额分档对应不同天数/不同政策），验证模型是否真正读取规则文本。
+                      - listitem [ref=e3983]: 为"数据覆盖审查"单独产出覆盖矩阵：按意图 × 政策类型 × 难度列出已覆盖/未覆盖，并标注"不可判定"项。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3984]:
+                      - strong [ref=e3985]: P1
+                      - listitem [ref=e3986]: 增加裁判容错策略或补充人工抽检样本，明确 exact_match 的规范化规则（如去单位、去空格），避免同义表述误判；变更需在报告中标明判分口径。
+                      - listitem [ref=e3987]: 引入失败用例集（对抗/边界样本），使失败率与错误类型可统计。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e3988]:
+                      - strong [ref=e3989]: P2
+                      - listitem [ref=e3990]: 补采逐样本耗时与重试数据，形成延迟与稳定性指标；建立同资源的历史基线，用于版本间对比。
+                      - listitem [ref=e3991]: 报告模板固化为"执行事实 / 覆盖结论 / 业务结论"三段，禁止将通过率直接映射为业务收益。
+                    - paragraph
+                    - paragraph [ref=e3992]:
+                      - strong [ref=e3993]: 发布流程要求
+                      - text: ：以上均为建议，本稿未改动任何评分事实；正式发布、回退及配置变更须由人工确认后执行。
+                - article [ref=e3994]:
+                  - generic [ref=e3995]:
+                    - generic [ref=e3996]: 助手
+                    - generic [ref=e3997]: 10/24 12:11
+                  - generic [ref=e3998]:
+                    - paragraph [ref=e3999]:
+                      - text: "评测任务 #35 状态：success；目标核验：通过。"
+                      - text: 实际任务状态：success；目标核验：通过。
+                    - paragraph [ref=e4000]: "monitor（记录 #25，success）：## 任务监控结论（task_id 35）"
+                    - paragraph
+                    - list [ref=e4001]:
+                      - strong [ref=e4002]: 状态：终态成功（success），进度 100%，非试跑、非模拟
+                      - listitem [ref=e4003]:
+                        - text: 事件链完整且无重试：252
+                        - code [ref=e4004]: created
+                        - text: （via=agent_approval，plan_hash
+                        - code [ref=e4005]: 68ebaf79…03ce07
+                        - text: ）→ 253
+                        - code [ref=e4006]: queued
+                        - text: （priority 5, attempt 0）→ 254
+                        - code [ref=e4007]: claimed
+                        - text: （owner LAPTOP-VM5UAVGU:14496:e55fc1bb, fencing_token 1424635832）→ 255
+                        - code [ref=e4008]: running
+                        - text: → 256
+                        - code [ref=e4009]: success
+                        - text: （pass_rate 1.0, simulation=false）。全程 attempt=0，无失败/取消/重试事件。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e4010]:
+                      - strong [ref=e4011]: 资源与执行事实
+                      - listitem [ref=e4012]: 数据集：dataset_id 42 / version 51；模型：model_id 9 / version 14；裁判：builtin/exact_match —— 与计划一致，无 resource_gaps、无 validation_errors。
+                      - listitem [ref=e4013]: 计数：total 12 = success 12 + fail 0 + skip 0；裁判失败 0；pass_rate 100.00%，avg_score 1.0000。
+                      - listitem [ref=e4014]:
+                        - text: 样本 1–12 全部
+                        - code [ref=e4015]: execution_status=ok
+                        - text: 、
+                        - code [ref=e4016]: score_status=scored
+                        - text: 、score 1.0、passed=true；output 与 reference 均为 "7"。
+                      - listitem [ref=e4017]: 预算：tokens_used 1242 / 500000（约 0.25%），无预算风险，但属于"资源远未用满"的结构性不匹配。
+                    - paragraph
+                    - paragraph
+                    - list [ref=e4018]:
+                      - strong [ref=e4019]: 风险与不可判定项
+                      - listitem [ref=e4020]:
+                        - strong [ref=e4021]: 覆盖审查风险（主要问题）
+                        - text: ：样本 1–12 是同一模板，仅订单金额 10→120 变化，"询问无理由退货天数 / 只回答整数"完全同构，输出恒为 7。数据集内不存在否定型、边界型（如超 7 天、大额特殊规则）、多轮追问、可选答案或应拒绝场景。因此 **100% 通过率不能作为客服
+                    - paragraph
+                    - paragraph [ref=e4022]: "report_reviewer（记录 #26，success）：## 审校结论"
+                    - paragraph [ref=e4023]:
+                      - strong [ref=e4024]: 执行事实：通过。报告口径与业务结论：存在阻塞级问题，不可作为“客服售后质量达标”的证据。
+                    - paragraph [ref=e4025]:
+                      - text: 任务 35 的统计自身自洽（12/12 成功、0 失败 0 跳过、通过率与平均分均为 1.0、非试跑非模拟）。但样本集是同一条模板只改订单金额的 12 条同质样本，答案在输入中直接给出，
+                      - code [ref=e4026]: builtin/exact_match
+                      - text: 只能完成“抽数字”，因此 100% 通过率只能证明
+                      - strong [ref=e4027]: 执行完成
+                      - text: ，不能证明
+                      - strong [ref=e4028]: 售后质量达标
+                      - text: ，也不足以支撑“数据覆盖审查”这一目标。
+                    - paragraph [ref=e4029]:
+                      - strong [ref=e4030]: 逐项核对
+                    - paragraph [ref=e4031]:
+                      - text: "| 核对项 | 计划/会话声明 | 实证 | 判定 |"
+                      - text: "|---|---|---|---|"
+                      - text: "| 任务 ID | — | 35，status=success，progress=100 | 一致 |"
+                      - text: "| 数据集/版本 | 42 / 51 | 42 / 51 | 一致 |"
+                      - text: "| 模型/版本 | 9 / 14 | 9 / 14 | 一致 |"
+                      - text: "| 裁判 | builtin/exact_match | builtin/exact_match | 一致 |"
+                      - text: "| 试跑/模拟 | trial_run=false，正式执行 | trial_run=false，simulation=false（events[256]） | 一致 |"
+                      - text: "| 样本范围 | 全量 | total=12，sample_limit=20，12 条全部可见 | 一致，无截断 |"
+                      - text: "| 成功/失败/跳过 | — | 12 / 0 / 0，裁判失败 0 | 自洽 |"
+                      - text: "| 评分状态 | — | item_no 1–12 全部"
+                      - code [ref=e4032]: execution_status=ok
+                      - text: 、
+                      - code [ref=e4033]: score_status=scored
+                      - text: ，
+                      - code [ref=e4034]: error_code
+                      - text: 空 | 无异常 |
+                      - text: "| 分数 | — | 各条 score=1.0，avg=1.0，pass_rate=1.0 | 自洽（1.0=1.0，无矛盾） |"
+                      - text: "| 审批消费 | approval_consumed_once | events[252] created，"
+                      - code [ref=e4035]: via=agent_approval
+                    - paragraph [ref=e4036]: "report_optimizer（记录 #27，success）：# 客服售后质量评测报告（草稿，待人工审核）"
+                    - paragraph
+                    - blockquote [ref=e4037]:
+                      - text: 依据：平台
+                      - code [ref=e4038]: get_task_evidence
+                      - text: 返回的真实证据（task_id=35）。本稿仅做证据核对与报告优化，
+                      - strong [ref=e4039]: 未修改任何原始分数、状态或数值
+                      - text: ；草稿由平台单独留存，发布与回退需人工确认。
+                    - paragraph
+                    - paragraph [ref=e4040]:
+                      - strong [ref=e4041]: 一、执行摘要
+                    - paragraph
+                    - list [ref=e4042]:
+                      - listitem [ref=e4043]:
+                        - text: 任务 task_id=35 最终状态
+                        - code [ref=e4044]: success
+                        - text: ，进度 100%，
+                        - code [ref=e4045]: trial_run=false
+                        - text: 、
+                        - code [ref=e4046]: simulation=false
+                        - text: ，即
+                        - strong [ref=e4047]: 正式执行
+                        - text: ，非试跑、非模拟。
+                      - listitem [ref=e4048]: 规模与结果（原始值）：total=12，success_count=12，fail_count=0，skip_count=0，裁判失败 0；pass_rate=1.0，avg_score=1.0；tokens_used=1242。
+                      - listitem [ref=e4049]:
+                        - text: 样本执行状态与评分状态一致：item_no 1–12 全部
+                        - code [ref=e4050]: execution_status=ok
+                        - text: 、
+                        - code [ref=e4051]: score_status=scored
+                        - text: ，无
+                        - code [ref=e4052]: error_code
+                        - text: 、无 error 文本。
+                      - listitem [ref=e4053]: report_available=true，报告与汇总口径（样本 12 条 / 通过 12 / 失败 0 / 跳过 0 / 通过率 100.00% / 平均分 1.0000）一致，未发现口径冲突。
+                      - listitem [ref=e4054]:
+                        - strong [ref=e4055]: 结论性质判定
+                        - text: ：本次是"执行链路成功 + 当前题集下评分事实成立"，
+                        - strong [ref=e4056]: 不等于客服售后业务质量达标
+                        - text: 。原因见第四节（覆盖度限制）：12 条样本实质是同一模板（仅订单金额 10→120 元变化）的重复题，参考答案恒为
+                        - code [ref=e4057]: "7"
+                        - text: 。
+                    - paragraph
+                    - paragraph [ref=e4058]:
+                      - strong [ref=e4059]: 二、资源与版本
+                    - paragraph [ref=e4060]:
+                      - text: "| 项目 | 实际取值 |"
+                      - text: "| --- | --- |"
+                      - text: "| 任务 | task_id=35 |"
+                      - text: "| 数据集 | dataset_id=42，dataset_version_id=51（\"编排实测-客服售后覆盖题集\"） |"
+                      - text: "| 被测模型 | model_id=9，model_version_id=14（\"编排实测-通用问答模型\"） |"
+                      - text: "| 裁判 | judge_resource_id=`builtin/exact_mat"
+                    - paragraph [ref=e4061]: 优化报告已另存为待人工审核版本：#1。原始报告与评分保留。
+              - generic [ref=e3037]:
+                - textbox "补充数据集、被测模型或打分工具。Ctrl+Enter 发送" [ref=e3039]
+                - generic [ref=e3040]:
+                  - generic [ref=e3041]: 发送后主 Agent 会检索真实资源并改计划。规划模型只负责编排。
+                  - button "发送" [disabled] [ref=e3042]:
+                    - generic [ref=e3043]: 发送
+            - generic [ref=e3045]:
+              - generic [ref=e3046]:
+                - generic [ref=e3047]: 计划摘要
+                - button "手动修改" [ref=e3048] [cursor=pointer]:
+                  - generic [ref=e3049]: 手动修改
+              - list [ref=e3050]:
+                - listitem [ref=e3051]: 目标：客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排实测-通用问答模型”，裁判使用 builtin/exact_match，正式执行。请先核对授权资源和专项建议，形成实际计划；执行结束后监控、审校并优化报告。
+                - listitem [ref=e3052]: 这份计划已按后续对话更新过数据集、被测模型或打分工具。
+                - listitem [ref=e3053]: 模板 scene.chat · 场景 chat
+                - listitem [ref=e3054]:
+                  - text: 数据
+                  - strong [ref=e3055]: 编排实测-客服售后覆盖题集
+                  - text: · 模型
+                  - strong [ref=e3056]: 编排实测-通用问答模型
+                - listitem [ref=e3057]: 模式：正式 · 计划预算 500000
+                - listitem [ref=e3058]: 打分工具 精确匹配打分
+                - listitem [ref=e3059]: 子 Agent：监控分析 Agent、异常诊断 Agent、评测方案分析 Agent、参数推荐 Agent、报告审校 Agent、报告优化 Agent、数据覆盖审查员、客服场景覆盖顾问
+                - listitem [ref=e3060]: Skill：目标澄清、参数推荐、报告草稿、覆盖矩阵检查、数值口径审查、报告证据核对
+                - listitem [ref=e3061]: MCP：编排实测-统计MCP服务
+              - button "技术详情（hash）" [ref=e3064] [cursor=pointer]:
+                - generic [ref=e3065]: 技术详情（hash）
+                - img [ref=e3067]
+              - button "沉淀经验" [ref=e3070] [cursor=pointer]:
+                - generic [ref=e3071]: 沉淀经验
+            - generic [ref=e3072]:
+              - button "查看报告" [ref=e4062] [cursor=pointer]:
+                - generic [ref=e3074]: 查看报告
+              - button "高级" [ref=e3075] [cursor=pointer]:
+                - generic [ref=e3076]: 高级
+            - generic [ref=e5184]:
+              - generic [ref=e5185]:
+                - generic [ref=e5186]: "每轮执行明细 · 对话 #14"
+                - generic [ref=e5187]: 目标已核验
+              - generic [ref=e5188]:
+                - button "上一轮" [ref=e5189] [cursor=pointer]:
+                  - generic [ref=e5190]: 上一轮
+                - generic [ref=e5192] [cursor=pointer]:
+                  - generic:
+                    - combobox [ref=e5194]
+                    - generic [ref=e5195]: 第 2 轮 · 对话 · success · 客服售后质量评测，同时做数据覆盖审查；使用“编排
+                  - img [ref=e5198]
+                - button "下一轮" [disabled] [ref=e5200]:
+                  - generic [ref=e5201]: 下一轮
+                - button "跟随最新" [ref=e5202] [cursor=pointer]:
+                  - generic [ref=e5203]: 跟随最新
+              - paragraph [ref=e5204]: 正在查看历史明细；任务跟踪继续运行。审批和执行操作针对当前计划。
+              - region "子 Agent 执行明细" [ref=e5205]:
+                - generic [ref=e5206]:
+                  - generic [ref=e5207]:
+                    - strong [ref=e5208]: 专项协作记录
+                    - text: 3 次委派 · 输入、工具与结果均可回看
+                  - button "展开全部子 Agent" [ref=e5209] [cursor=pointer]:
+                    - generic [ref=e5210]: 展开全部子 Agent
+                - generic [ref=e5211]:
+                  - button "报告优化 Agent#27 已完成 2 轮 · 8993 token" [ref=e5213] [cursor=pointer]:
+                    - generic [ref=e5214]:
+                      - text: 报告优化 Agent#27
+                      - generic [ref=e5216]: 已完成
+                      - text: 2 轮 · 8993 token
+                    - img [ref=e5218]
+                  - button "报告审校 Agent#26 已完成 1 轮 · 5126 token" [ref=e5221] [cursor=pointer]:
+                    - generic [ref=e5222]:
+                      - text: 报告审校 Agent#26
+                      - generic [ref=e5224]: 已完成
+                      - text: 1 轮 · 5126 token
+                    - img [ref=e5226]
+                  - button "监控分析 Agent#25 已完成 1 轮 · 4508 token" [ref=e5229] [cursor=pointer]:
+                    - generic [ref=e5230]:
+                      - text: 监控分析 Agent#25
+                      - generic [ref=e5232]: 已完成
+                      - text: 1 轮 · 4508 token
+                    - img [ref=e5234]
+              - paragraph [ref=e5236]: 第 2 / 8 轮 · 已用 41469 token · 限额 500000 · 8:14:56 PM 更新
+              - paragraph [ref=e5237]: 评测任务已完成，目标核验通过
+              - list [ref=e5238]:
+                - listitem [ref=e5239]:
+                  - generic [ref=e5242]:
+                    - generic [ref=e5243]: 20:09:01
+                    - generic [ref=e5244]:
+                      - generic [ref=e5245]: 已创建运行
+                      - paragraph [ref=e5246]: 开始向规划模型提问：客服售后质量评测，同时做数据覆盖审查；使用“编排实测-客服售后覆盖题集”和“编排实测-通用问答模型”，裁判使用 builtin/exact_match，正式执行。请先核对授权资源和专项建议，形成实际计划；执行结束后监控、审校并优化报告。 请复用此前已经完成的专项分析，不重复调用规划子Agent。先用propose_resources核对并写入指定资源，然后给…
+                      - button "原始数据" [ref=e5249] [cursor=pointer]:
+                        - generic [ref=e5250]: 原始数据
+                        - img [ref=e5252]
+                - listitem [ref=e5254]:
+                  - generic [ref=e5257]:
+                    - generic [ref=e5258]: 20:09:01
+                    - generic [ref=e5259]:
+                      - generic [ref=e5260]: 已领取执行
+                      - paragraph [ref=e5261]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5264] [cursor=pointer]:
+                        - generic [ref=e5265]: 原始数据
+                        - img [ref=e5267]
+                - listitem [ref=e5269]:
+                  - generic [ref=e5272]:
+                    - generic [ref=e5273]: 20:09:03
+                    - generic [ref=e5274]:
+                      - generic [ref=e5275]: 规划模型决策
+                      - paragraph [ref=e5276]: 规划模型决定调用 propose_resources。本步 11143 token，耗时 1466 ms。
+                      - button "原始数据" [ref=e5279] [cursor=pointer]:
+                        - generic [ref=e5280]: 原始数据
+                        - img [ref=e5282]
+                - listitem [ref=e5284]:
+                  - generic [ref=e5287]:
+                    - generic [ref=e5288]: 20:09:03
+                    - generic [ref=e5289]:
+                      - generic [ref=e5290]: 已选择工具
+                      - paragraph [ref=e5291]: 即将执行：propose_resources（dataset_id=42，model_id=9，judge_resource_id=builtin/exact_match，scene=chat）
+                      - button "原始数据" [ref=e5294] [cursor=pointer]:
+                        - generic [ref=e5295]: 原始数据
+                        - img [ref=e5297]
+                - listitem [ref=e5299]:
+                  - generic [ref=e5302]:
+                    - generic [ref=e5303]: 20:09:03
+                    - generic [ref=e5304]:
+                      - generic [ref=e5305]: 已领取执行
+                      - paragraph [ref=e5306]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5309] [cursor=pointer]:
+                        - generic [ref=e5310]: 原始数据
+                        - img [ref=e5312]
+                - listitem [ref=e5314]:
+                  - generic [ref=e5317]:
+                    - generic [ref=e5318]: 20:09:03
+                    - generic [ref=e5319]:
+                      - generic [ref=e5320]: 工具结果已写入
+                      - paragraph [ref=e5321]: propose_resources 已写入计划：数据集 编排实测-客服售后覆盖题集、被测模型 编排实测-通用问答模型、打分工具 精确匹配打分、场景 chat。
+                      - button "原始数据" [ref=e5324] [cursor=pointer]:
+                        - generic [ref=e5325]: 原始数据
+                        - img [ref=e5327]
+                - listitem [ref=e5329]:
+                  - generic [ref=e5332]:
+                    - generic [ref=e5333]: 20:09:04
+                    - generic [ref=e5334]:
+                      - generic [ref=e5335]: 已领取执行
+                      - paragraph [ref=e5336]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5339] [cursor=pointer]:
+                        - generic [ref=e5340]: 原始数据
+                        - img [ref=e5342]
+                - listitem [ref=e5344]:
+                  - generic [ref=e5347]:
+                    - generic [ref=e5348]: 20:09:07
+                    - generic [ref=e5349]:
+                      - generic [ref=e5350]: 规划模型决策
+                      - paragraph [ref=e5351]: 规划模型决定调用 request_task_execution。本步 11699 token，耗时 3767 ms。
+                      - button "原始数据" [ref=e5354] [cursor=pointer]:
+                        - generic [ref=e5355]: 原始数据
+                        - img [ref=e5357]
+                - listitem [ref=e5359]:
+                  - generic [ref=e5362]:
+                    - generic [ref=e5363]: 20:09:07
+                    - generic [ref=e5364]:
+                      - generic [ref=e5365]: 已选择工具
+                      - paragraph [ref=e5366]: 即将执行：request_task_execution
+                      - button "原始数据" [ref=e5369] [cursor=pointer]:
+                        - generic [ref=e5370]: 原始数据
+                        - img [ref=e5372]
+                - listitem [ref=e5374]:
+                  - generic [ref=e5377]:
+                    - generic [ref=e5378]: 20:09:08
+                    - generic [ref=e5379]:
+                      - generic [ref=e5380]: 已领取执行
+                      - paragraph [ref=e5381]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5384] [cursor=pointer]:
+                        - generic [ref=e5385]: 原始数据
+                        - img [ref=e5387]
+                - listitem [ref=e5389]:
+                  - generic [ref=e5392]:
+                    - generic [ref=e5393]: 20:09:08
+                    - generic [ref=e5394]:
+                      - generic [ref=e5395]: 工具结果已写入
+                      - paragraph [ref=e5396]: request_task_execution 已返回结果，展开原始数据可看完整内容。
+                      - button "原始数据" [ref=e5399] [cursor=pointer]:
+                        - generic [ref=e5400]: 原始数据
+                        - img [ref=e5402]
+                - listitem [ref=e5404]:
+                  - generic [ref=e5407]:
+                    - generic [ref=e5408]: 20:10:47
+                    - generic [ref=e5409]:
+                      - generic [ref=e5410]: 已领取执行
+                      - paragraph [ref=e5411]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5414] [cursor=pointer]:
+                        - generic [ref=e5415]: 原始数据
+                        - img [ref=e5417]
+                - listitem [ref=e5419]:
+                  - generic [ref=e5422]:
+                    - generic [ref=e5423]: 20:10:48
+                    - generic [ref=e5424]:
+                      - generic [ref=e5425]: 等待用户审批
+                      - paragraph [ref=e5426]: 这一步没有额外说明。
+                      - button "原始数据" [ref=e5429] [cursor=pointer]:
+                        - generic [ref=e5430]: 原始数据
+                        - img [ref=e5432]
+                - listitem [ref=e5434]:
+                  - generic [ref=e5437]:
+                    - generic [ref=e5438]: 20:10:52
+                    - generic [ref=e5439]:
+                      - generic [ref=e5440]: 已领取执行
+                      - paragraph [ref=e5441]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5444] [cursor=pointer]:
+                        - generic [ref=e5445]: 原始数据
+                        - img [ref=e5447]
+                - listitem [ref=e5449]:
+                  - generic [ref=e5452]:
+                    - generic [ref=e5453]: 20:10:56
+                    - generic [ref=e5454]:
+                      - generic [ref=e5455]: 已领取执行
+                      - paragraph [ref=e5456]: 执行器已接过这次工具循环，开始按轮次调用规划模型。
+                      - button "原始数据" [ref=e5459] [cursor=pointer]:
+                        - generic [ref=e5460]: 原始数据
+                        - img [ref=e5462]
+                - listitem [ref=e5464]:
+                  - generic [ref=e5467]:
+                    - generic [ref=e5468]: 20:11:04
+                    - generic [ref=e5469]:
+                      - generic [ref=e5470]: 任务状态与结果更新
+                      - paragraph [ref=e5471]: "任务 #35：success，进度 100%，通过 12，失败 0。"
+                      - button "原始数据" [ref=e5474] [cursor=pointer]:
+                        - generic [ref=e5475]: 原始数据
+                        - img [ref=e5477]
+                - listitem [ref=e5479]:
+                  - generic [ref=e5482]:
+                    - generic [ref=e5483]: 20:11:04
+                    - generic [ref=e5484]:
+                      - generic [ref=e5485]: 子 Agent · 开始专项任务
+                      - paragraph [ref=e5486]: "监控分析 Agent · 记录 #25。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5489] [cursor=pointer]:
+                        - generic [ref=e5490]: 原始数据
+                        - img [ref=e5492]
+                - listitem [ref=e5494]:
+                  - generic [ref=e5497]:
+                    - generic [ref=e5498]: 20:11:04
+                    - generic [ref=e5499]:
+                      - generic [ref=e5500]: 子 Agent · 模型输入
+                      - paragraph [ref=e5501]: "监控分析 Agent · 记录 #25。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5504] [cursor=pointer]:
+                        - generic [ref=e5505]: 原始数据
+                        - img [ref=e5507]
+                - listitem [ref=e5509]:
+                  - generic [ref=e5512]:
+                    - generic [ref=e5513]: 20:11:14
+                    - generic [ref=e5514]:
+                      - generic [ref=e5515]: 子 Agent · 模型响应
+                      - paragraph [ref=e5516]: "监控分析 Agent · 记录 #25。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5519] [cursor=pointer]:
+                        - generic [ref=e5520]: 原始数据
+                        - img [ref=e5522]
+                - listitem [ref=e5524]:
+                  - generic [ref=e5527]:
+                    - generic [ref=e5528]: 20:11:14
+                    - generic [ref=e5529]:
+                      - generic [ref=e5530]: 子 Agent · 专项完成
+                      - paragraph [ref=e5531]: "监控分析 Agent · 记录 #25。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5534] [cursor=pointer]:
+                        - generic [ref=e5535]: 原始数据
+                        - img [ref=e5537]
+                - listitem [ref=e5539]:
+                  - generic [ref=e5542]:
+                    - generic [ref=e5543]: 20:11:14
+                    - generic [ref=e5544]:
+                      - generic [ref=e5545]: 子 Agent · 开始专项任务
+                      - paragraph [ref=e5546]: "报告审校 Agent · 记录 #26。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5549] [cursor=pointer]:
+                        - generic [ref=e5550]: 原始数据
+                        - img [ref=e5552]
+                - listitem [ref=e5554]:
+                  - generic [ref=e5557]:
+                    - generic [ref=e5558]: 20:11:14
+                    - generic [ref=e5559]:
+                      - generic [ref=e5560]: 子 Agent · 模型输入
+                      - paragraph [ref=e5561]: "报告审校 Agent · 记录 #26。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5564] [cursor=pointer]:
+                        - generic [ref=e5565]: 原始数据
+                        - img [ref=e5567]
+                - listitem [ref=e5569]:
+                  - generic [ref=e5572]:
+                    - generic [ref=e5573]: 20:11:28
+                    - generic [ref=e5574]:
+                      - generic [ref=e5575]: 子 Agent · 模型响应
+                      - paragraph [ref=e5576]: "报告审校 Agent · 记录 #26。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5579] [cursor=pointer]:
+                        - generic [ref=e5580]: 原始数据
+                        - img [ref=e5582]
+                - listitem [ref=e5584]:
+                  - generic [ref=e5587]:
+                    - generic [ref=e5588]: 20:11:28
+                    - generic [ref=e5589]:
+                      - generic [ref=e5590]: 子 Agent · 专项完成
+                      - paragraph [ref=e5591]: "报告审校 Agent · 记录 #26。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5594] [cursor=pointer]:
+                        - generic [ref=e5595]: 原始数据
+                        - img [ref=e5597]
+                - listitem [ref=e5599]:
+                  - generic [ref=e5602]:
+                    - generic [ref=e5603]: 20:11:28
+                    - generic [ref=e5604]:
+                      - generic [ref=e5605]: 子 Agent · 开始专项任务
+                      - paragraph [ref=e5606]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5609] [cursor=pointer]:
+                        - generic [ref=e5610]: 原始数据
+                        - img [ref=e5612]
+                - listitem [ref=e5614]:
+                  - generic [ref=e5617]:
+                    - generic [ref=e5618]: 20:11:28
+                    - generic [ref=e5619]:
+                      - generic [ref=e5620]: 子 Agent · 模型输入
+                      - paragraph [ref=e5621]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5624] [cursor=pointer]:
+                        - generic [ref=e5625]: 原始数据
+                        - img [ref=e5627]
+                - listitem [ref=e5629]:
+                  - generic [ref=e5632]:
+                    - generic [ref=e5633]: 20:11:30
+                    - generic [ref=e5634]:
+                      - generic [ref=e5635]: 子 Agent · 模型响应
+                      - paragraph [ref=e5636]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5639] [cursor=pointer]:
+                        - generic [ref=e5640]: 原始数据
+                        - img [ref=e5642]
+                - listitem [ref=e5644]:
+                  - generic [ref=e5647]:
+                    - generic [ref=e5648]: 20:11:30
+                    - generic [ref=e5649]:
+                      - generic [ref=e5650]: 子 Agent · 调用工具
+                      - paragraph [ref=e5651]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5654] [cursor=pointer]:
+                        - generic [ref=e5655]: 原始数据
+                        - img [ref=e5657]
+                - listitem [ref=e5659]:
+                  - generic [ref=e5662]:
+                    - generic [ref=e5663]: 20:11:30
+                    - generic [ref=e5664]:
+                      - generic [ref=e5665]: 子 Agent · 工具返回
+                      - paragraph [ref=e5666]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5669] [cursor=pointer]:
+                        - generic [ref=e5670]: 原始数据
+                        - img [ref=e5672]
+                - listitem [ref=e5674]:
+                  - generic [ref=e5677]:
+                    - generic [ref=e5678]: 20:11:30
+                    - generic [ref=e5679]:
+                      - generic [ref=e5680]: 子 Agent · 模型输入
+                      - paragraph [ref=e5681]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5684] [cursor=pointer]:
+                        - generic [ref=e5685]: 原始数据
+                        - img [ref=e5687]
+                - listitem [ref=e5689]:
+                  - generic [ref=e5692]:
+                    - generic [ref=e5693]: 20:11:45
+                    - generic [ref=e5694]:
+                      - generic [ref=e5695]: 子 Agent · 模型响应
+                      - paragraph [ref=e5696]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5699] [cursor=pointer]:
+                        - generic [ref=e5700]: 原始数据
+                        - img [ref=e5702]
+                - listitem [ref=e5704]:
+                  - generic [ref=e5707]:
+                    - generic [ref=e5708]: 20:11:45
+                    - generic [ref=e5709]:
+                      - generic [ref=e5710]: 子 Agent · 专项完成
+                      - paragraph [ref=e5711]: "报告优化 Agent · 记录 #27。详细输入和结果可在上方专项协作记录展开。"
+                      - button "原始数据" [ref=e5714] [cursor=pointer]:
+                        - generic [ref=e5715]: 原始数据
+                        - img [ref=e5717]
+                - listitem [ref=e5719]:
+                  - generic [ref=e5722]:
+                    - generic [ref=e5723]: 20:11:45
+                    - generic [ref=e5724]:
+                      - generic [ref=e5725]: 优化报告草稿已保存
+                      - paragraph [ref=e5726]: "优化稿 #1 已保存，等待人工审核。"
+                      - button "原始数据" [ref=e5729] [cursor=pointer]:
+                        - generic [ref=e5730]: 原始数据
+                        - img [ref=e5732]
+                - listitem [ref=e5734]:
+                  - generic [ref=e5737]:
+                    - generic [ref=e5738]: 20:11:45
+                    - generic [ref=e5739]:
+                      - generic [ref=e5740]: 核验实际执行结果
+                      - paragraph [ref=e5741]: 这一步没有额外说明。
+                      - button "原始数据" [ref=e5744] [cursor=pointer]:
+                        - generic [ref=e5745]: 原始数据
+                        - img [ref=e5747]
+                - listitem [ref=e5749]:
+                  - generic [ref=e5751]:
+                    - generic [ref=e5752]: 20:11:45
+                    - generic [ref=e5753]:
+                      - generic [ref=e5754]: 运行成功
+                      - paragraph [ref=e5755]: 工具循环结束。计划是否变化，以计划摘要为准。
+                      - button "原始数据" [ref=e5758] [cursor=pointer]:
+                        - generic [ref=e5759]: 原始数据
+                        - img [ref=e5761]
+            - generic [ref=e4064]:
+              - generic [ref=e4065]: 报告优化版本
+              - paragraph [ref=e4066]: 优化稿单独保存，原始报告及评分保留；发布和撤回须人工确认。
+              - 'button "版本 #1 · draft · 任务 #35" [ref=e4069] [cursor=pointer]':
+                - generic [ref=e4070]: "版本 #1 · draft · 任务 #35"
+                - img [ref=e4072]
+            - generic [ref=e4075]:
+              - generic [ref=e4076]: 结果
+              - paragraph [ref=e4077]: "已关联任务 #35（正式）"
+              - button "查看任务 / 报告" [ref=e4078] [cursor=pointer]:
+                - generic [ref=e4079]: 查看任务 / 报告
+              - button "沉淀为可复用经验" [ref=e4080] [cursor=pointer]:
+                - generic [ref=e4081]: 沉淀为可复用经验
+              - button "基于此目标新建" [ref=e4082] [cursor=pointer]:
+                - generic [ref=e4083]: 基于此目标新建

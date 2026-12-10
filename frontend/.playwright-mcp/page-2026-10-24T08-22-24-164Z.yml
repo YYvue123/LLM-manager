@@ -1,0 +1,933 @@
+- generic [ref=e1]:
+  - generic [ref=e7]:
+    - generic [ref=e9]:
+      - link [ref=e12] [cursor=pointer]:
+        - /url: "#/"
+        - img [ref=e13]
+      - navigation "网站导航" [ref=e14]:
+        - menubar [ref=e19]:
+          - menuitem "首页" [ref=e20] [cursor=pointer]:
+            - generic [ref=e21]: 首页
+          - menuitem "排行榜" [ref=e22]:
+            - generic [ref=e23] [cursor=pointer]:
+              - generic [ref=e24]: 排行榜
+              - img [ref=e26]
+          - menuitem "大模型角斗场" [ref=e28]:
+            - generic [ref=e29] [cursor=pointer]:
+              - img [ref=e31]
+              - generic [ref=e33]: 大模型角斗场
+              - img [ref=e35]
+          - menuitem "具身评测" [ref=e37] [cursor=pointer]:
+            - generic [ref=e38]: 具身评测
+          - menuitem "评测介绍" [ref=e39] [cursor=pointer]:
+            - generic [ref=e40]: 评测介绍
+          - menuitem "新闻" [ref=e41] [cursor=pointer]:
+            - generic [ref=e42]: 新闻
+      - generic [ref=e44]:
+        - button "评测控制台" [ref=e45] [cursor=pointer]
+        - img [ref=e48] [cursor=pointer]
+        - button "语言" [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+        - button "登录/注册" [ref=e57] [cursor=pointer]
+    - generic [ref=e59]:
+      - generic [ref=e60]:
+        - generic [ref=e61]:
+          - generic [ref=e62]: 多模态模型评测榜单
+          - generic [ref=e64]:
+            - generic [ref=e65]: 切换排行榜
+            - generic [ref=e68] [cursor=pointer]:
+              - generic:
+                - combobox [ref=e70]
+                - generic [ref=e71]: 多模态模型评测榜单
+              - img [ref=e74]
+          - generic [ref=e77]:
+            - generic [ref=e78]: 模型类型
+            - generic [ref=e79]:
+              - generic [ref=e80] [cursor=pointer]: 视觉语言模型
+              - generic [ref=e81] [cursor=pointer]: 文生图
+              - generic [ref=e82] [cursor=pointer]: 文生视频
+              - generic [ref=e83] [cursor=pointer]: 语音语言大模型
+        - generic [ref=e84]:
+          - generic [ref=e86]:
+            - generic [ref=e87]: 开闭源类型
+            - generic [ref=e88]:
+              - generic [ref=e89] [cursor=pointer]: 全部
+              - generic [ref=e90] [cursor=pointer]: 开源
+              - generic [ref=e91] [cursor=pointer]: 闭源
+          - generic [ref=e93]:
+            - generic [ref=e94] [cursor=pointer]:
+              - generic:
+                - combobox [expanded] [active] [ref=e96]
+                - generic [ref=e97]: 2509期
+              - img [ref=e100]
+            - tooltip "2509期" [ref=e1075]:
+              - listbox [ref=e1079]:
+                - option "2509期" [selected] [ref=e1080] [cursor=pointer]
+                - option "2503期" [ref=e1081] [cursor=pointer]
+                - option "2412期" [ref=e1082] [cursor=pointer]
+      - generic [ref=e102]:
+        - generic [ref=e106]:
+          - table [ref=e108]:
+            - rowgroup [ref=e124]:
+              - row "模型名称 开闭源类型 综合 图形解谜 空间推理 长尾识别 多图分析 图表理解 地理推理 场景理解 学科知识 文字理解（中） 文字理解（英）" [ref=e125]:
+                - columnheader [ref=e126]
+                - columnheader "模型名称" [ref=e127]:
+                  - generic [ref=e128]: 模型名称
+                - columnheader "开闭源类型" [ref=e129]:
+                  - generic [ref=e130]: 开闭源类型
+                - columnheader "综合" [ref=e131] [cursor=pointer]:
+                  - generic [ref=e133]: 综合
+                - columnheader "图形解谜" [ref=e137] [cursor=pointer]:
+                  - generic [ref=e139]: 图形解谜
+                - columnheader "空间推理" [ref=e143] [cursor=pointer]:
+                  - generic [ref=e145]: 空间推理
+                - columnheader "长尾识别" [ref=e149] [cursor=pointer]:
+                  - generic [ref=e151]: 长尾识别
+                - columnheader "多图分析" [ref=e155] [cursor=pointer]:
+                  - generic [ref=e157]: 多图分析
+                - columnheader "图表理解" [ref=e161] [cursor=pointer]:
+                  - generic [ref=e163]: 图表理解
+                - columnheader "地理推理" [ref=e167] [cursor=pointer]:
+                  - generic [ref=e169]: 地理推理
+                - columnheader "场景理解" [ref=e173] [cursor=pointer]:
+                  - generic [ref=e175]: 场景理解
+                - columnheader "学科知识" [ref=e179] [cursor=pointer]:
+                  - generic [ref=e181]: 学科知识
+                - columnheader "文字理解（中）" [ref=e185] [cursor=pointer]:
+                  - generic [ref=e187]: 文字理解（中）
+                - columnheader "文字理解（英）" [ref=e191] [cursor=pointer]:
+                  - generic [ref=e193]: 文字理解（英）
+          - table [ref=e201]:
+            - rowgroup [ref=e217]:
+              - row "1 Gemini 2.5 Pro 推理模型 Google 闭源 62.93 37.9 42.1 59.1 51.7 65.1 70.2 82.5 77.7 78.6 81.5" [ref=e218]:
+                - cell "1" [ref=e219]:
+                  - generic [ref=e220]: "1"
+                - cell "Gemini 2.5 Pro 推理模型 Google" [ref=e221]:
+                  - generic [ref=e222]:
+                    - link "Gemini 2.5 Pro" [ref=e223] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=580&p=2509"
+                      - generic [ref=e225]: Gemini 2.5 Pro
+                    - generic [ref=e226]:
+                      - generic [ref=e229]: 推理模型
+                      - text: Google
+                - cell "闭源" [ref=e230]:
+                  - generic [ref=e231]: 闭源
+                - cell "62.93" [ref=e232]:
+                  - generic [ref=e233]: "62.93"
+                - cell "37.9" [ref=e234]:
+                  - generic [ref=e235]: "37.9"
+                - cell "42.1" [ref=e236]:
+                  - generic [ref=e237]: "42.1"
+                - cell "59.1" [ref=e238]:
+                  - generic [ref=e239]: "59.1"
+                - cell "51.7" [ref=e240]:
+                  - generic [ref=e241]: "51.7"
+                - cell "65.1" [ref=e242]:
+                  - generic [ref=e243]: "65.1"
+                - cell "70.2" [ref=e244]:
+                  - generic [ref=e245]: "70.2"
+                - cell "82.5" [ref=e246]:
+                  - generic [ref=e247]: "82.5"
+                - cell "77.7" [ref=e248]:
+                  - generic [ref=e249]: "77.7"
+                - cell "78.6" [ref=e250]:
+                  - generic [ref=e251]: "78.6"
+                - cell "81.5" [ref=e252]:
+                  - generic [ref=e253]: "81.5"
+              - row "2 GPT-5 (high) 推理模型 OpenAI 闭源 60.94 44.7 42.1 48.9 62.5 59.6 69 82.5 68.9 66.2 74.4" [ref=e254]:
+                - cell "2" [ref=e255]:
+                  - generic [ref=e256]: "2"
+                - cell "GPT-5 (high) 推理模型 OpenAI" [ref=e257]:
+                  - generic [ref=e258]:
+                    - link "GPT-5 (high)" [ref=e259] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=583&p=2509"
+                      - generic [ref=e261]: GPT-5 (high)
+                    - generic [ref=e262]:
+                      - generic [ref=e265]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e266]:
+                  - generic [ref=e267]: 闭源
+                - cell "60.94" [ref=e268]:
+                  - generic [ref=e269]: "60.94"
+                - cell "44.7" [ref=e270]:
+                  - generic [ref=e271]: "44.7"
+                - cell "42.1" [ref=e272]:
+                  - generic [ref=e273]: "42.1"
+                - cell "48.9" [ref=e274]:
+                  - generic [ref=e275]: "48.9"
+                - cell "62.5" [ref=e276]:
+                  - generic [ref=e277]: "62.5"
+                - cell "59.6" [ref=e278]:
+                  - generic [ref=e279]: "59.6"
+                - cell "69" [ref=e280]:
+                  - generic [ref=e281]: "69"
+                - cell "82.5" [ref=e282]:
+                  - generic [ref=e283]: "82.5"
+                - cell "68.9" [ref=e284]:
+                  - generic [ref=e285]: "68.9"
+                - cell "66.2" [ref=e286]:
+                  - generic [ref=e287]: "66.2"
+                - cell "74.4" [ref=e288]:
+                  - generic [ref=e289]: "74.4"
+              - row "3 GPT-5 (low) 推理模型 OpenAI 闭源 59.11 35.6 34.3 52.3 58.3 60.3 70.2 80 71.6 65.8 73" [ref=e290]:
+                - cell "3" [ref=e291]:
+                  - generic [ref=e292]: "3"
+                - cell "GPT-5 (low) 推理模型 OpenAI" [ref=e293]:
+                  - generic [ref=e294]:
+                    - link "GPT-5 (low)" [ref=e295] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=585&p=2509"
+                      - generic [ref=e297]: GPT-5 (low)
+                    - generic [ref=e298]:
+                      - generic [ref=e301]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e302]:
+                  - generic [ref=e303]: 闭源
+                - cell "59.11" [ref=e304]:
+                  - generic [ref=e305]: "59.11"
+                - cell "35.6" [ref=e306]:
+                  - generic [ref=e307]: "35.6"
+                - cell "34.3" [ref=e308]:
+                  - generic [ref=e309]: "34.3"
+                - cell "52.3" [ref=e310]:
+                  - generic [ref=e311]: "52.3"
+                - cell "58.3" [ref=e312]:
+                  - generic [ref=e313]: "58.3"
+                - cell "60.3" [ref=e314]:
+                  - generic [ref=e315]: "60.3"
+                - cell "70.2" [ref=e316]:
+                  - generic [ref=e317]: "70.2"
+                - cell "80" [ref=e318]:
+                  - generic [ref=e319]: "80"
+                - cell "71.6" [ref=e320]:
+                  - generic [ref=e321]: "71.6"
+                - cell "65.8" [ref=e322]:
+                  - generic [ref=e323]: "65.8"
+                - cell "73" [ref=e324]:
+                  - generic [ref=e325]: "73"
+              - row "4 o3-mini (high) 推理模型 OpenAI 闭源 57.17 37.9 39.3 48.5 60 52.6 67.5 77.5 65.5 59 72.4" [ref=e326]:
+                - cell "4" [ref=e327]:
+                  - generic [ref=e328]: "4"
+                - cell "o3-mini (high) 推理模型 OpenAI" [ref=e329]:
+                  - generic [ref=e330]:
+                    - link "o3-mini (high)" [ref=e331] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=588&p=2509"
+                      - generic [ref=e333]: o3-mini (high)
+                    - generic [ref=e334]:
+                      - generic [ref=e337]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e338]:
+                  - generic [ref=e339]: 闭源
+                - cell "57.17" [ref=e340]:
+                  - generic [ref=e341]: "57.17"
+                - cell "37.9" [ref=e342]:
+                  - generic [ref=e343]: "37.9"
+                - cell "39.3" [ref=e344]:
+                  - generic [ref=e345]: "39.3"
+                - cell "48.5" [ref=e346]:
+                  - generic [ref=e347]: "48.5"
+                - cell "60" [ref=e348]:
+                  - generic [ref=e349]: "60"
+                - cell "52.6" [ref=e350]:
+                  - generic [ref=e351]: "52.6"
+                - cell "67.5" [ref=e352]:
+                  - generic [ref=e353]: "67.5"
+                - cell "77.5" [ref=e354]:
+                  - generic [ref=e355]: "77.5"
+                - cell "65.5" [ref=e356]:
+                  - generic [ref=e357]: "65.5"
+                - cell "59" [ref=e358]:
+                  - generic [ref=e359]: "59"
+                - cell "72.4" [ref=e360]:
+                  - generic [ref=e361]: "72.4"
+              - row "5 o3-mini (low) 推理模型 OpenAI 闭源 56.58 32.6 37.9 52.3 61.7 52.6 66.5 76.7 63.5 59.4 71.5" [ref=e362]:
+                - cell "5" [ref=e363]:
+                  - generic [ref=e364]: "5"
+                - cell "o3-mini (low) 推理模型 OpenAI" [ref=e365]:
+                  - generic [ref=e366]:
+                    - link "o3-mini (low)" [ref=e367] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=590&p=2509"
+                      - generic [ref=e369]: o3-mini (low)
+                    - generic [ref=e370]:
+                      - generic [ref=e373]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e374]:
+                  - generic [ref=e375]: 闭源
+                - cell "56.58" [ref=e376]:
+                  - generic [ref=e377]: "56.58"
+                - cell "32.6" [ref=e378]:
+                  - generic [ref=e379]: "32.6"
+                - cell "37.9" [ref=e380]:
+                  - generic [ref=e381]: "37.9"
+                - cell "52.3" [ref=e382]:
+                  - generic [ref=e383]: "52.3"
+                - cell "61.7" [ref=e384]:
+                  - generic [ref=e385]: "61.7"
+                - cell "52.6" [ref=e386]:
+                  - generic [ref=e387]: "52.6"
+                - cell "66.5" [ref=e388]:
+                  - generic [ref=e389]: "66.5"
+                - cell "76.7" [ref=e390]:
+                  - generic [ref=e391]: "76.7"
+                - cell "63.5" [ref=e392]:
+                  - generic [ref=e393]: "63.5"
+                - cell "59.4" [ref=e394]:
+                  - generic [ref=e395]: "59.4"
+                - cell "71.5" [ref=e396]:
+                  - generic [ref=e397]: "71.5"
+              - row "6 Doubao-Seed-1.6-vision 推理模型 字节跳动 闭源 54.86 40.2 40 37.9 58.3 54.5 64.5 60 62.8 78.6 72.5" [ref=e398]:
+                - cell "6" [ref=e399]:
+                  - generic [ref=e400]: "6"
+                - cell "Doubao-Seed-1.6-vision 推理模型 字节跳动" [ref=e401]:
+                  - generic [ref=e402]:
+                    - link "Doubao-Seed-1.6-vision" [ref=e403] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=605&p=2509"
+                      - generic [ref=e405]: Doubao-Seed-1.6-vision
+                    - generic [ref=e406]:
+                      - generic [ref=e409]: 推理模型
+                      - text: 字节跳动
+                - cell "闭源" [ref=e410]:
+                  - generic [ref=e411]: 闭源
+                - cell "54.86" [ref=e412]:
+                  - generic [ref=e413]: "54.86"
+                - cell "40.2" [ref=e414]:
+                  - generic [ref=e415]: "40.2"
+                - cell "40" [ref=e416]:
+                  - generic [ref=e417]: "40"
+                - cell "37.9" [ref=e418]:
+                  - generic [ref=e419]: "37.9"
+                - cell "58.3" [ref=e420]:
+                  - generic [ref=e421]: "58.3"
+                - cell "54.5" [ref=e422]:
+                  - generic [ref=e423]: "54.5"
+                - cell "64.5" [ref=e424]:
+                  - generic [ref=e425]: "64.5"
+                - cell "60" [ref=e426]:
+                  - generic [ref=e427]: "60"
+                - cell "62.8" [ref=e428]:
+                  - generic [ref=e429]: "62.8"
+                - cell "78.6" [ref=e430]:
+                  - generic [ref=e431]: "78.6"
+                - cell "72.5" [ref=e432]:
+                  - generic [ref=e433]: "72.5"
+              - row "7 o4-mini (high) 推理模型 OpenAI 闭源 53.15 40.9 37.9 39.4 51.7 48.7 54 77.5 64.2 62.8 65.3" [ref=e434]:
+                - cell "7" [ref=e435]:
+                  - generic [ref=e436]: "7"
+                - cell "o4-mini (high) 推理模型 OpenAI" [ref=e437]:
+                  - generic [ref=e438]:
+                    - link "o4-mini (high)" [ref=e439] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=591&p=2509"
+                      - generic [ref=e441]: o4-mini (high)
+                    - generic [ref=e442]:
+                      - generic [ref=e445]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e446]:
+                  - generic [ref=e447]: 闭源
+                - cell "53.15" [ref=e448]:
+                  - generic [ref=e449]: "53.15"
+                - cell "40.9" [ref=e450]:
+                  - generic [ref=e451]: "40.9"
+                - cell "37.9" [ref=e452]:
+                  - generic [ref=e453]: "37.9"
+                - cell "39.4" [ref=e454]:
+                  - generic [ref=e455]: "39.4"
+                - cell "51.7" [ref=e456]:
+                  - generic [ref=e457]: "51.7"
+                - cell "48.7" [ref=e458]:
+                  - generic [ref=e459]: "48.7"
+                - cell "54" [ref=e460]:
+                  - generic [ref=e461]: "54"
+                - cell "77.5" [ref=e462]:
+                  - generic [ref=e463]: "77.5"
+                - cell "64.2" [ref=e464]:
+                  - generic [ref=e465]: "64.2"
+                - cell "62.8" [ref=e466]:
+                  - generic [ref=e467]: "62.8"
+                - cell "65.3" [ref=e468]:
+                  - generic [ref=e469]: "65.3"
+              - row "8 Gemini 2.5 Flash (Thinking) 推理模型 Google 闭源 53.13 28 32.9 45.8 44.2 57 58 66.7 67.6 75.2 80.8" [ref=e470]:
+                - cell "8" [ref=e471]:
+                  - generic [ref=e472]: "8"
+                - cell "Gemini 2.5 Flash (Thinking) 推理模型 Google" [ref=e473]:
+                  - generic [ref=e474]:
+                    - link "Gemini 2.5 Flash (Thinking)" [ref=e475] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=581&p=2509"
+                      - generic [ref=e477]: Gemini 2.5 Flash (Thinking)
+                    - generic [ref=e478]:
+                      - generic [ref=e481]: 推理模型
+                      - text: Google
+                - cell "闭源" [ref=e482]:
+                  - generic [ref=e483]: 闭源
+                - cell "53.13" [ref=e484]:
+                  - generic [ref=e485]: "53.13"
+                - cell "28" [ref=e486]:
+                  - generic [ref=e487]: "28"
+                - cell "32.9" [ref=e488]:
+                  - generic [ref=e489]: "32.9"
+                - cell "45.8" [ref=e490]:
+                  - generic [ref=e491]: "45.8"
+                - cell "44.2" [ref=e492]:
+                  - generic [ref=e493]: "44.2"
+                - cell "57" [ref=e494]:
+                  - generic [ref=e495]: "57"
+                - cell "58" [ref=e496]:
+                  - generic [ref=e497]: "58"
+                - cell "66.7" [ref=e498]:
+                  - generic [ref=e499]: "66.7"
+                - cell "67.6" [ref=e500]:
+                  - generic [ref=e501]: "67.6"
+                - cell "75.2" [ref=e502]:
+                  - generic [ref=e503]: "75.2"
+                - cell "80.8" [ref=e504]:
+                  - generic [ref=e505]: "80.8"
+              - row "9 GPT‑4.1 OpenAI 闭源 52.26 26.5 37.1 54.2 57.5 48.1 60.8 67.5 49.3 64.1 74.6" [ref=e506]:
+                - cell "9" [ref=e507]:
+                  - generic [ref=e508]: "9"
+                - cell "GPT‑4.1 OpenAI" [ref=e509]:
+                  - generic [ref=e510]:
+                    - link "GPT‑4.1" [ref=e511] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=596&p=2509"
+                      - generic [ref=e513]: GPT‑4.1
+                    - generic [ref=e514]: OpenAI
+                - cell "闭源" [ref=e515]:
+                  - generic [ref=e516]: 闭源
+                - cell "52.26" [ref=e517]:
+                  - generic [ref=e518]: "52.26"
+                - cell "26.5" [ref=e519]:
+                  - generic [ref=e520]: "26.5"
+                - cell "37.1" [ref=e521]:
+                  - generic [ref=e522]: "37.1"
+                - cell "54.2" [ref=e523]:
+                  - generic [ref=e524]: "54.2"
+                - cell "57.5" [ref=e525]:
+                  - generic [ref=e526]: "57.5"
+                - cell "48.1" [ref=e527]:
+                  - generic [ref=e528]: "48.1"
+                - cell "60.8" [ref=e529]:
+                  - generic [ref=e530]: "60.8"
+                - cell "67.5" [ref=e531]:
+                  - generic [ref=e532]: "67.5"
+                - cell "49.3" [ref=e533]:
+                  - generic [ref=e534]: "49.3"
+                - cell "64.1" [ref=e535]:
+                  - generic [ref=e536]: "64.1"
+                - cell "74.6" [ref=e537]:
+                  - generic [ref=e538]: "74.6"
+              - row "10 o4-mini (low) 推理模型 OpenAI 闭源 49.39 37.1 31.4 40.2 43.3 48.1 47.7 75.8 57.4 63.2 63.9" [ref=e539]:
+                - cell "10" [ref=e540]:
+                  - generic [ref=e541]: "10"
+                - cell "o4-mini (low) 推理模型 OpenAI" [ref=e542]:
+                  - generic [ref=e543]:
+                    - link "o4-mini (low)" [ref=e544] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=593&p=2509"
+                      - generic [ref=e546]: o4-mini (low)
+                    - generic [ref=e547]:
+                      - generic [ref=e550]: 推理模型
+                      - text: OpenAI
+                - cell "闭源" [ref=e551]:
+                  - generic [ref=e552]: 闭源
+                - cell "49.39" [ref=e553]:
+                  - generic [ref=e554]: "49.39"
+                - cell "37.1" [ref=e555]:
+                  - generic [ref=e556]: "37.1"
+                - cell "31.4" [ref=e557]:
+                  - generic [ref=e558]: "31.4"
+                - cell "40.2" [ref=e559]:
+                  - generic [ref=e560]: "40.2"
+                - cell "43.3" [ref=e561]:
+                  - generic [ref=e562]: "43.3"
+                - cell "48.1" [ref=e563]:
+                  - generic [ref=e564]: "48.1"
+                - cell "47.7" [ref=e565]:
+                  - generic [ref=e566]: "47.7"
+                - cell "75.8" [ref=e567]:
+                  - generic [ref=e568]: "75.8"
+                - cell "57.4" [ref=e569]:
+                  - generic [ref=e570]: "57.4"
+                - cell "63.2" [ref=e571]:
+                  - generic [ref=e572]: "63.2"
+                - cell "63.9" [ref=e573]:
+                  - generic [ref=e574]: "63.9"
+              - row "11 Gemini 2.5 Flash (no thinking) Google 闭源 48.75 23.5 36.4 39.4 46.7 52.7 54.3 50 61.5 71.4 77.1" [ref=e575]:
+                - cell "11" [ref=e576]:
+                  - generic [ref=e577]: "11"
+                - cell "Gemini 2.5 Flash (no thinking) Google" [ref=e578]:
+                  - generic [ref=e579]:
+                    - link "Gemini 2.5 Flash (no thinking)" [ref=e580] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=582&p=2509"
+                      - generic [ref=e582]: Gemini 2.5 Flash (no thinking)
+                    - generic [ref=e583]: Google
+                - cell "闭源" [ref=e584]:
+                  - generic [ref=e585]: 闭源
+                - cell "48.75" [ref=e586]:
+                  - generic [ref=e587]: "48.75"
+                - cell "23.5" [ref=e588]:
+                  - generic [ref=e589]: "23.5"
+                - cell "36.4" [ref=e590]:
+                  - generic [ref=e591]: "36.4"
+                - cell "39.4" [ref=e592]:
+                  - generic [ref=e593]: "39.4"
+                - cell "46.7" [ref=e594]:
+                  - generic [ref=e595]: "46.7"
+                - cell "52.7" [ref=e596]:
+                  - generic [ref=e597]: "52.7"
+                - cell "54.3" [ref=e598]:
+                  - generic [ref=e599]: "54.3"
+                - cell "50" [ref=e600]:
+                  - generic [ref=e601]: "50"
+                - cell "61.5" [ref=e602]:
+                  - generic [ref=e603]: "61.5"
+                - cell "71.4" [ref=e604]:
+                  - generic [ref=e605]: "71.4"
+                - cell "77.1" [ref=e606]:
+                  - generic [ref=e607]: "77.1"
+              - row "12 Step-3 推理模型 阶跃星辰 开源 43.57 29.5 27.7 35 42.5 25.6 58.2 53.8 55.9 73 54.9" [ref=e608]:
+                - cell "12" [ref=e609]:
+                  - generic [ref=e610]: "12"
+                - cell "Step-3 推理模型 阶跃星辰" [ref=e611]:
+                  - generic [ref=e612]:
+                    - link "Step-3" [ref=e613] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=606&p=2509"
+                      - generic [ref=e615]: Step-3
+                    - generic [ref=e616]:
+                      - generic [ref=e619]: 推理模型
+                      - text: 阶跃星辰
+                - cell "开源" [ref=e620]:
+                  - generic [ref=e621]: 开源
+                - cell "43.57" [ref=e622]:
+                  - generic [ref=e623]: "43.57"
+                - cell "29.5" [ref=e624]:
+                  - generic [ref=e625]: "29.5"
+                - cell "27.7" [ref=e626]:
+                  - generic [ref=e627]: "27.7"
+                - cell "35" [ref=e628]:
+                  - generic [ref=e629]: "35"
+                - cell "42.5" [ref=e630]:
+                  - generic [ref=e631]: "42.5"
+                - cell "25.6" [ref=e632]:
+                  - generic [ref=e633]: "25.6"
+                - cell "58.2" [ref=e634]:
+                  - generic [ref=e635]: "58.2"
+                - cell "53.8" [ref=e636]:
+                  - generic [ref=e637]: "53.8"
+                - cell "55.9" [ref=e638]:
+                  - generic [ref=e639]: "55.9"
+                - cell "73" [ref=e640]:
+                  - generic [ref=e641]: "73"
+                - cell "54.9" [ref=e642]:
+                  - generic [ref=e643]: "54.9"
+              - row "13 Qwen-VL-Max-Latest 阿里巴巴 闭源 41.68 32.7 29.3 27.7 45.8 46.2 26.4 34.2 61.6 76.7 65.8" [ref=e644]:
+                - cell "13" [ref=e645]:
+                  - generic [ref=e646]: "13"
+                - cell "Qwen-VL-Max-Latest 阿里巴巴" [ref=e647]:
+                  - generic [ref=e648]:
+                    - link "Qwen-VL-Max-Latest" [ref=e649] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=608&p=2509"
+                      - generic [ref=e651]: Qwen-VL-Max-Latest
+                    - generic [ref=e652]: 阿里巴巴
+                - cell "闭源" [ref=e653]:
+                  - generic [ref=e654]: 闭源
+                - cell "41.68" [ref=e655]:
+                  - generic [ref=e656]: "41.68"
+                - cell "32.7" [ref=e657]:
+                  - generic [ref=e658]: "32.7"
+                - cell "29.3" [ref=e659]:
+                  - generic [ref=e660]: "29.3"
+                - cell "27.7" [ref=e661]:
+                  - generic [ref=e662]: "27.7"
+                - cell "45.8" [ref=e663]:
+                  - generic [ref=e664]: "45.8"
+                - cell "46.2" [ref=e665]:
+                  - generic [ref=e666]: "46.2"
+                - cell "26.4" [ref=e667]:
+                  - generic [ref=e668]: "26.4"
+                - cell "34.2" [ref=e669]:
+                  - generic [ref=e670]: "34.2"
+                - cell "61.6" [ref=e671]:
+                  - generic [ref=e672]: "61.6"
+                - cell "76.7" [ref=e673]:
+                  - generic [ref=e674]: "76.7"
+                - cell "65.8" [ref=e675]:
+                  - generic [ref=e676]: "65.8"
+              - row "14 ERNIE-4.5-VL-424B-A47B 百度 开源 41.01 16.2 30 31.1 36.7 40.4 38.4 50 50 80.3 72.3" [ref=e677]:
+                - cell "14" [ref=e678]:
+                  - generic [ref=e679]: "14"
+                - cell "ERNIE-4.5-VL-424B-A47B 百度" [ref=e680]:
+                  - generic [ref=e681]:
+                    - link "ERNIE-4.5-VL-424B-A47B" [ref=e682] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=604&p=2509"
+                      - generic [ref=e684]: ERNIE-4.5-VL-424B-A47B
+                    - generic [ref=e685]: 百度
+                - cell "开源" [ref=e686]:
+                  - generic [ref=e687]: 开源
+                - cell "41.01" [ref=e688]:
+                  - generic [ref=e689]: "41.01"
+                - cell "16.2" [ref=e690]:
+                  - generic [ref=e691]: "16.2"
+                - cell "30" [ref=e692]:
+                  - generic [ref=e693]: "30"
+                - cell "31.1" [ref=e694]:
+                  - generic [ref=e695]: "31.1"
+                - cell "36.7" [ref=e696]:
+                  - generic [ref=e697]: "36.7"
+                - cell "40.4" [ref=e698]:
+                  - generic [ref=e699]: "40.4"
+                - cell "38.4" [ref=e700]:
+                  - generic [ref=e701]: "38.4"
+                - cell "50" [ref=e702]:
+                  - generic [ref=e703]: "50"
+                - cell "50" [ref=e704]:
+                  - generic [ref=e705]: "50"
+                - cell "80.3" [ref=e706]:
+                  - generic [ref=e707]: "80.3"
+                - cell "72.3" [ref=e708]:
+                  - generic [ref=e709]: "72.3"
+              - row "15 Claude Sonnet 4 (Thinking) 推理模型 Anthropic 闭源 40.14 27.3 26.4 22.7 33.3 48.7 27.6 54.2 68.2 56.2 49.5" [ref=e710]:
+                - cell "15" [ref=e711]:
+                  - generic [ref=e712]: "15"
+                - cell "Claude Sonnet 4 (Thinking) 推理模型 Anthropic" [ref=e713]:
+                  - generic [ref=e714]:
+                    - link "Claude Sonnet 4 (Thinking)" [ref=e715] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=594&p=2509"
+                      - generic [ref=e717]: Claude Sonnet 4 (Thinking)
+                    - generic [ref=e718]:
+                      - generic [ref=e721]: 推理模型
+                      - text: Anthropic
+                - cell "闭源" [ref=e722]:
+                  - generic [ref=e723]: 闭源
+                - cell "40.14" [ref=e724]:
+                  - generic [ref=e725]: "40.14"
+                - cell "27.3" [ref=e726]:
+                  - generic [ref=e727]: "27.3"
+                - cell "26.4" [ref=e728]:
+                  - generic [ref=e729]: "26.4"
+                - cell "22.7" [ref=e730]:
+                  - generic [ref=e731]: "22.7"
+                - cell "33.3" [ref=e732]:
+                  - generic [ref=e733]: "33.3"
+                - cell "48.7" [ref=e734]:
+                  - generic [ref=e735]: "48.7"
+                - cell "27.6" [ref=e736]:
+                  - generic [ref=e737]: "27.6"
+                - cell "54.2" [ref=e738]:
+                  - generic [ref=e739]: "54.2"
+                - cell "68.2" [ref=e740]:
+                  - generic [ref=e741]: "68.2"
+                - cell "56.2" [ref=e742]:
+                  - generic [ref=e743]: "56.2"
+                - cell "49.5" [ref=e744]:
+                  - generic [ref=e745]: "49.5"
+              - row "16 GLM-4.5V 推理模型 智谱 开源 37.92 15.9 38.6 18.2 45 35.9 39.8 29.2 47.3 75.3 67.5" [ref=e746]:
+                - cell "16" [ref=e747]:
+                  - generic [ref=e748]: "16"
+                - cell "GLM-4.5V 推理模型 智谱" [ref=e749]:
+                  - generic [ref=e750]:
+                    - link "GLM-4.5V" [ref=e751] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=603&p=2509"
+                      - generic [ref=e753]: GLM-4.5V
+                    - generic [ref=e754]:
+                      - generic [ref=e757]: 推理模型
+                      - text: 智谱
+                - cell "开源" [ref=e758]:
+                  - generic [ref=e759]: 开源
+                - cell "37.92" [ref=e760]:
+                  - generic [ref=e761]: "37.92"
+                - cell "15.9" [ref=e762]:
+                  - generic [ref=e763]: "15.9"
+                - cell "38.6" [ref=e764]:
+                  - generic [ref=e765]: "38.6"
+                - cell "18.2" [ref=e766]:
+                  - generic [ref=e767]: "18.2"
+                - cell "45" [ref=e768]:
+                  - generic [ref=e769]: "45"
+                - cell "35.9" [ref=e770]:
+                  - generic [ref=e771]: "35.9"
+                - cell "39.8" [ref=e772]:
+                  - generic [ref=e773]: "39.8"
+                - cell "29.2" [ref=e774]:
+                  - generic [ref=e775]: "29.2"
+                - cell "47.3" [ref=e776]:
+                  - generic [ref=e777]: "47.3"
+                - cell "75.3" [ref=e778]:
+                  - generic [ref=e779]: "75.3"
+                - cell "67.5" [ref=e780]:
+                  - generic [ref=e781]: "67.5"
+              - row "17 Claude Sonnet 4(no thinking) Anthropic 闭源 36.82 25.8 27.9 17 29.2 44.9 32.1 47.5 58.1 55.8 41.9" [ref=e782]:
+                - cell "17" [ref=e783]:
+                  - generic [ref=e784]: "17"
+                - cell "Claude Sonnet 4(no thinking) Anthropic" [ref=e785]:
+                  - generic [ref=e786]:
+                    - link "Claude Sonnet 4(no thinking)" [ref=e787] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=595&p=2509"
+                      - generic [ref=e789]: Claude Sonnet 4(no thinking)
+                    - generic [ref=e790]: Anthropic
+                - cell "闭源" [ref=e791]:
+                  - generic [ref=e792]: 闭源
+                - cell "36.82" [ref=e793]:
+                  - generic [ref=e794]: "36.82"
+                - cell "25.8" [ref=e795]:
+                  - generic [ref=e796]: "25.8"
+                - cell "27.9" [ref=e797]:
+                  - generic [ref=e798]: "27.9"
+                - cell "17" [ref=e799]:
+                  - generic [ref=e800]: "17"
+                - cell "29.2" [ref=e801]:
+                  - generic [ref=e802]: "29.2"
+                - cell "44.9" [ref=e803]:
+                  - generic [ref=e804]: "44.9"
+                - cell "32.1" [ref=e805]:
+                  - generic [ref=e806]: "32.1"
+                - cell "47.5" [ref=e807]:
+                  - generic [ref=e808]: "47.5"
+                - cell "58.1" [ref=e809]:
+                  - generic [ref=e810]: "58.1"
+                - cell "55.8" [ref=e811]:
+                  - generic [ref=e812]: "55.8"
+                - cell "41.9" [ref=e813]:
+                  - generic [ref=e814]: "41.9"
+              - row "18 Hunyuan-T1-Vision 推理模型 腾讯 闭源 36.5 17.4 29.3 34.8 25 30.8 41.8 31.7 50 78.2 57.2" [ref=e815]:
+                - cell "18" [ref=e816]:
+                  - generic [ref=e817]: "18"
+                - cell "Hunyuan-T1-Vision 推理模型 腾讯" [ref=e818]:
+                  - generic [ref=e819]:
+                    - link "Hunyuan-T1-Vision" [ref=e820] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=607&p=2509"
+                      - generic [ref=e822]: Hunyuan-T1-Vision
+                    - generic [ref=e823]:
+                      - generic [ref=e826]: 推理模型
+                      - text: 腾讯
+                - cell "闭源" [ref=e827]:
+                  - generic [ref=e828]: 闭源
+                - cell "36.5" [ref=e829]:
+                  - generic [ref=e830]: "36.5"
+                - cell "17.4" [ref=e831]:
+                  - generic [ref=e832]: "17.4"
+                - cell "29.3" [ref=e833]:
+                  - generic [ref=e834]: "29.3"
+                - cell "34.8" [ref=e835]:
+                  - generic [ref=e836]: "34.8"
+                - cell "25" [ref=e837]:
+                  - generic [ref=e838]: "25"
+                - cell "30.8" [ref=e839]:
+                  - generic [ref=e840]: "30.8"
+                - cell "41.8" [ref=e841]:
+                  - generic [ref=e842]: "41.8"
+                - cell "31.7" [ref=e843]:
+                  - generic [ref=e844]: "31.7"
+                - cell "50" [ref=e845]:
+                  - generic [ref=e846]: "50"
+                - cell "78.2" [ref=e847]:
+                  - generic [ref=e848]: "78.2"
+                - cell "57.2" [ref=e849]:
+                  - generic [ref=e850]: "57.2"
+              - row "19 Qwen2.5-VL-72B 阿里巴巴 开源 33.02 8.3 28.6 25.8 33.3 41.9 28.7 23.3 37.8 74.4 64.5" [ref=e851]:
+                - cell "19" [ref=e852]:
+                  - generic [ref=e853]: "19"
+                - cell "Qwen2.5-VL-72B 阿里巴巴" [ref=e854]:
+                  - generic [ref=e855]:
+                    - link "Qwen2.5-VL-72B" [ref=e856] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=598&p=2509"
+                      - generic [ref=e858]: Qwen2.5-VL-72B
+                    - generic [ref=e859]: 阿里巴巴
+                - cell "开源" [ref=e860]:
+                  - generic [ref=e861]: 开源
+                - cell "33.02" [ref=e862]:
+                  - generic [ref=e863]: "33.02"
+                - cell "8.3" [ref=e864]:
+                  - generic [ref=e865]: "8.3"
+                - cell "28.6" [ref=e866]:
+                  - generic [ref=e867]: "28.6"
+                - cell "25.8" [ref=e868]:
+                  - generic [ref=e869]: "25.8"
+                - cell "33.3" [ref=e870]:
+                  - generic [ref=e871]: "33.3"
+                - cell "41.9" [ref=e872]:
+                  - generic [ref=e873]: "41.9"
+                - cell "28.7" [ref=e874]:
+                  - generic [ref=e875]: "28.7"
+                - cell "23.3" [ref=e876]:
+                  - generic [ref=e877]: "23.3"
+                - cell "37.8" [ref=e878]:
+                  - generic [ref=e879]: "37.8"
+                - cell "74.4" [ref=e880]:
+                  - generic [ref=e881]: "74.4"
+                - cell "64.5" [ref=e882]:
+                  - generic [ref=e883]: "64.5"
+              - row "20 QVQ-72B 推理模型 阿里巴巴 开源 30.66 17.7 17.1 12.1 27.5 37.8 33.5 19 41.9 63.2 75.5" [ref=e884]:
+                - cell "20" [ref=e885]:
+                  - generic [ref=e886]: "20"
+                - cell "QVQ-72B 推理模型 阿里巴巴" [ref=e887]:
+                  - generic [ref=e888]:
+                    - link "QVQ-72B" [ref=e889] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=597&p=2509"
+                      - generic [ref=e891]: QVQ-72B
+                    - generic [ref=e892]:
+                      - generic [ref=e895]: 推理模型
+                      - text: 阿里巴巴
+                - cell "开源" [ref=e896]:
+                  - generic [ref=e897]: 开源
+                - cell "30.66" [ref=e898]:
+                  - generic [ref=e899]: "30.66"
+                - cell "17.7" [ref=e900]:
+                  - generic [ref=e901]: "17.7"
+                - cell "17.1" [ref=e902]:
+                  - generic [ref=e903]: "17.1"
+                - cell "12.1" [ref=e904]:
+                  - generic [ref=e905]: "12.1"
+                - cell "27.5" [ref=e906]:
+                  - generic [ref=e907]: "27.5"
+                - cell "37.8" [ref=e908]:
+                  - generic [ref=e909]: "37.8"
+                - cell "33.5" [ref=e910]:
+                  - generic [ref=e911]: "33.5"
+                - cell "19" [ref=e912]:
+                  - generic [ref=e913]: "19"
+                - cell "41.9" [ref=e914]:
+                  - generic [ref=e915]: "41.9"
+                - cell "63.2" [ref=e916]:
+                  - generic [ref=e917]: "63.2"
+                - cell "75.5" [ref=e918]:
+                  - generic [ref=e919]: "75.5"
+              - row "21 LIama 4 Maverick Meta AI 开源 30.64 13.6 27.9 15.2 31.7 39.1 29.5 19.2 43.9 51.7 59.7" [ref=e920]:
+                - cell "21" [ref=e921]:
+                  - generic [ref=e922]: "21"
+                - cell "LIama 4 Maverick Meta AI" [ref=e923]:
+                  - generic [ref=e924]:
+                    - link "LIama 4 Maverick" [ref=e925] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=600&p=2509"
+                      - generic [ref=e927]: LIama 4 Maverick
+                    - generic [ref=e928]: Meta AI
+                - cell "开源" [ref=e929]:
+                  - generic [ref=e930]: 开源
+                - cell "30.64" [ref=e931]:
+                  - generic [ref=e932]: "30.64"
+                - cell "13.6" [ref=e933]:
+                  - generic [ref=e934]: "13.6"
+                - cell "27.9" [ref=e935]:
+                  - generic [ref=e936]: "27.9"
+                - cell "15.2" [ref=e937]:
+                  - generic [ref=e938]: "15.2"
+                - cell "31.7" [ref=e939]:
+                  - generic [ref=e940]: "31.7"
+                - cell "39.1" [ref=e941]:
+                  - generic [ref=e942]: "39.1"
+                - cell "29.5" [ref=e943]:
+                  - generic [ref=e944]: "29.5"
+                - cell "19.2" [ref=e945]:
+                  - generic [ref=e946]: "19.2"
+                - cell "43.9" [ref=e947]:
+                  - generic [ref=e948]: "43.9"
+                - cell "51.7" [ref=e949]:
+                  - generic [ref=e950]: "51.7"
+                - cell "59.7" [ref=e951]:
+                  - generic [ref=e952]: "59.7"
+              - row "22 Mistral Medium 3 Mistral AI 闭源 28.61 15.9 25.7 15.9 25 26.9 30.1 22.5 41.9 46.6 60.6" [ref=e953]:
+                - cell "22" [ref=e954]:
+                  - generic [ref=e955]: "22"
+                - cell "Mistral Medium 3 Mistral AI" [ref=e956]:
+                  - generic [ref=e957]:
+                    - link "Mistral Medium 3" [ref=e958] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=601&p=2509"
+                      - generic [ref=e960]: Mistral Medium 3
+                    - generic [ref=e961]: Mistral AI
+                - cell "闭源" [ref=e962]:
+                  - generic [ref=e963]: 闭源
+                - cell "28.61" [ref=e964]:
+                  - generic [ref=e965]: "28.61"
+                - cell "15.9" [ref=e966]:
+                  - generic [ref=e967]: "15.9"
+                - cell "25.7" [ref=e968]:
+                  - generic [ref=e969]: "25.7"
+                - cell "15.9" [ref=e970]:
+                  - generic [ref=e971]: "15.9"
+                - cell "25" [ref=e972]:
+                  - generic [ref=e973]: "25"
+                - cell "26.9" [ref=e974]:
+                  - generic [ref=e975]: "26.9"
+                - cell "30.1" [ref=e976]:
+                  - generic [ref=e977]: "30.1"
+                - cell "22.5" [ref=e978]:
+                  - generic [ref=e979]: "22.5"
+                - cell "41.9" [ref=e980]:
+                  - generic [ref=e981]: "41.9"
+                - cell "46.6" [ref=e982]:
+                  - generic [ref=e983]: "46.6"
+                - cell "60.6" [ref=e984]:
+                  - generic [ref=e985]: "60.6"
+              - row "23 Mistral Medium 3.1 Mistral AI 闭源 28.61 15.9 22.9 16.7 20 27.6 28.4 27.5 48 40.6 60.4" [ref=e986]:
+                - cell "23" [ref=e987]:
+                  - generic [ref=e988]: "23"
+                - cell "Mistral Medium 3.1 Mistral AI" [ref=e989]:
+                  - generic [ref=e990]:
+                    - link "Mistral Medium 3.1" [ref=e991] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=602&p=2509"
+                      - generic [ref=e993]: Mistral Medium 3.1
+                    - generic [ref=e994]: Mistral AI
+                - cell "闭源" [ref=e995]:
+                  - generic [ref=e996]: 闭源
+                - cell "28.61" [ref=e997]:
+                  - generic [ref=e998]: "28.61"
+                - cell "15.9" [ref=e999]:
+                  - generic [ref=e1000]: "15.9"
+                - cell "22.9" [ref=e1001]:
+                  - generic [ref=e1002]: "22.9"
+                - cell "16.7" [ref=e1003]:
+                  - generic [ref=e1004]: "16.7"
+                - cell "20" [ref=e1005]:
+                  - generic [ref=e1006]: "20"
+                - cell "27.6" [ref=e1007]:
+                  - generic [ref=e1008]: "27.6"
+                - cell "28.4" [ref=e1009]:
+                  - generic [ref=e1010]: "28.4"
+                - cell "27.5" [ref=e1011]:
+                  - generic [ref=e1012]: "27.5"
+                - cell "48" [ref=e1013]:
+                  - generic [ref=e1014]: "48"
+                - cell "40.6" [ref=e1015]:
+                  - generic [ref=e1016]: "40.6"
+                - cell "60.4" [ref=e1017]:
+                  - generic [ref=e1018]: "60.4"
+              - row "24 Qwen2.5-VL-7B 阿里巴巴 开源 20.93 8.3 22.9 13.6 18.3 14.2 22.4 13.3 20.9 65 43.9" [ref=e1019]:
+                - cell "24" [ref=e1020]:
+                  - generic [ref=e1021]: "24"
+                - cell "Qwen2.5-VL-7B 阿里巴巴" [ref=e1022]:
+                  - generic [ref=e1023]:
+                    - link "Qwen2.5-VL-7B" [ref=e1024] [cursor=pointer]:
+                      - /url: "#/leaderboard/model?domain=mm&kind=vqa&id=599&p=2509"
+                      - generic [ref=e1026]: Qwen2.5-VL-7B
+                    - generic [ref=e1027]: 阿里巴巴
+                - cell "开源" [ref=e1028]:
+                  - generic [ref=e1029]: 开源
+                - cell "20.93" [ref=e1030]:
+                  - generic [ref=e1031]: "20.93"
+                - cell "8.3" [ref=e1032]:
+                  - generic [ref=e1033]: "8.3"
+                - cell "22.9" [ref=e1034]:
+                  - generic [ref=e1035]: "22.9"
+                - cell "13.6" [ref=e1036]:
+                  - generic [ref=e1037]: "13.6"
+                - cell "18.3" [ref=e1038]:
+                  - generic [ref=e1039]: "18.3"
+                - cell "14.2" [ref=e1040]:
+                  - generic [ref=e1041]: "14.2"
+                - cell "22.4" [ref=e1042]:
+                  - generic [ref=e1043]: "22.4"
+                - cell "13.3" [ref=e1044]:
+                  - generic [ref=e1045]: "13.3"
+                - cell "20.9" [ref=e1046]:
+                  - generic [ref=e1047]: "20.9"
+                - cell "65" [ref=e1048]:
+                  - generic [ref=e1049]: "65"
+                - cell "43.9" [ref=e1050]:
+                  - generic [ref=e1051]: "43.9"
+        - generic [ref=e1057]:
+          - generic [ref=e1059]: 排行榜说明：
+          - generic [ref=e1060]:
+            - generic [ref=e1061]: 1. 评测方式说明
+            - generic [ref=e1063]: a. 输入一组图片和图片对应的问题，使用单轮对话的方式生成模型结果。无论开源闭源模型，我们对同一个问题都采用了同样的prompt。
+            - generic [ref=e1065]: b. 由于模型的输出比较复杂。一部分通过基于规则的方式，对模型答案进行抽取，接着用各个数据集预设的评测方式评测模型的准确率。另一部分采用大模型打分，使用gpt-4o-mini，给出参考答案并打分。
+            - generic [ref=e1067]: c. 计算模型在各个能力维度上的平均排名作为最终模型排名。
+            - generic [ref=e1068]: 2. 局限性说明
+            - generic [ref=e1070]: a. 基于规则的答案抽取覆盖范围有限，可能产生一些错误的抽取结果
+            - generic [ref=e1072]: b. 基于gpt-4o-mini的评测方式存在一些随机性
+    - paragraph [ref=e1074]: ©2024 北京智源人工智能研究院 京ICP备19012194号-1
+  - img

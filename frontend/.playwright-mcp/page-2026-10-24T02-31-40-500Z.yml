@@ -1,0 +1,64 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e47]:
+    - complementary [ref=e48]:
+      - generic [ref=e49]:
+        - img [ref=e51]
+        - generic [ref=e54]: 评测平台
+      - menubar [ref=e56]:
+        - menuitem "工作台" [ref=e57] [cursor=pointer]:
+          - img [ref=e59]
+          - generic [ref=e61]: 工作台
+        - menuitem "评测底座" [ref=e62]:
+          - generic [ref=e63] [cursor=pointer]:
+            - img [ref=e65]
+            - generic [ref=e69]: 评测底座
+            - img [ref=e71]
+        - menuitem "评测任务" [ref=e73]:
+          - generic [ref=e74] [cursor=pointer]:
+            - img [ref=e76]
+            - generic [ref=e78]: 评测任务
+            - img [ref=e80]
+        - menuitem "应用服务" [ref=e82]:
+          - generic [ref=e83] [cursor=pointer]:
+            - img [ref=e85]
+            - generic [ref=e87]: 应用服务
+            - img [ref=e89]
+        - menuitem "系统管理" [ref=e91]:
+          - generic [ref=e92] [cursor=pointer]:
+            - img [ref=e94]
+            - generic [ref=e96]: 系统管理
+            - img [ref=e98]
+    - generic [ref=e100]:
+      - generic [ref=e101]:
+        - generic [ref=e102]:
+          - button [ref=e103] [cursor=pointer]:
+            - img [ref=e105]
+          - navigation "面包屑" [ref=e107]:
+            - link "工作台" [ref=e109]
+        - generic [ref=e110]:
+          - button [ref=e111] [cursor=pointer]:
+            - img [ref=e113]
+          - button [ref=e116]:
+            - button [ref=e117] [cursor=pointer]:
+              - img [ref=e119]
+          - generic [ref=e124]: 管理员
+          - button "A admin_400bdaa94c19" [ref=e126] [cursor=pointer]:
+            - generic [ref=e127]: A
+            - generic [ref=e128]: admin_400bdaa94c19
+            - img [ref=e130]
+      - main [ref=e132]:
+        - generic [ref=e133]:
+          - generic [ref=e135]:
+            - heading "工作台" [level=2] [ref=e136]
+            - paragraph [ref=e137]: 待办审批、进行中任务、异常与最近结果；按权限显示快捷入口。
+          - generic [ref=e138]:
+            - generic [ref=e139]: 加载失败
+            - paragraph [ref=e140]: 加载失败
+            - paragraph [ref=e141]: 检查网络后重试，已填写内容会保留。
+            - paragraph [ref=e142]: Not Found
+  - alert [ref=e143]:
+    - img [ref=e145]
+    - paragraph [ref=e147]: 登录成功
+  - alert [ref=e148]:
+    - img [ref=e150]
+    - paragraph [ref=e152]: Not Found
