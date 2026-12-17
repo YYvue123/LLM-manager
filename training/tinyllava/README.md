@@ -48,16 +48,15 @@ checkpoint/adapter saving, full-model export, reload, and matching vLLM generati
 It is not a business dataset or a model-quality benchmark. It uses torchrun and the
 Factory trainer, not a validated multi-GPU ZeRO training run.
 
-See `p0-report.json` for measured results. Peak training memory was approximately
-3.9 GiB; this is only this smoke configuration. The original model files are never
+Peak training memory for this smoke configuration was approximately 3.9 GiB. The original model files are never
 overwritten. Outputs and failed attempts remain under `/data/HxProject/training/runs/`.
 The merged model references local component assets in its run directory; archive
 that complete run until portable artifact packaging is implemented.
 
 ## P1 平台接入
 
-真实训练任务由独立 Worker 执行。验收数据见 `p1-report.json`。
+真实训练任务由独立 Worker 执行。
 
 ## P2 产物部署
 
-训练完成后自动导出权重、注册独立模型版本，并支持图文推理。验收数据见 `p2-report.json`。
+训练完成后自动导出权重、注册独立模型版本，并支持图文推理。

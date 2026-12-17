@@ -67,9 +67,7 @@ Thumbs.db
 .mypy_cache/
 
 # ============ Cursor ============
-.cursor/*
-!.cursor/rules/
-!.cursor/rules/*
+.cursor/
 
 # ============ Docs ============
 /docs/
@@ -107,3 +105,27 @@ nul
 /deploy-settings.json
 
 /.deploy-backups/
+
+# ============ Unrelated local files ============
+/me.txt
+backend/API_PERMISSION_AUDIT.md
+training/tinyllava/*-report.json
+training/tinyllava/*-recheck.json
+
+# Screenshots, uploads, and other media. The app favicon stays tracked.
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.bmp
+*.ico
+*.wav
+*.mp3
+*.mp4
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+!frontend/public/**
+!frontend/public/
