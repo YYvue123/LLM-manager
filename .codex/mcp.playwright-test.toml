@@ -1,9 +1,0 @@
-# Reference MCP configuration.
-# The install script writes the same server to the user's ~/.codex/config.toml
-# with an absolute frontend path for their local checkout.
-
-[mcp_servers."playwright-test"]
-command = "cmd"
-args = ["/c", "cd /d <REPO_ROOT>\\frontend && npx playwright run-test-mcp-server"]
-startup_timeout_sec = 120
-

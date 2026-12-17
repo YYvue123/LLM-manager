@@ -22,8 +22,6 @@ frontend/node_modules/
 dist/
 build/
 frontend/dist/
-frontend/playwright-report/
-frontend/test-results/
 
 # ============ Database & Storage ============
 *.db
@@ -72,11 +70,31 @@ Thumbs.db
 .cursor/*
 !.cursor/rules/
 !.cursor/rules/*
-!.cursor/mcp.json
-!.cursor/agents/
-!.cursor/agents/*
-!.cursor/commands/
-!.cursor/commands/*
+
+# ============ Docs ============
+/docs/
+
+# ============ Tests ============
+backend/tests/
+frontend/e2e/
+frontend/specs/
+frontend/.playwright-mcp/
+frontend/playwright.config.js
+frontend/playwright-report/
+frontend/test-results/
+frontend/scripts/run-e2e.mjs
+deploy/test_deploy.py
+**/test_*.py
+**/*_test.py
+**/*.spec.js
+**/*.spec.ts
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Local Playwright / Codex test tooling
+.codex/
 
 # ============ Temporary ============
 *.tmp

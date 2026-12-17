@@ -56,8 +56,8 @@ that complete run until portable artifact packaging is implemented.
 
 ## P1 平台接入
 
-真实任务 worker 与运行说明见 [P1 操作说明](../../docs/tinyllava-p1-operations.md)，验收数据见 `p1-report.json`。
+真实训练任务由独立 Worker 执行。验收数据见 `p1-report.json`。
 
 ## P2 产物部署
 
-自动导出、独立版本注册和图文推理见 [P2 操作说明](../../docs/tinyllava-p2-operations.md)，验收数据见 `p2-report.json`。
+训练完成后自动导出权重、注册独立模型版本，并支持图文推理。验收数据见 `p2-report.json`。

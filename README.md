@@ -17,7 +17,6 @@
 - [配置说明](#配置说明)
 - [项目结构](#项目结构)
 - [开发与运维](#开发与运维)
-- [参考文档](#参考文档)
 
 ## 核心能力
 
@@ -131,7 +130,6 @@ flowchart TB
 | 模型训练 | TinyLLaVA Factory、独立训练 Worker、LoRA / QLoRA |
 | 模型服务 | Xinference、vLLM、OpenAI 兼容 HTTP API、SSE |
 | 部署运维 | Ubuntu、Nginx、systemd、Gunicorn / Uvicorn |
-| 端到端测试 | Playwright |
 
 ## 部署与运行
 
@@ -162,7 +160,7 @@ sudo bash deploy/deploy.sh
 sudo bash /opt/llm-manager/deploy/update.sh --skip-apt
 ```
 
-部署脚本保留已有 `.env` 和生产数据库。安装选项、更新备份与恢复操作见 [Ubuntu 部署指南](docs/deployment-ubuntu.md)。
+部署脚本保留已有 `.env` 和生产数据库。
 
 ### 本地开发
 
@@ -278,7 +276,7 @@ curl -N "$LLM_BASE_URL/chat/completions" \
 
 业务应用应使用平台统一入口。生产内网地址指向 Nginx 对外服务地址；模型页面可复制内网或外网调用示例。公共推理、页面测试与评估共享每模型并发配额，配额占满返回 HTTP `429`。
 
-调度参数与运行机制见 [模型调度说明](docs/model-scheduling.md)；管理接口以平台内「接口文档」及实时 OpenAPI Schema 为准。
+管理接口以平台内「接口文档」及实时 OpenAPI Schema 为准。
 
 ## 权限与数据访问
 
@@ -332,18 +330,15 @@ llm-manager/
 │   │   ├── middleware/         请求日志等中间件
 │   │   ├── permissions.json    权限定义
 │   │   └── main.py             FastAPI 应用入口
-│   ├── tests/                  后端测试
 │   ├── .env.example            配置模板
 │   ├── init_db.py              数据库初始化
 │   └── run.py                  开发服务入口
 ├── frontend/
 │   ├── src/                    页面、组件、路由与状态管理
-│   ├── scripts/                权限收集与测试脚本
-│   └── specs/                  端到端测试计划与报告
+│   └── scripts/                权限收集脚本
 ├── training/tinyllava/         训练入口、模型配置、导出及校验工具
-├── deploy/                    部署脚本、systemd 与 Nginx 配置
-├── docs/                      部署、调度、评估与训练操作文档
-└── AGENTS.md                  项目开发约定
+├── deploy/                     部署脚本、systemd 与 Nginx 配置
+└── AGENTS.md                   项目开发约定
 ```
 
 ## 开发与运维
@@ -354,10 +349,9 @@ llm-manager/
 npm run dev                  # 本地开发
 npm run build                # 生产构建
 npm run collect-permissions  # 收集页面与按钮权限
-npm run test:e2e             # 端到端测试
 ```
 
-`dev` 与 `build` 的前置脚本会自动收集权限。端到端测试场景与执行资料位于 [frontend/specs/](frontend/specs/)。
+`dev` 与 `build` 的前置脚本会自动收集权限。
 
 生产服务管理：
 
@@ -368,17 +362,6 @@ sudo journalctl -u llm-backend -f
 sudo journalctl -u llm-training-worker -f
 ```
 
-运维时需同时关注业务数据库、上传数据、训练产物、模型权重和环境配置。运行中 SQLite 的备份采用 SQLite backup API，完整步骤见部署指南。设备监控展示整卡实际占用；vLLM 的显存预留由部署参数决定，模型权重体积与设备显存占用应分别观察。
+运维时需同时关注业务数据库、上传数据、训练产物、模型权重和环境配置。运行中的 SQLite 数据库使用 SQLite backup API 备份。设备监控展示整卡实际占用；vLLM 的显存预留由部署参数决定，模型权重体积与设备显存占用应分别观察。
 
-## 参考文档
 
-| 文档 | 内容 |
-| --- | --- |
-| [Ubuntu 部署指南](docs/deployment-ubuntu.md) | 安装、更新、服务配置、备份恢复与故障排查 |
-| [服务端开发流程](docs/server-development-workflow.md) | 开发、同步与服务器验证流程 |
-| [模型调度说明](docs/model-scheduling.md) | 统一推理入口、候选池、调度策略与运行控制 |
-| [模型评估体系](docs/comparative-evaluation-overview.md) | 自动评估、人工对比、数据关联与评估 API |
-| [TinyLLaVA 工具说明](training/tinyllava/README.md) | 训练环境、模型配置、导出与校验工具 |
-| [训练任务操作说明](docs/tinyllava-p1-operations.md) | 数据准备、任务队列、日志、停止与重试 |
-| [模型导出与推理操作](docs/tinyllava-p2-operations.md) | 权重转换、独立模型标识与平台推理 |
-| [训练参数与进阶操作](docs/tinyllava-p3-p4-operations.md) | 验证集、早停、续训、多卡与训练配方 |
