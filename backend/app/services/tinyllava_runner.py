@@ -14,6 +14,7 @@ from app.services.tinyllava_data import inspect_dataset
 ACTIVE = ('pending', 'preparing', 'running', 'finalizing', 'stopping')
 from app.services.tinyllava_parameters import DEFAULTS, validate_config
 
+from app.services.tinyllava_factory import ascend_interpreter
 from app.services.tinyllava_sources import resolve_source, supported_source
 
 async def latest_run(db, task_id):
@@ -42,7 +43,7 @@ async def enqueue(db, data, current):
         .order_by(case((ComputeNode.host == settings.TRAINING_NODE_HOST, 0), else_=1), ComputeNode.id).limit(1))
     if not node or not is_local_compute_host(node.host) or node.status != 'online' or node.vendor != vendor:
         raise HTTPException(400, '请选择与模型硬件类型匹配的本机在线训练节点')
-    if vendor == 'ascend' and not settings.ASCEND_TRAIN_PYTHON:
+    if vendor == 'ascend' and not ascend_interpreter():
         raise HTTPException(503, '请先配置昇腾训练 Python 环境')
     indexes = list(data.assigned_gpu_indexes or [])
     if (indexes and len(indexes) != data.gpu_count) or len(set(indexes)) != len(indexes) or any(type(i) is not int or i < 0 or i >= node.device_count for i in indexes):

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     TRAINING_NODE_HOST: str = "yunhao"
     TINYLLAVA_MODEL_PROFILES: str = str(_BACKEND_DIR.parent / "training/tinyllava/model-profiles.json")
     TINYLLAVA_TRAIN_PYTHON: str = "/data/HxProject/envs/tinyllava_factory/bin/python"
+    # 留空时使用 HXPROJECT_ROOT/TinyLLaVA_Factory；该目录不存在时再找本机已有 checkout
+    TINYLLAVA_FACTORY_ROOT: str = ""
     HXPROJECT_ROOT: str = "/data/HxProject"
     HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.nvidia.json"
     HXPROJECT_RUNNER_CONFIG_ASCEND: str = ""

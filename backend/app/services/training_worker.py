@@ -17,6 +17,7 @@ from app.database import async_session, init_db
 from app.models import Task, TrainingRun, TrainingExport, Notification
 from app.services.training_artifacts import enqueue_export, execute_export, recover_exports
 from app.services import tinyllava_data
+from app.services.tinyllava_factory import ascend_interpreter, factory_root, launch
 from app.services.training_gpu import ascend_runtime_indexes, gpu_lease, free_gpus
 
 REPO = Path(__file__).resolve().parents[3]
@@ -173,15 +174,21 @@ async def execute(run_id, gpus):
         ascend = spec.get('vendor') == 'ascend'
         if ascend:
             spec['runtime_gpus'] = await asyncio.to_thread(ascend_runtime_indexes, gpus, spec.get('ascend_devices'))
-        python = settings.ASCEND_TRAIN_PYTHON if ascend else settings.TINYLLAVA_TRAIN_PYTHON
+        root = factory_root()
+        api = launch().detect_factory_api(root)
+        python = ascend_interpreter() if ascend else settings.TINYLLAVA_TRAIN_PYTHON
+        if ascend and not python:
+            raise RuntimeError('请先配置昇腾训练 Python 环境')
         installation = json.loads((REPO/'training/tinyllava/installation.json').read_text())
-        (folder/'manifest.json').write_text(json.dumps({'configuration':spec,'installation':installation},indent=2))
+        (folder/'manifest.json').write_text(json.dumps({'configuration':spec,'installation':installation,'factory_api':api,'factory_root':str(root)},indent=2))
         config_path = folder/'config.json'
         config_path.write_text(json.dumps(spec,indent=2))
-        command = [python, '-m', 'torch.distributed.run',
-            '--standalone',f'--nproc_per_node={len(gpus)}',str(REPO/'training/tinyllava/train_entry.py'),
-            '--config',str(config_path)]
+        command = launch().training_command(
+            api=api, python=python, repo=REPO, config_path=config_path, nproc=len(gpus))
         env = dict(os.environ)
+        env.update(launch().pythonpath_update(api, root, env.get('PYTHONPATH', '')))
+        if api == 'workflow':
+            env['TINYLLAVA_FACTORY_ROOT'] = str(root)
         cache = folder/'cache'; cache.mkdir()
         for key in ('TMPDIR','HF_HOME','TORCH_EXTENSIONS_DIR','XDG_CACHE_HOME'):
             target=cache/key.lower(); target.mkdir(); env[key]=str(target)
