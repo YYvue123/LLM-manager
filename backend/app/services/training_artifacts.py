@@ -17,7 +17,7 @@ from app.database import async_session
 from app.models import TrainingRun, TrainingExport, Task, FinetunedModel
 
 REPO = Path(__file__).resolve().parents[3]
-ACTIVE = ('pending', 'converting', 'verifying')
+ACTIVE = ('pending', 'converting', 'preparing', 'verifying')
 
 async def latest_export(db, run_id):
     return await db.scalar(select(TrainingExport).where(TrainingExport.run_id==run_id)
@@ -71,12 +71,19 @@ def deploy_manifest(export, run, spec):
         "{% if content['type'] == 'text' %}{{ content['text'] }}{% endif %}{% endfor %}{% endif %} ASSISTANT: "
         "{% elif message['role'] == 'assistant' %}{{ message['content'] }}{% endif %}{% endfor %}")
     (folder/'register.json').write_text(json.dumps(register,indent=2))
+    ascend = spec.get('vendor') == 'ascend'
+    serving = folder / ('serving-ascend' if ascend else 'serving')
     deploy=dict(source='local',alias=uid,model_name=uid,model_uid=uid,
-        model_path=str(folder/'serving'),register_file=str(folder/'register.json'),
+        model_path=str(serving),register_file=str(folder/'register.json'),
         gpu_idx=export.gpu_index or 0,size_in_billions=model_size,model_format='pytorch',
         quantization='none',context_length=context,gpu_memory_utilization=.7,
         limit_mm_per_prompt={'image':1},enforce_eager=True,trust_remote_code=False,
         generation={'temperature':0.0,'top_p':1.0,'max_tokens':256})
+    if ascend:
+        deploy['vllm_args'] = {
+            'max_num_seqs': 8,
+            'max_num_batched_tokens': max(2048, int(context or 2048)),
+        }
     manifest=dict(status='verified',run_id=run.id,export_id=export.id,
         native_path=str(Path(run.output_path)/'output/merged'),deploy_config=deploy,
         dataset_sha256=spec['dataset_sha256'])
@@ -91,7 +98,8 @@ def deploy_manifest(export, run, spec):
             subprocess.run(['/usr/bin/setfacl', '-m', f'u:{user}:x', str(parent)], check=True)
             if parent == root:
                 break
-        subprocess.run(['/usr/bin/setfacl', '-R', '-m', f'u:{user}:rX', str(folder/'serving')], check=True)
+        for target in dict.fromkeys([folder / 'serving', serving]):
+            subprocess.run(['/usr/bin/setfacl', '-R', '-m', f'u:{user}:rX', str(target)], check=True)
         subprocess.run(['/usr/bin/setfacl', '-m', f'u:{user}:r', str(folder/'register.json')], check=True)
     return deploy
 
@@ -166,26 +174,34 @@ async def execute_export(export_id,gpu,should_stop):
         if ascend:
             from app.services.training_gpu import ascend_runtime_indexes
 
-            if not settings.ASCEND_SERVING_PYTHON:
-                raise RuntimeError('未配置昇腾导出验证 Python 环境')
-            python = Path(settings.ASCEND_SERVING_PYTHON)
+            from app.services.real_model_env import serving_python
+            python = Path(serving_python('ascend'))
+            if not python.is_file():
+                raise RuntimeError(f'未找到昇腾推理 Python：{python}')
             runtime_gpu = (await asyncio.to_thread(ascend_runtime_indexes, [gpu], spec.get('ascend_devices')))[0]
         else:
             python = Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/.venv/bin/python'
         env=dict(os.environ)
+        if ascend:
+            from app.services.real_model_env import load_ascend_env
+            env.update(load_ascend_env())
         cache=folder/'cache'; cache.mkdir()
         for key in ('TMPDIR','HF_HOME','FLASHINFER_WORKSPACE_BASE','VLLM_CACHE_ROOT','TORCHINDUCTOR_CACHE_DIR','XDG_CACHE_HOME'):
             path=cache/key.lower(); path.mkdir(); env[key]=str(path)
         env.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',PYTHONUNBUFFERED='1',
             PATH=str(python.parent)+os.pathsep+env.get('PATH',''))
         env['ASCEND_RT_VISIBLE_DEVICES' if ascend else 'CUDA_VISIBLE_DEVICES'] = str(runtime_gpu)
+        verify_serving = folder / ('serving-ascend' if ascend else 'serving')
         commands=[('converting',[str(python),str(REPO/'training/tinyllava/export_vllm.py'),
-            '--source',str(native),'--output',str(folder/'serving')]),
-            ('verifying',[str(python),str(REPO/'training/tinyllava/verify_export.py'),
-            '--native-report',str(report),'--serving',str(folder/'serving'),
+            '--source',str(native),'--output',str(folder/'serving')])]
+        if ascend:
+            commands.append(('preparing',[str(python),str(Path(settings.HXPROJECT_ROOT)/'Tinyllava_vllm/scripts/prepare_ascend_models.py'),
+                '--source',str(folder/'serving'),'--output',str(verify_serving)]))
+        commands.append(('verifying',[str(python),str(REPO/'training/tinyllava/verify_export.py'),
+            '--native-report',str(report),'--serving',str(verify_serving),
             *(['--image',str(run_folder/'dataset'/image)] if image else []),
             '--report',str(folder/'verification.json'),'--gpu',str(runtime_gpu),
-            *(['--vendor', 'ascend'] if ascend else [])])]
+            *(['--vendor', 'ascend'] if ascend else [])]))
         with (folder/'stdout.log').open('wb') as log:
             for stage,command in commands:
                 async with async_session() as db:
@@ -231,7 +247,7 @@ async def execute_export(export_id,gpu,should_stop):
             export.heartbeat=datetime.utcnow(); await db.commit()
 
 async def recover_exports(db):
-    stale=(await db.scalars(select(TrainingExport).where(TrainingExport.status.in_(('converting','verifying'))))).all()
+    stale=(await db.scalars(select(TrainingExport).where(TrainingExport.status.in_(('converting','preparing','verifying'))))).all()
     for export in stale:
         path=Path(f'/proc/{export.pid}/stat') if export.pid else None
         if path and path.exists() and path.read_text().split(') ')[1].split()[19]==export.process_started:

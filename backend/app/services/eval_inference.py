@@ -148,6 +148,7 @@ async def resolve_platform_inference_target(db: AsyncSession, model_id: int | No
         "name": model.name,
         "deployed": bool(model.deployed),
         "serving_name": serving_name_of(model),
+        "hardware_type": getattr(model, "hardware_type", None) or "nvidia",
         "system_prompt": system_prompt,
     }
 
@@ -217,6 +218,7 @@ async def complete_platform(
         prompt,
         target.get("system_prompt") or "",
         image_data_url=image_data_url,
+        vendor=target.get("hardware_type") or "nvidia",
         **gen,
     )
     usage = completion.get("usage") or {}

@@ -10,7 +10,7 @@ from app.config import settings
 from app.models import PromptTemplate
 from app.services.model_scheduler import search_candidates,rank_candidates
 from app.services.routing_runtime import acquire,release
-from app.services.real_model_env import xinference_endpoint,apply_system_prompt
+from app.services.real_model_env import xinference_endpoint,apply_system_prompt,public_model_id
 from app.services.semantic_router import route_by_text
 from app.services.inference_image import validate_image_data_url
 
@@ -64,7 +64,9 @@ async def dispatch(db,current,body):
     attempts=0;last_status=503
     for candidate in candidates:
         if attempts>=max(1,min(settings.ROUTING_MAX_ATTEMPTS,5)) or time.time()>=deadline: break
-        uid=candidate['uid'];token=await acquire(uid,deadline)
+        uid=candidate['uid']
+        track=candidate.get('route_key') or public_model_id(uid, candidate.get('hardware_type'))
+        token=await acquire(track,deadline)
         if not token: continue
         attempts+=1;started=time.monotonic();status='upstream_error'
         client=None;response=None;transferred=False
@@ -75,7 +77,7 @@ async def dispatch(db,current,body):
                 stream=native_stream,max_tokens=body.max_tokens,temperature=body.temperature,top_p=body.top_p)
             remaining=min(deadline-time.time(),max(1,settings.ROUTING_ATTEMPT_TIMEOUT_SECONDS))
             client=httpx.AsyncClient(timeout=httpx.Timeout(remaining,connect=min(5,remaining)))
-            request=client.build_request('POST',xinference_endpoint()+'/v1/chat/completions',json=payload)
+            request=client.build_request('POST',xinference_endpoint(candidate.get('hardware_type'))+'/v1/chat/completions',json=payload)
             response=await asyncio.wait_for(client.send(request,stream=native_stream),remaining)
             if response.status_code>=400:
                 last_status=response.status_code
@@ -87,7 +89,7 @@ async def dispatch(db,current,body):
                 if 'text/event-stream' not in response.headers.get('content-type',''):
                     raise ValueError('Upstream did not return an SSE stream')
                 transferred=True
-                return StreamingResponse(stream_response(response,client,token,uid,request_id,user_id,started,deadline),
+                return StreamingResponse(stream_response(response,client,token,track,request_id,user_id,started,deadline),
                     media_type='text/event-stream',headers={'X-Request-ID':request_id,'X-Routed-Model':uid,'X-Stream-Mode':'native','Cache-Control':'no-cache','X-Accel-Buffering':'no'})
             result=response.json()
             if not isinstance(result.get('choices'),list) or not result['choices']: raise ValueError('Invalid inference response')
@@ -96,7 +98,7 @@ async def dispatch(db,current,body):
                 strategy=body.strategy,attempts=attempts,rule_id=rule.get('rule_id') if rule else None)
             if body.stream:
                 transferred=True
-                return StreamingResponse(sse_from_completion(result,response,client,token,uid,request_id,user_id,started),
+                return StreamingResponse(sse_from_completion(result,response,client,token,track,request_id,user_id,started),
                     media_type='text/event-stream',headers={'X-Request-ID':request_id,'X-Routed-Model':uid,'X-Stream-Mode':'buffered_completion','Cache-Control':'no-cache','X-Accel-Buffering':'no'})
             return result
         except (asyncio.CancelledError,GeneratorExit):
@@ -107,7 +109,7 @@ async def dispatch(db,current,body):
             if not transferred:
                 if response is not None: await response.aclose()
                 if client is not None: await client.aclose()
-                await asyncio.shield(release(token,uid,request_id,user_id,status,(time.monotonic()-started)*1000))
+                await asyncio.shield(release(token,track,request_id,user_id,status,(time.monotonic()-started)*1000))
     if attempts==0: raise HTTPException(429,'Matching model capacity is occupied or its circuit is open',headers={'Retry-After':'5'})
     raise HTTPException(504 if last_status==504 else 503,'All eligible inference attempts failed',headers={'Retry-After':'5','X-Request-ID':request_id})
 

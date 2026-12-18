@@ -26,21 +26,67 @@ def tinyllava_root() -> Path:
     return hxproject_root() / "Tinyllava_vllm"
 
 
-def runner_config_path() -> Path:
-    return Path(settings.HXPROJECT_RUNNER_CONFIG).expanduser().resolve()
+def normalize_vendor(vendor: str | None) -> str:
+    return "ascend" if str(vendor or "").strip().lower() == "ascend" else "nvidia"
 
 
-def xinference_endpoint() -> str:
-    endpoint = (settings.HXPROJECT_XINFERENCE_ENDPOINT or "").strip()
+def public_model_id(serving_name: str, vendor: str | None = None) -> str:
+    """Platform-facing model id. Ascend keeps a suffix because both stacks reuse the same Xinference UID."""
+    uid = (serving_name or "").strip()
+    if normalize_vendor(vendor) == "ascend" and uid and not uid.endswith("@ascend"):
+        return f"{uid}@ascend"
+    return uid
+
+
+def parse_public_model_id(model_id: str) -> tuple[str, str | None]:
+    value = (model_id or "").strip()
+    if value.endswith("@ascend"):
+        return value[: -len("@ascend")], "ascend"
+    if value.endswith("@nvidia"):
+        return value[: -len("@nvidia")], "nvidia"
+    return value, None
+
+
+def runner_config_path(vendor: str | None = None) -> Path:
+    if normalize_vendor(vendor) == "ascend":
+        configured = (settings.HXPROJECT_RUNNER_CONFIG_ASCEND or "").strip()
+        path = Path(configured).expanduser() if configured else tinyllava_root() / "run" / "models.ascend.json"
+        return path.resolve()
+    path = Path(settings.HXPROJECT_RUNNER_CONFIG).expanduser()
+    if not path.is_file():
+        for candidate in (tinyllava_root() / "run" / "models.nvidia.json", path.with_name("models.nvidia.json")):
+            if candidate.is_file():
+                return candidate.resolve()
+    return path.resolve()
+
+
+def xinference_endpoint(vendor: str | None = None) -> str:
+    selected = normalize_vendor(vendor)
+    configured = (
+        settings.HXPROJECT_XINFERENCE_ENDPOINT_ASCEND
+        if selected == "ascend"
+        else settings.HXPROJECT_XINFERENCE_ENDPOINT
+    )
+    endpoint = (configured or "").strip()
     if endpoint:
         return endpoint.rstrip("/")
-    config = load_runner_config()
+    config = load_runner_config(selected)
     server = config.get("server", {})
     explicit = str(server.get("endpoint") or "").strip()
     if explicit:
         return explicit.rstrip("/")
-    port = int(server.get("port") or 10003)
+    default_port = 10004 if selected == "ascend" else 10003
+    port = int(server.get("port") or default_port)
     return f"http://127.0.0.1:{port}"
+
+
+def serving_python(vendor: str | None = None) -> str:
+    if normalize_vendor(vendor) == "ascend":
+        configured = (settings.ASCEND_SERVING_PYTHON or "").strip()
+        if configured:
+            return configured
+        return str(tinyllava_root() / ".venv-ascend" / "bin" / "python")
+    return str(tinyllava_root() / ".venv" / "bin" / "python")
 
 
 def xinference_advertise_endpoint() -> str:
@@ -78,8 +124,8 @@ def inference_proxy_advertise_endpoint() -> str:
     return f"http://{lan_ipv4()}"
 
 
-def load_runner_config() -> dict[str, Any]:
-    path = runner_config_path()
+def load_runner_config(vendor: str | None = None) -> dict[str, Any]:
+    path = runner_config_path(vendor)
     if not path.is_file():
         return {"server": {}, "models": []}
     try:
@@ -139,7 +185,7 @@ def _infer_description(model: dict[str, Any]) -> str:
 
 
 def _build_deploy_config(model: dict[str, Any]) -> dict[str, Any]:
-    return {
+    config = {
         "source": model.get("source", "local"),
         "alias": model.get("alias"),
         "model_name": model.get("model_name"),
@@ -157,43 +203,58 @@ def _build_deploy_config(model: dict[str, Any]) -> dict[str, Any]:
         "trust_remote_code": model.get("trust_remote_code", False),
         "generation": model.get("generation", {}),
     }
+    if model.get("vllm_args"):
+        config["vllm_args"] = model.get("vllm_args")
+    return config
+
+
+def _candidate_from_model(model: dict[str, Any], vendor: str) -> dict[str, Any] | None:
+    size_map = {"0_5": 1.5, "0_6": 1.5, "3": 6.5, "8": 16.0}
+    model_path = str(model.get("model_path") or "")
+    quantization = str(model.get("quantization") or "none")
+    size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
+    uid = str(model.get("model_uid") or model.get("model_name") or model.get("alias") or "")
+    if not uid:
+        return None
+    exists = True
+    if str(model.get("source", "local")) == "local" and model_path:
+        try:
+            exists = repo_path(model_path).exists()
+        except OSError:
+            exists = False
+    hardware = normalize_vendor(vendor)
+    alias = str(model.get("alias") or uid)
+    return {
+        "name": uid if hardware == "nvidia" else f"{uid}@ascend",
+        "display_name": f"{alias}（{'昇腾' if hardware == 'ascend' else '英伟达'}）",
+        "source_path": model_path,
+        "version": "v1.0",
+        "size_gb": size_gb,
+        "description": _infer_description(model),
+        "vram_gb": _default_vram_gb(size_gb, quantization),
+        "quantization_type": "" if quantization == "none" else quantization,
+        "hardware_type": hardware,
+        "serving_name": uid,
+        "deploy_config": _build_deploy_config(model),
+        "exists": exists,
+        "enabled": bool(model.get("enabled", True)),
+    }
 
 
 def scan_base_model_candidates() -> list[dict[str, Any]]:
-    """Return only models listed in the runner models.json."""
+    """Return models listed in the NVIDIA and Ascend runner configs."""
     items: list[dict[str, Any]] = []
-    size_map = {"0_5": 1.5, "3": 6.5, "8": 16.0}
-    config = load_runner_config()
-    for model in config.get("models") or []:
-        if not isinstance(model, dict):
+    for vendor in ("nvidia", "ascend"):
+        if not runner_config_path(vendor).is_file():
             continue
-        model_path = str(model.get("model_path") or "")
-        quantization = str(model.get("quantization") or "none")
-        size_gb = size_map.get(str(model.get("size_in_billions") or ""), 0.0)
-        name = str(model.get("model_uid") or model.get("model_name") or model.get("alias") or "")
-        if not name:
-            continue
-        exists = True
-        if str(model.get("source", "local")) == "local" and model_path:
-            try:
-                exists = repo_path(model_path).exists()
-            except OSError:
-                exists = False
-        items.append({
-            "name": name,
-            "display_name": str(model.get("alias") or model.get("model_uid") or model.get("model_name") or name),
-            "source_path": model_path,
-            "version": "v1.0",
-            "size_gb": size_gb,
-            "description": _infer_description(model),
-            "vram_gb": _default_vram_gb(size_gb, quantization),
-            "quantization_type": "" if quantization == "none" else quantization,
-            "hardware_type": "ascend" if model.get("hardware_type") == "ascend" else "nvidia",
-            "serving_name": str(model.get("model_uid") or ""),
-            "deploy_config": _build_deploy_config(model),
-            "exists": exists,
-            "enabled": bool(model.get("enabled", True)),
-        })
+        config = load_runner_config(vendor)
+        accelerator = (config.get("server") or {}).get("accelerator") or vendor
+        for model in config.get("models") or []:
+            if not isinstance(model, dict):
+                continue
+            item = _candidate_from_model(model, accelerator)
+            if item:
+                items.append(item)
     return items
 
 
@@ -304,10 +365,26 @@ def infer_deploy_config_for_path(model_path: str, fallback_name: str | None = No
 
 
 async def get_loaded_models() -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.get(f"{xinference_endpoint()}/v1/models")
-        resp.raise_for_status()
-        return resp.json()
+    """List models on both stacks. A down stack is reported in ``unreachable`` and does not hide the other."""
+    data: list[dict[str, Any]] = []
+    unreachable: list[str] = []
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        for vendor in ("nvidia", "ascend"):
+            try:
+                resp = await client.get(f"{xinference_endpoint(vendor)}/v1/models")
+                resp.raise_for_status()
+                body = resp.json()
+            except Exception:
+                unreachable.append(vendor)
+                continue
+            for item in body.get("data") or []:
+                if isinstance(item, dict) and item.get("id"):
+                    row = dict(item)
+                    row["vendor"] = vendor
+                    data.append(row)
+    if len(unreachable) == 2:
+        raise RuntimeError("英伟达和昇腾推理服务都不可达")
+    return {"data": data, "unreachable": unreachable}
 
 
 def apply_system_prompt(messages: list[dict[str, Any]], system_prompt: str = "") -> list[dict[str, Any]]:
@@ -346,6 +423,7 @@ async def chat_completion(
     max_tokens: int | None = None,
     top_p: float | None = None,
     routing_user_id: int = 0,
+    vendor: str | None = None,
 ) -> dict[str, Any]:
     content = prompt if image_data_url is None else [
         {'type': 'image_url', 'image_url': {'url': image_data_url}},
@@ -363,22 +441,101 @@ async def chat_completion(
     import asyncio
     from app.services.routing_runtime import tracked_request
     timeout=max(1,min(settings.ROUTING_REQUEST_TIMEOUT_SECONDS,600))
-    async with tracked_request(model_uid,routing_user_id):
+    async with tracked_request(public_model_id(model_uid, vendor),routing_user_id):
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await asyncio.wait_for(client.post(f"{xinference_endpoint()}/v1/chat/completions", json=payload),timeout)
+            resp = await asyncio.wait_for(client.post(f"{xinference_endpoint(vendor)}/v1/chat/completions", json=payload),timeout)
             resp.raise_for_status()
             return resp.json()
 
 
-def _runner_python() -> str:
-    return str(tinyllava_root() / ".venv/bin/python")
+ASCEND_VLLM_ARGS = {"max_num_seqs": 8, "max_num_batched_tokens": 2048}
 
 
-def serving_uid_is_loaded(model_uid: str) -> bool:
+def apply_ascend_vllm_args(model_config: dict[str, Any], vendor: str | None) -> None:
+    if normalize_vendor(vendor) != "ascend":
+        return
+    args = dict(ASCEND_VLLM_ARGS)
+    extra = model_config.get("vllm_args") or {}
+    if isinstance(extra, dict):
+        args.update(extra)
+    model_config["vllm_args"] = args
+
+
+def _server_section(vendor: str | None) -> dict[str, Any]:
+    selected = normalize_vendor(vendor)
+    server = dict(load_runner_config(selected).get("server") or {})
+    server["accelerator"] = selected
+    server.setdefault("host", "127.0.0.1")
+    if selected == "ascend":
+        server.setdefault("port", 10004)
+        server.setdefault("xinference_home", ".xinference_ascend")
+        server.setdefault("startup_timeout_seconds", 120)
+        server.setdefault("model_load_timeout_seconds", 300)
+    else:
+        server.setdefault("port", 10003)
+        server.setdefault("xinference_home", ".xinference_multi")
+        server.setdefault("startup_timeout_seconds", 90)
+    return server
+
+
+def load_ascend_env() -> dict[str, str]:
+    script = tinyllava_root() / "scripts" / "ascend_env.sh"
+    if not script.is_file():
+        raise RuntimeError(f"未找到昇腾环境脚本：{script}")
+    proc = subprocess.run(
+        ["bash", "-lc", f'set -euo pipefail; set -a; source "{script}"; env -0'],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or b"").decode(errors="replace").strip()
+        raise RuntimeError(detail[-500:] or "加载昇腾环境失败")
+    env: dict[str, str] = {}
+    for item in proc.stdout.split(b"\0"):
+        if not item or b"=" not in item:
+            continue
+        key, value = item.split(b"=", 1)
+        env[key.decode(errors="replace")] = value.decode(errors="replace")
+    return env
+
+
+def _runner_env(vendor: str | None) -> dict[str, str]:
+    selected = normalize_vendor(vendor)
+    env = os.environ.copy()
+    if selected == "ascend":
+        env.update(load_ascend_env())
+    python = serving_python(selected)
+    env["PATH"] = str(Path(python).parent) + os.pathsep + env.get("PATH", "")
+    env["HXPROJECT_ROOT"] = str(hxproject_root())
+    env["PYTHONUNBUFFERED"] = "1"
+    return env
+
+
+def _require_python(vendor: str | None) -> str:
+    python = serving_python(vendor)
+    if not Path(python).is_file():
+        label = "昇腾" if normalize_vendor(vendor) == "ascend" else "英伟达"
+        raise RuntimeError(f"未找到{label}推理 Python：{python}")
+    return python
+
+
+def _run_runner(cmd: list[str], vendor: str | None, timeout: int) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        cwd=str(tinyllava_root()),
+        env=_runner_env(vendor),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=timeout,
+    )
+
+
+def serving_uid_is_loaded(model_uid: str, vendor: str | None = None) -> bool:
     if not (model_uid or "").strip():
         return False
     try:
-        resp = httpx.get(f"{xinference_endpoint()}/v1/models", timeout=15.0)
+        resp = httpx.get(f"{xinference_endpoint(vendor)}/v1/models", timeout=15.0)
         resp.raise_for_status()
         ids = {item.get("id") for item in (resp.json().get("data") or []) if item.get("id")}
         return model_uid in ids
@@ -402,21 +559,25 @@ def _runner_script() -> str:
     return str(tinyllava_root() / "run/deploy_multi_models.py")
 
 
-def terminate_serving_uid(model_uid: str) -> None:
+def terminate_serving_uid(model_uid: str, vendor: str | None = None) -> None:
     """Unload a UID even if /v1/models does not list it yet."""
     uid = str(model_uid or "").strip()
     if not uid:
         return
-    endpoint = xinference_endpoint()
+    selected = normalize_vendor(vendor)
+    endpoint = xinference_endpoint(selected)
     try:
         httpx.delete(f"{endpoint}/v1/models/{uid}", timeout=30.0)
     except Exception:
         pass
-    xinference = str(tinyllava_root() / ".venv/bin/xinference")
+    xinference = str(Path(serving_python(selected)).parent / "xinference")
+    if not Path(xinference).is_file():
+        return
     try:
         subprocess.run(
             [xinference, "terminate", "--endpoint", endpoint, "--model-uid", uid],
             cwd=str(tinyllava_root()),
+            env=_runner_env(selected),
             capture_output=True,
             text=True,
             timeout=60,
@@ -426,13 +587,14 @@ def terminate_serving_uid(model_uid: str) -> None:
         pass
 
 
-def cleanup_failed_serving(model_uid: str, gpu_idx: int | None = None) -> bool:
-    """Best-effort terminate leftover serving processes, then wait for nvidia-smi to show the GPU free."""
+def cleanup_failed_serving(model_uid: str, gpu_idx: int | None = None, vendor: str | None = None) -> bool:
+    """Best-effort terminate leftover serving processes, then wait for the NVIDIA GPU to look free."""
     from app.services.training_gpu import signal_serving_processes, wait_gpu_released
     import signal as signalmod
 
-    terminate_serving_uid(model_uid)
-    if gpu_idx is None:
+    selected = normalize_vendor(vendor)
+    terminate_serving_uid(model_uid, selected)
+    if gpu_idx is None or selected == "ascend":
         return True
     try:
         if wait_gpu_released(gpu_idx, timeout=8):
@@ -446,103 +608,81 @@ def cleanup_failed_serving(model_uid: str, gpu_idx: int | None = None) -> bool:
         return False
 
 
-def _reraise_failed_deploy(model_config: dict[str, Any], exc: BaseException) -> None:
+def _reraise_failed_deploy(model_config: dict[str, Any], exc: BaseException, vendor: str | None = None) -> None:
     uid = str(model_config.get("model_uid") or "")
     gpu_idx = model_config.get("gpu_idx")
-    released = cleanup_failed_serving(uid, gpu_idx if gpu_idx is not None else None)
+    released = cleanup_failed_serving(uid, gpu_idx if gpu_idx is not None else None, vendor)
     if isinstance(exc, subprocess.TimeoutExpired):
         detail = "部署超时"
     else:
         stderr = getattr(exc, "stderr", None) or getattr(exc, "stdout", None) or ""
         detail = format_deploy_error(stderr or str(exc))
     if released:
-        detail = f"{detail}；已停止残留进程并释放 GPU"
+        detail = f"{detail}；已停止残留进程并释放设备"
     else:
-        detail = f"{detail}；已尝试停止残留进程，但 GPU {gpu_idx} 仍被占用"
+        detail = f"{detail}；已尝试停止残留进程，但设备 {gpu_idx} 仍被占用"
     raise RuntimeError(detail) from exc
 
 
 def deploy_model_via_runner(model_config: dict[str, Any], vendor="nvidia") -> dict[str, Any]:
-    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
-    if vendor == "ascend" and not worker:
-        raise RuntimeError("未配置昇腾 Xinference worker")
-    if worker:
+    selected = normalize_vendor(vendor)
+    apply_ascend_vllm_args(model_config, selected)
+    index = int(model_config.get("gpu_idx") or 0)
+    launch = dict(model_config)
+    if selected == "ascend" or settings.TRAINING_BACKEND == "tinyllava":
         from app.services.training_gpu import (
-            GpuBusyError, GpuReservedError, ascend_runtime_indexes, assert_gpu_runtime_free,
-            gpu_lease,
+            GpuBusyError, GpuReservedError, ascend_runtime_indexes, assert_gpu_runtime_free, gpu_lease,
         )
-        from app.services.worker_serving import launch_worker_model
         from fastapi import HTTPException
 
-        index = int(model_config["gpu_idx"])
         try:
-            with gpu_lease(index, vendor):
-                if vendor == "ascend":
-                    runtime_index = ascend_runtime_indexes([index])[0]
+            with gpu_lease(index, selected):
+                if selected == "ascend":
+                    launch["gpu_idx"] = ascend_runtime_indexes([index])[0]
                 else:
                     assert_gpu_runtime_free(index)
-                    runtime_index = index
-                return launch_worker_model(model_config, worker, runtime_index)
-        except (GpuBusyError, GpuReservedError) as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except (OSError, ValueError, subprocess.SubprocessError, httpx.HTTPError) as exc:
-            raise RuntimeError(str(exc)) from exc
-    if settings.TRAINING_BACKEND == 'tinyllava':
-        from app.services.training_gpu import GpuBusyError, GpuReservedError, assert_gpu_runtime_free, gpu_lease
-        from fastapi import HTTPException
-        try:
-            gpu_idx = int(model_config.get('gpu_idx', 0))
-            with gpu_lease(gpu_idx):
-                assert_gpu_runtime_free(gpu_idx)
-                return _deploy_model_via_runner(model_config)
+                return _deploy_model_via_runner(launch, selected)
         except (GpuReservedError, GpuBusyError) as exc:
             raise HTTPException(409, str(exc)) from exc
-    return _deploy_model_via_runner(model_config)
+    return _deploy_model_via_runner(launch, selected)
 
 
-def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
-    config = load_runner_config()
-    temp = {"server": config.get("server", {}), "models": [dict(model_config, enabled=True)]}
+def _deploy_model_via_runner(model_config: dict[str, Any], vendor: str | None = None) -> dict[str, Any]:
+    selected = normalize_vendor(vendor)
+    server = _server_section(selected)
+    temp = {"server": server, "models": [dict(model_config, enabled=True)]}
+    python = _require_python(selected)
+    startup = int(server.get("startup_timeout_seconds") or 90)
+    load_timeout = int(server.get("model_load_timeout_seconds") or 300)
+    uid = str(model_config.get("model_uid") or "")
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
         json.dump(temp, f, ensure_ascii=False, indent=2)
         temp_path = f.name
     try:
-        cmd = [_runner_python(), _runner_script(), "--config", temp_path]
-        if str(model_config.get('model_uid', '')).startswith('tinyllava-qwen2-task-'):
-            script = Path(__file__).resolve().parents[3] / 'training/tinyllava/deploy_serving.py'
-            cmd = [_runner_python(), str(script), '--config', temp_path,
-                   '--runtime-root', str(Path(settings.TRAINING_RUNS_ROOT) / 'serving-cache'),
-                   '--serving-user', settings.TRAINING_SERVING_USER]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(tinyllava_root()),
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=600,
-        )
-        return {"stdout": proc.stdout, "stderr": proc.stderr, "endpoint": xinference_endpoint()}
-    except subprocess.CalledProcessError as exc:
-        uid = str(model_config.get("model_uid") or "")
-        if uid and serving_uid_is_loaded(uid):
-            return {
-                "stdout": exc.stdout or "",
-                "stderr": exc.stderr or "",
-                "endpoint": xinference_endpoint(),
-                "recovered": True,
-            }
-        _reraise_failed_deploy(model_config, exc)
-        raise
-    except subprocess.TimeoutExpired as exc:
-        uid = str(model_config.get("model_uid") or "")
-        if uid and serving_uid_is_loaded(uid):
+        script = _runner_script()
+        if uid.startswith("tinyllava-qwen2-task-"):
+            _run_runner(
+                [python, script, "--config", temp_path, "--skip-launch", "--skip-register"],
+                selected,
+                startup + 60,
+            )
+            serving = Path(__file__).resolve().parents[3] / "training" / "tinyllava" / "deploy_serving.py"
+            cmd = [python, str(serving), "--config", temp_path,
+                   "--runtime-root", str(Path(settings.TRAINING_RUNS_ROOT) / "serving-cache"),
+                   "--serving-user", settings.TRAINING_SERVING_USER]
+        else:
+            cmd = [python, script, "--config", temp_path]
+        proc = _run_runner(cmd, selected, startup + load_timeout + 120)
+        return {"stdout": proc.stdout, "stderr": proc.stderr, "endpoint": xinference_endpoint(selected)}
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        if uid and serving_uid_is_loaded(uid, selected):
             return {
                 "stdout": getattr(exc, "stdout", "") or "",
                 "stderr": getattr(exc, "stderr", "") or "",
-                "endpoint": xinference_endpoint(),
+                "endpoint": xinference_endpoint(selected),
                 "recovered": True,
             }
-        _reraise_failed_deploy(model_config, exc)
+        _reraise_failed_deploy(model_config, exc, selected)
         raise
     finally:
         try:
@@ -551,20 +691,19 @@ def _deploy_model_via_runner(model_config: dict[str, Any]) -> dict[str, Any]:
             pass
 
 
-def undeploy_model_via_runner(model_uid: str) -> dict[str, Any]:
-    config = load_runner_config()
-    temp = {"server": config.get("server", {}), "models": [{"enabled": True, "model_uid": model_uid}]}
+def undeploy_model_via_runner(model_uid: str, vendor: str | None = None) -> dict[str, Any]:
+    selected = normalize_vendor(vendor)
+    server = _server_section(selected)
+    temp = {"server": server, "models": [{"enabled": True, "model_uid": model_uid}]}
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
         json.dump(temp, f, ensure_ascii=False, indent=2)
         temp_path = f.name
     try:
-        cmd = [_runner_python(), _runner_script(), "--config", temp_path, "--terminate-models"]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(tinyllava_root()),
-            capture_output=True,
-            text=True,
-            check=True,
+        python = _require_python(selected)
+        proc = _run_runner(
+            [python, _runner_script(), "--config", temp_path, "--terminate-models"],
+            selected,
+            120,
         )
         return {"stdout": proc.stdout, "stderr": proc.stderr}
     finally:
@@ -585,14 +724,19 @@ async def discover_local_node() -> list[dict[str, Any]]:
         gpus = info["gpus"]
         vendor = info["vendor"]
         total = gpus[0].get("memory_total_mb")
+        endpoint = xinference_endpoint(vendor)
+        parsed = urlparse(endpoint)
         nodes.append({
             "name": f"{host}-{'gpu' if vendor == 'nvidia' else 'npu'}-node",
-            "host": host, "port": 10003, "vendor": vendor, "device_count": len(gpus),
+            "host": host,
+            "port": parsed.port or (10004 if vendor == "ascend" else 10003),
+            "vendor": vendor,
+            "device_count": len(gpus),
             "labels": sorted({gpu["name"] for gpu in gpus if gpu.get("name")}),
             "status": "online",
             "capacity": {
                 "vram_per_device_gb": round(total / 1024, 1) if total else None,
-                "xinference_endpoint": xinference_endpoint(),
+                "xinference_endpoint": endpoint,
             },
         })
     return nodes

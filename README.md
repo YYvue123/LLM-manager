@@ -308,11 +308,12 @@ curl -N "$LLM_BASE_URL/chat/completions" \
 | `TRAINING_RUNS_ROOT` / `TRAINING_DATA_ROOT` | 训练运行产物与数据快照目录 |
 | `TRAINING_NODE_HOST` | 训练节点标识，需与算力节点记录的 `host` 一致 |
 | `TRAINING_SERVING_USER` | 读取服务权重与缓存的 Linux 账户 |
-| `HXPROJECT_XINFERENCE_ENDPOINT` | 后端访问 Xinference 的地址 |
+| `HXPROJECT_XINFERENCE_ENDPOINT` | 英伟达 Xinference 地址，默认 `127.0.0.1:10003` |
+| `HXPROJECT_XINFERENCE_ENDPOINT_ASCEND` | 昇腾 Xinference 地址，默认 `127.0.0.1:10004` |
+| `HXPROJECT_RUNNER_CONFIG` / `HXPROJECT_RUNNER_CONFIG_ASCEND` | 英伟达与昇腾的运行配置 |
 | `HXPROJECT_INFERENCE_PROXY_ENDPOINT` | 页面展示及调用示例使用的平台代理内网地址 |
 | `NVIDIA_SMI_PATH` / `NPU_SMI_PATH` | 设备状态采集工具路径 |
-| `ASCEND_TRAIN_PYTHON` / `ASCEND_SERVING_PYTHON` | 昇腾训练与服务环境解释器 |
-| `ASCEND_XINFERENCE_WORKER` / `NVIDIA_XINFERENCE_WORKER` | 共享 Xinference supervisor 时对应的 Worker 地址 |
+| `ASCEND_TRAIN_PYTHON` / `ASCEND_SERVING_PYTHON` | 昇腾训练与推理解释器；推理解释器留空时用 `.venv-ascend` |
 | `ROUTING_MAX_INFLIGHT_PER_MODEL` | 每模型共享并发上限 |
 | `ROUTING_REQUEST_TIMEOUT_SECONDS` / `ROUTING_ATTEMPT_TIMEOUT_SECONDS` | 请求总超时与单次尝试超时 |
 | `ROUTING_MAX_ATTEMPTS` / `ROUTING_FAILURE_THRESHOLD` / `ROUTING_CIRCUIT_SECONDS` | 重试与熔断策略 |

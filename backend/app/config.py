@@ -49,8 +49,10 @@ class Settings(BaseSettings):
     TINYLLAVA_MODEL_PROFILES: str = str(_BACKEND_DIR.parent / "training/tinyllava/model-profiles.json")
     TINYLLAVA_TRAIN_PYTHON: str = "/data/HxProject/envs/tinyllava_factory/bin/python"
     HXPROJECT_ROOT: str = "/data/HxProject"
-    HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.json"
+    HXPROJECT_RUNNER_CONFIG: str = "/data/HxProject/Tinyllava_vllm/run/models.nvidia.json"
+    HXPROJECT_RUNNER_CONFIG_ASCEND: str = ""
     HXPROJECT_XINFERENCE_ENDPOINT: str = ""
+    HXPROJECT_XINFERENCE_ENDPOINT_ASCEND: str = ""
     HXPROJECT_XINFERENCE_ADVERTISE_ENDPOINT: str = ""
     HXPROJECT_INFERENCE_PROXY_ENDPOINT: str = ""
     INFERENCE_API_KEY: str = ""

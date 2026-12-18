@@ -24,7 +24,7 @@ from app.api.deps import get_current_user, require_permission
 from app.services.rbac import get_user_data_scope, get_user_permissions
 from app.services.audit import log_audit, get_client_ip
 from app.services.inference_keys import get_or_create_active_key
-from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint, format_deploy_error, repo_path
+from app.services.real_model_env import chat_completion, get_loaded_models, infer_deploy_config_for_path, scan_real_finetuned_models, undeploy_model_via_runner, deploy_model_via_runner, xinference_endpoint, inference_proxy_advertise_endpoint, format_deploy_error, public_model_id, repo_path
 from app.utils.download_ticket import create_download_ticket, verify_download_ticket
 
 router = APIRouter()
@@ -98,8 +98,8 @@ def _internal_inference_endpoint(request: Request | None = None, deployed: bool 
     return f"{inference_proxy_advertise_endpoint()}/inference/v1/chat/completions"
 
 
-def _build_inference_call(endpoint: str, api_key: str, serving_name: str) -> dict:
-    model = (serving_name or "").strip()
+def _build_inference_call(endpoint: str, api_key: str, serving_name: str, hardware_type: str = "nvidia") -> dict:
+    model = public_model_id(serving_name, hardware_type)
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": "你好"}]}, ensure_ascii=False)
     curl = ""
     if endpoint and api_key and model:
@@ -300,11 +300,13 @@ async def list_models(
                     _internal_inference_endpoint(request, bool(m.deployed)),
                     user_key if m.deployed else "",
                     getattr(m, "serving_name", "") or "",
+                    getattr(m, "hardware_type", "nvidia") or "nvidia",
                 ) if m.deployed else {},
                 "public_call": _build_inference_call(
                     _public_inference_endpoint(request, bool(m.deployed)),
                     user_key if m.deployed else "",
                     getattr(m, "serving_name", "") or "",
+                    getattr(m, "hardware_type", "nvidia") or "nvidia",
                 ) if m.deployed else {},
                 "deployed_node_id": getattr(m, "deployed_node_id", None),
                 "deployed_node_name": node_map.get(getattr(m, "deployed_node_id", None), "") or "",
@@ -441,13 +443,21 @@ async def sync_real_models(
         synced += 1
     try:
         loaded = await get_loaded_models()
-        loaded_ids = {item.get("id") for item in loaded.get("data", []) if item.get("id")}
+        loaded_pairs = {
+            (item.get("id"), item.get("vendor") or "nvidia")
+            for item in loaded.get("data", []) if item.get("id")
+        }
+        unreachable = set(loaded.get("unreachable") or [])
         r = await db.execute(select(FinetunedModel))
         for model in r.scalars().all():
-            model.deployed = 1 if (getattr(model, "serving_name", "") or "") in loaded_ids else 0
-            if model.deployed and not model.endpoint:
-                model.endpoint = xinference_endpoint()
-            if not model.deployed:
+            hardware = getattr(model, "hardware_type", "nvidia") or "nvidia"
+            if hardware in unreachable:
+                continue
+            serving_name = getattr(model, "serving_name", "") or ""
+            model.deployed = 1 if (serving_name, hardware) in loaded_pairs else 0
+            if model.deployed:
+                model.endpoint = xinference_endpoint(hardware)
+            else:
                 model.endpoint = ""
     except Exception:
         pass
@@ -545,11 +555,13 @@ async def get_model(
             _internal_inference_endpoint(request, bool(m.deployed)),
             user_key if m.deployed else "",
             getattr(m, "serving_name", "") or "",
+            getattr(m, "hardware_type", "nvidia") or "nvidia",
         ) if m.deployed else {},
         "public_call": _build_inference_call(
             _public_inference_endpoint(request, bool(m.deployed)),
             user_key if m.deployed else "",
             getattr(m, "serving_name", "") or "",
+            getattr(m, "hardware_type", "nvidia") or "nvidia",
         ) if m.deployed else {},
         "deployed_node_id": getattr(m, "deployed_node_id", None),
         "deployed_node_name": deployed_node_name,
@@ -855,7 +867,11 @@ async def chat_inference(
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid") or m.name
     pt_fields = await _prompt_template_fields(db, getattr(m, "prompt_template_id", None))
     try:
-        completion = await chat_completion(serving_name, prompt, pt_fields.get("system_prompt", ""), image_data_url=image_data_url, routing_user_id=current.id)
+        completion = await chat_completion(
+            serving_name, prompt, pt_fields.get("system_prompt", ""),
+            image_data_url=image_data_url, routing_user_id=current.id,
+            vendor=getattr(m, "hardware_type", None) or "nvidia",
+        )
         content = completion["choices"][0]["message"]["content"]
     except HTTPException:
         raise
@@ -915,18 +931,11 @@ async def deploy_model(
     elif gpu_indexes:
         raise HTTPException(400, "未指定算力节点时不可选择 GPU")
     vendor = resolve_deploy_vendor(m.hardware_type, node.vendor if node else None)
-    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
-    if vendor == "ascend" and not worker:
-        raise HTTPException(503, "未配置昇腾 Xinference worker")
-    if vendor == "nvidia" and settings.ASCEND_XINFERENCE_WORKER and not worker:
-        raise HTTPException(503, "共享 Xinference supervisor 时请配置 NVIDIA worker，以固定部署厂商")
-    if worker and settings.ASCEND_XINFERENCE_WORKER == settings.NVIDIA_XINFERENCE_WORKER:
-        raise HTTPException(503, "昇腾和 NVIDIA 必须配置不同的 Xinference worker")
     if node:
         if (node.vendor or "nvidia") != vendor:
             raise HTTPException(400, "所选节点厂商与模型硬件类型不匹配")
-        if worker and not is_local_compute_host(node.host):
-            raise HTTPException(400, "请选择与执行 worker 对应的本机算力节点")
+        if not is_local_compute_host(node.host):
+            raise HTTPException(400, "请选择本机算力节点，推理进程在本机对应显卡上启动")
         deployed_node_id = node.id
         if gpu_indexes:
             valid_max = (node.device_count or 0) - 1
@@ -948,12 +957,10 @@ async def deploy_model(
             nodes = (await db.scalars(select(ComputeNode).where(
                 ComputeNode.status == "online", ComputeNode.vendor == vendor,
             ).order_by(ComputeNode.id))).all()
-            node = next((item for item in nodes if not worker or is_local_compute_host(item.host)), None)
+            node = next((item for item in nodes if is_local_compute_host(item.host)), None)
         if node:
             deployed_node_id = node.id
-    if worker and not node:
-        raise HTTPException(409, "请先同步相应厂商的本机算力节点")
-    if worker and len(gpu_indexes) > 1:
+    if len(gpu_indexes) > 1:
         raise HTTPException(400, "当前部署仅支持单卡")
     deploy_config = _parse_json_obj(getattr(m, "deploy_config_json", None))
     if m.task_id:
@@ -1006,12 +1013,8 @@ async def deploy_model(
         gpu_indexes = [0]
     try:
         import asyncio
-        if worker:
-            deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config, vendor)
-            deploy_config["placement_vendor"] = vendor
-        else:
-            deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config)
-            deploy_config.pop("placement_vendor", None)
+        deploy_result = await asyncio.to_thread(deploy_model_via_runner, deploy_config, vendor)
+        deploy_config["placement_vendor"] = vendor
     except HTTPException:
         raise
     except subprocess.CalledProcessError as exc:
@@ -1039,8 +1042,8 @@ async def deploy_model(
         "public_endpoint": public,
         "inference_api_key": user_key,
         "serving_name": serving,
-        "internal_call": _build_inference_call(internal, user_key, serving),
-        "public_call": _build_inference_call(public, user_key, serving),
+        "internal_call": _build_inference_call(internal, user_key, serving, vendor),
+        "public_call": _build_inference_call(public, user_key, serving, vendor),
         "deployed_node_id": deployed_node_id,
         "deployed_gpu_indexes": _parse_int_list(m.deployed_gpu_indexes),
     }
@@ -1062,24 +1065,21 @@ async def undeploy_model(
         raise HTTPException(403, "无权限")
     serving_name = getattr(m, "serving_name", "") or _parse_json_obj(getattr(m, "deploy_config_json", None)).get("model_uid")
     placement = _parse_json_obj(m.deploy_config_json).get("placement_vendor")
+    vendor = placement if placement in ("nvidia", "ascend") else ("ascend" if m.hardware_type == "ascend" else "nvidia")
     if serving_name:
         try:
-            if placement:
-                import asyncio
-                from app.services.worker_serving import stop_worker_model
-                from app.services.training_gpu import gpu_lease, wait_gpu_released
+            import asyncio
+            from app.services.training_gpu import gpu_lease, wait_gpu_released
 
-                indexes = _parse_int_list(m.deployed_gpu_indexes)
-                if indexes:
-                    with gpu_lease(indexes[0], placement):
-                        await asyncio.to_thread(stop_worker_model, serving_name)
-                        released = await asyncio.to_thread(wait_gpu_released, indexes[0], vendor=placement)
-                        if not released:
-                            raise RuntimeError("服务已停止，但设备释放状态暂无法确认")
-                else:
-                    await asyncio.to_thread(stop_worker_model, serving_name)
+            indexes = _parse_int_list(m.deployed_gpu_indexes)
+            if indexes:
+                with gpu_lease(indexes[0], vendor):
+                    await asyncio.to_thread(undeploy_model_via_runner, serving_name, vendor)
+                    released = await asyncio.to_thread(wait_gpu_released, indexes[0], vendor=vendor)
+                    if not released:
+                        raise RuntimeError("服务已停止，但设备释放状态暂无法确认")
             else:
-                undeploy_model_via_runner(serving_name)
+                await asyncio.to_thread(undeploy_model_via_runner, serving_name, vendor)
         except subprocess.CalledProcessError as exc:
             raise HTTPException(500, exc.stderr or exc.stdout or "停止部署失败") from exc
         except (RuntimeError, httpx.HTTPError, OSError) as exc:

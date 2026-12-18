@@ -341,7 +341,7 @@ async function loadScanCandidates() {
     const res = await baseModelsApi.listScanCandidates()
     scanCandidates.value = (res.items || []).filter((item) => item.enabled !== false && item.name)
     if (!scanCandidates.value.length) {
-      ElMessage.warning('未扫描到可添加的真实模型，请确认部署配置 models.json 可读')
+      ElMessage.warning('未扫描到可添加的真实模型，请确认 models.nvidia.json 与 models.ascend.json 可读')
     } else {
       ElMessage.success(`已扫描到 ${scanCandidates.value.length} 个真实模型`)
     }

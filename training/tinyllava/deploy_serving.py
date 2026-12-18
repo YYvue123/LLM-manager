@@ -2,6 +2,7 @@
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -27,7 +28,7 @@ def main():
     if not __import__('re').fullmatch(r'tinyllava-qwen2-task-\d+-run-\d+',uid):
         raise ValueError('Invalid training artifact UID')
     # Use the already installed and verified runner helpers, without modifying it.
-    runner_path=Path('/data/HxProject/Tinyllava_vllm/run/deploy_multi_models.py')
+    runner_path=Path(os.environ.get('HXPROJECT_ROOT', '/data/HxProject'))/'Tinyllava_vllm/run/deploy_multi_models.py'
     spec=importlib.util.spec_from_file_location('existing_runner',runner_path)
     runner=importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
     env=runner.local_env(config)
@@ -67,7 +68,8 @@ def main():
             model_path=model['model_path'],enable_virtual_env=False,
             envs=envs,wait_ready=False,max_model_len=model['context_length'],
             gpu_memory_utilization=model['gpu_memory_utilization'],
-            limit_mm_per_prompt={'image':1},enforce_eager=True)
+            limit_mm_per_prompt={'image':1},enforce_eager=True,
+            **(model.get('vllm_args') or {}))
     except Exception as exc:
         launch_error=exc
         print(f'launch_model reported {type(exc).__name__}: {exc}', file=sys.stderr)

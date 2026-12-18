@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.config import settings
 from app.models import FinetunedModel, PromptTemplate
-from app.services.real_model_env import apply_system_prompt, xinference_endpoint
+from app.services.real_model_env import apply_system_prompt, normalize_vendor, parse_public_model_id, public_model_id, xinference_endpoint
 from app.services.inference_keys import resolve_inference_caller
 
 router = APIRouter()
@@ -67,11 +67,12 @@ async def list_models(db: AsyncSession = Depends(get_db), _: InferenceCaller = D
     seen: set[str] = set()
     data = []
     for model in result.scalars():
-        model_uid = (model.serving_name or "").strip()
+        hardware = normalize_vendor(getattr(model, "hardware_type", None))
+        model_uid = public_model_id(model.serving_name or "", hardware)
         if not model_uid or model_uid in seen:
             continue
         seen.add(model_uid)
-        data.append({"id": model_uid, "object": "model", "owned_by": "llm-manager"})
+        data.append({"id": model_uid, "object": "model", "owned_by": "llm-manager", "vendor": hardware})
     return {"object": "list", "data": data}
 
 
@@ -104,15 +105,23 @@ async def chat_completions(
         if current is None:
             raise HTTPException(401, "无效的推理 API Key")
         return await dispatch(db, current, routed)
+    upstream_uid, hinted_vendor = parse_public_model_id(model_uid)
     result = await db.execute(
         select(FinetunedModel)
-        .where(FinetunedModel.serving_name == model_uid, FinetunedModel.deployed == 1)
+        .where(FinetunedModel.serving_name == upstream_uid, FinetunedModel.deployed == 1)
         .order_by(FinetunedModel.id.desc())
     )
+    rows = list(result.scalars())
+    if hinted_vendor:
+        rows = [row for row in rows if normalize_vendor(row.hardware_type) == hinted_vendor]
+    elif len({normalize_vendor(row.hardware_type) for row in rows}) > 1:
+        rows = [row for row in rows if normalize_vendor(row.hardware_type) == "nvidia"]
     # Historical synchronization can leave duplicate metadata rows for one serving UID.
-    model = result.scalars().first()
+    model = rows[0] if rows else None
     if not model:
         raise HTTPException(404, "模型不存在或未部署")
+    payload["model"] = upstream_uid
+    model_uid = upstream_uid
     if model.prompt_template_id:
         template = (await db.execute(
             select(PromptTemplate).where(PromptTemplate.id == model.prompt_template_id, PromptTemplate.is_active == 1)
@@ -123,9 +132,9 @@ async def chat_completions(
     from app.services.routing_runtime import tracked_request
     timeout=max(1,min(settings.ROUTING_REQUEST_TIMEOUT_SECONDS,600))
     try:
-        async with tracked_request(model_uid, caller.id):
+        async with tracked_request(public_model_id(upstream_uid, model.hardware_type), caller.id):
             async with httpx.AsyncClient(timeout=timeout) as client:
-                response=await asyncio.wait_for(client.post(f"{xinference_endpoint()}/v1/chat/completions",json=payload),timeout)
+                response=await asyncio.wait_for(client.post(f"{xinference_endpoint(model.hardware_type)}/v1/chat/completions",json=payload),timeout)
                 response.raise_for_status()
                 return response.json()
     except httpx.HTTPStatusError as exc:

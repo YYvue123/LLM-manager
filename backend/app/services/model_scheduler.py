@@ -4,7 +4,7 @@ import httpx
 from sqlalchemy import select
 from app.models import BaseModel as BaseModelRecord, FinetunedModel, ComputeNode
 from app.services.rbac import get_user_data_scope
-from app.services.real_model_env import xinference_endpoint
+from app.services.real_model_env import public_model_id, xinference_endpoint
 from app.services.routing_runtime import snapshot
 from app.config import settings
 
@@ -16,12 +16,19 @@ def _parse_tags(value):
     except (ValueError,TypeError): return []
 
 async def serving_health():
-    try:
-        async with httpx.AsyncClient(timeout=3) as client:
-            response=await client.get(xinference_endpoint()+'/v1/models');response.raise_for_status()
-            data=response.json()['data']
-            return {item['id']:item for item in data if isinstance(item,dict) and item.get('id')},True
-    except (httpx.HTTPError,ValueError,KeyError,TypeError): return {},False
+    loaded = {"nvidia": {}, "ascend": {}}
+    reachable = {"nvidia": False, "ascend": False}
+    async with httpx.AsyncClient(timeout=3) as client:
+        for vendor in ("nvidia", "ascend"):
+            try:
+                response = await client.get(xinference_endpoint(vendor) + "/v1/models")
+                response.raise_for_status()
+                data = response.json()["data"]
+                loaded[vendor] = {item["id"]: item for item in data if isinstance(item, dict) and item.get("id")}
+                reachable[vendor] = True
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                continue
+    return loaded, reachable
 
 async def get_gpu_load_for_schedule():
     try:
@@ -60,24 +67,28 @@ async def search_candidates(db,capability_codes=None,scenario_codes=None,source=
             try: config=json.loads(model.deploy_config_json or '{}')
             except (ValueError,TypeError): config={}
             uid=model.serving_name or config.get('model_uid') or ''
-            if uid and uid in seen:
-                seen[uid]['model_refs'].append({'model_type':kind,'id':model.id})
+            hardware=model.hardware_type or 'nvidia'
+            identity=(uid, hardware)
+            if uid and identity in seen:
+                seen[identity]['model_refs'].append({'model_type':kind,'id':model.id})
                 continue
             node=nodes.get(getattr(model,'deployed_node_id',None))
             node_ok=not getattr(model,'deployed_node_id',None) or (node is not None and node.status=='online')
-            live=loaded.get(uid,{})
+            live=loaded.get(hardware, {}).get(uid, {})
+            vendor_up=bool(reachable.get(hardware))
             ready=bool(live) and node_ok
             ability=live.get('model_ability',[])
             out.append(dict(model_type=kind,id=model.id,name=model.name,version=model.version,
-                uid=uid,vram_gb=vram,quantization_type=model.quantization_type,hardware_type=model.hardware_type,
+                uid=uid,vram_gb=vram,quantization_type=model.quantization_type,hardware_type=hardware,
                 capability_tags=capabilities,scenario_tags=scenarios,deployed=bool(live),ready=ready,
-                health='ready' if ready else ('unknown' if not reachable else 'node_offline' if not node_ok else 'not_loaded'),
+                health='ready' if ready else ('unknown' if not vendor_up else 'node_offline' if not node_ok else 'not_loaded'),
                 supports_vision='vision' in ability,context_length=live.get('context_length') or config.get('context_length'),
-                prompt_template_id=getattr(model,'prompt_template_id',None),endpoint=None,model_refs=[{'model_type':kind,'id':model.id}]))
-            if uid: seen[uid]=out[-1]
-    states=await snapshot([item['uid'] for item in out if item['uid']])
+                prompt_template_id=getattr(model,'prompt_template_id',None),endpoint=xinference_endpoint(hardware),
+                route_key=public_model_id(uid, hardware),model_refs=[{'model_type':kind,'id':model.id}]))
+            if uid: seen[identity]=out[-1]
+    states=await snapshot([item['route_key'] for item in out if item.get('route_key')])
     for item in out:
-        item.update(states.get(item['uid'],dict(inflight=0,circuit_open=False,last_selected=0,latency_ms=0,successes=0,errors=0)))
+        item.update(states.get(item['route_key'],dict(inflight=0,circuit_open=False,last_selected=0,latency_ms=0,successes=0,errors=0)))
         prefixes=[p.strip() for p in settings.ROUTING_BUFFERED_STREAM_PREFIXES.split(',') if p.strip()]
         item['stream_mode']='buffered_completion' if any(item['uid'].startswith(p) for p in prefixes) else 'native'
         item['capacity']=max(1,settings.ROUTING_MAX_INFLIGHT_PER_MODEL)
