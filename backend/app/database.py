@@ -206,9 +206,9 @@ async def sync_permissions(db):
 
 
 async def seed_db():
-    """创建默认用户和基础模型（若不存在）"""
+    """创建默认用户与基础配置（若不存在）。不写入示例模型或演示数据集。"""
     from sqlalchemy import select
-    from app.models import User, BaseModel, Role
+    from app.models import User, Role
     from app.utils.auth import get_password_hash
 
     async with async_session() as db:
@@ -247,16 +247,6 @@ async def seed_db():
 
         from app.services.inference_keys import ensure_all_users_have_keys
         await ensure_all_users_have_keys(db)
-
-        r = await db.execute(select(BaseModel).limit(1))
-        if not r.scalar_one_or_none():
-            for item in [
-                {"name": "Qwen2-7B", "source_path": "Qwen/Qwen2-7B", "version": "v1.0", "size_gb": 14, "description": "通义千问2 7B"},
-                {"name": "LLaMA-3-8B", "source_path": "meta-llama/Llama-3.2-8B", "version": "v1.0", "size_gb": 16, "description": "Llama 3.2 8B"},
-                {"name": "ChatGLM3-6B", "source_path": "THUDM/chatglm3-6b", "version": "v1.0", "size_gb": 12, "description": "ChatGLM3 6B"},
-            ]:
-                db.add(BaseModel(**item))
-            await db.commit()
 
         from app.models import Capability, Scenario, PromptTemplate
         r = await db.execute(select(Capability).limit(1))
@@ -338,13 +328,6 @@ async def seed_db():
         from app.services.compute_node_seed import ensure_real_compute_nodes
         await ensure_real_compute_nodes(db)
 
-        from app.services.comparative_eval_service import seed_demo_comparative_eval_if_empty
-        if await seed_demo_comparative_eval_if_empty(db):
-            await db.commit()
-
-        from app.services.seed_multimodal_dataset import ensure_multimodal_eval_dataset
-        await ensure_multimodal_eval_dataset(db)
-        await db.commit()
 
 async def get_db():
     async with async_session() as session:

@@ -23,7 +23,7 @@ export const datasetsApi = {
   get: (id) => request.get(`/datasets/${id}`),
   preview: (id, limit = 5) => request.get(`/datasets/${id}/preview`, { params: { limit } }),
   download: (id) => request.get(`/datasets/${id}/download`, { responseType: 'blob' }),
-  /** 媒体文件（相对 UPLOAD_DIR 的 rel 路径，如 seed_datasets/mm50_eval/assets/in_0.png） */
+  /** 媒体文件（相对 UPLOAD_DIR 的 rel 路径，如 datasets/12/assets/in_0.png） */
   mediaUrl: (datasetId, relPath) => {
     const rel = String(relPath || '').replace(/^\/+/, '')
     return `/api/datasets/${datasetId}/media/${encodeURI(rel).replace(/#/g, '%23')}`

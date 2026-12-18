@@ -38,7 +38,6 @@ from app.services.comparative_eval_service import (
     parse_json_field,
     recompute_summary,
 )
-from app.services.comparative_eval_service import seed_demo_comparative_eval_if_empty
 from app.services.comparative_eval_ingest import ingest_dataset_into_task, build_mock_three_judgements
 from app.services.rbac import get_user_data_scope, dataset_visible_under_data_scope
 
@@ -372,10 +371,6 @@ async def _enrich_task_row(
     }
 
 
-async def _ensure_demo_seeded(db: AsyncSession) -> None:
-    await seed_demo_comparative_eval_if_empty(db)
-
-
 def _sample_filter_clause(filter_: FilterLiteral):
     j_lost = exists().where(
         EvalJudgement.sample_id == EvalSample.id,
@@ -441,7 +436,6 @@ async def list_tasks(
     dataset_id: int | None = Query(None, description="绑定数据集 id"),
     q: str | None = Query(None, max_length=200, description="任务名称模糊匹配"),
 ):
-    await _ensure_demo_seeded(db)
     stmt = select(EvalTask).order_by(EvalTask.created_at.desc())
     if status and status.strip():
         st = status.strip().lower()
@@ -718,7 +712,6 @@ async def get_task(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:comparative_eval")),
 ):
-    await _ensure_demo_seeded(db)
     r = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
     t = r.scalar_one_or_none()
     if not t:
@@ -743,7 +736,6 @@ async def list_samples(
     page_size: int = Query(20, ge=1, le=100),
     filter_: FilterLiteral = Query("all", alias="filter"),
 ):
-    await _ensure_demo_seeded(db)
     r = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
     if not r.scalar_one_or_none():
         raise HTTPException(404, "评估任务不存在")
@@ -865,7 +857,6 @@ async def get_sample_detail(
     db: AsyncSession = Depends(get_db),
     current: User = Depends(require_permission("model:comparative_eval")),
 ):
-    await _ensure_demo_seeded(db)
     r = await db.execute(
         select(EvalSample)
         .options(
@@ -1049,7 +1040,6 @@ async def get_report(
     current: User = Depends(require_permission("model:comparative_eval")),
     download: bool = Query(False, description="Content-Disposition: attachment"),
 ):
-    await _ensure_demo_seeded(db)
     r = await db.execute(select(EvalTask).where(EvalTask.id == task_id))
     t = r.scalar_one_or_none()
     if not t:
