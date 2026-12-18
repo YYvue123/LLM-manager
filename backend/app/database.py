@@ -335,21 +335,8 @@ async def seed_db():
             ))
             await db.commit()
 
-        from app.models import ComputeNode
-        r = await db.execute(select(ComputeNode).limit(1))
-        if not r.scalar_one_or_none():
-            import socket
-            db.add(ComputeNode(
-                name="本地节点",
-                host=socket.gethostname(),
-                port=0,
-                vendor="nvidia",
-                device_count=4,
-                labels="[]",
-                status="online",
-                capacity="{}",
-            ))
-            await db.commit()
+        from app.services.compute_node_seed import ensure_real_compute_nodes
+        await ensure_real_compute_nodes(db)
 
         from app.services.comparative_eval_service import seed_demo_comparative_eval_if_empty
         if await seed_demo_comparative_eval_if_empty(db):

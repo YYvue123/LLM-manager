@@ -333,7 +333,7 @@
         <el-form label-width="100px">
           <el-form-item label="算力节点">
             <el-select v-model="deployNodeId" placeholder="不指定则使用默认（网关按可用节点路由）" clearable style="width: 100%" @change="onDeployNodeChange">
-              <el-option v-for="n in computeNodeOptions.filter((node) => (node.vendor || 'nvidia') === (deployTarget.hardware_type || 'nvidia'))" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
+              <el-option v-for="n in deployNodeOptions" :key="n.id" :label="`${n.name} (${n.vendor}, ${n.device_count}卡，已占${n.gpu_used || 0})`" :value="n.id" />
             </el-select>
           </el-form-item>
           <el-form-item v-if="deployNodeId" label="指定 GPU">
@@ -346,7 +346,7 @@
                   :label="g.index"
                   :disabled="!deployGpuIndexes.includes(g.index) && (g.in_use || deployGpuIndexes.length >= 1)"
                 >
-                  {{ deployTarget.hardware_type === 'ascend' ? 'NPU' : 'GPU' }}{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
+                  {{ deployDeviceName }}{{ g.index }}<span v-if="g.in_use" class="gpu-used-hint">（{{ gpuOccupancyHint(g) }}）</span>
                   <span v-if="g.memory_total_mb" class="gpu-used-hint"> {{ gpuMemoryShort(g) }}</span>
                 </el-checkbox>
               </el-checkbox-group>
@@ -565,6 +565,17 @@ const deployGpuLoading = ref(false)
 const deployPromptTemplateId = ref(null)
 const computeNodeOptions = ref([])
 const promptTemplateOptions = ref([])
+const deployNodeOptions = computed(() => {
+  const nodes = (computeNodeOptions.value || []).filter((node) => (node.device_count || 0) > 0)
+  const vendor = deployTarget.value?.hardware_type || 'nvidia'
+  const matched = nodes.filter((node) => (node.vendor || 'nvidia') === vendor)
+  return matched.length ? matched : nodes
+})
+const deployDeviceName = computed(() => {
+  const node = deployNodeOptions.value.find((item) => item.id === deployNodeId.value)
+  const vendor = node?.vendor || deployTarget.value?.hardware_type
+  return vendor === 'ascend' ? 'NPU' : 'GPU'
+})
 
 function formatDate(s) {
   if (!s) return '-'
@@ -888,6 +899,10 @@ async function handleDeploy(row) {
   deployNodeGpus.value = []
   deployPromptTemplateId.value = row.prompt_template_id || null
   showDeployDialog.value = true
+  if (deployNodeOptions.value.length === 1) {
+    deployNodeId.value = deployNodeOptions.value[0].id
+    await onDeployNodeChange()
+  }
 }
 
 function gpuOccupancyHint(gpu) {

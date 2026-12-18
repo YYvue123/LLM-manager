@@ -149,6 +149,13 @@ async def _ensure_base_models_are_deployable(db: AsyncSession) -> None:
         await db.commit()
 
 
+def resolve_deploy_vendor(model_hardware: str | None, node_vendor: str | None = None) -> str:
+    """用户指定了算力节点时，按该节点上的真实加速卡部署。"""
+    if node_vendor in {"ascend", "nvidia"}:
+        return node_vendor
+    return "ascend" if model_hardware == "ascend" else "nvidia"
+
+
 def _round_size_gb(value) -> float | None:
     if value is None:
         return None
@@ -890,14 +897,6 @@ async def deploy_model(
         raise HTTPException(400, "模型已部署")
     from app.services.device_info import is_local_compute_host
 
-    vendor = "ascend" if m.hardware_type == "ascend" else "nvidia"
-    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
-    if vendor == "ascend" and not worker:
-        raise HTTPException(503, "未配置昇腾 Xinference worker")
-    if vendor == "nvidia" and settings.ASCEND_XINFERENCE_WORKER and not worker:
-        raise HTTPException(503, "共享 Xinference supervisor 时请配置 NVIDIA worker，以固定部署厂商")
-    if worker and settings.ASCEND_XINFERENCE_WORKER == settings.NVIDIA_XINFERENCE_WORKER:
-        raise HTTPException(503, "昇腾和 NVIDIA 必须配置不同的 Xinference worker")
     node_id = body.node_id if body else None
     prompt_template_id = body.prompt_template_id if body else None
     gpu_indexes = list(body.gpu_indexes) if body and body.gpu_indexes else []
@@ -913,6 +912,17 @@ async def deploy_model(
         node = nr.scalar_one_or_none()
         if not node:
             raise HTTPException(400, "所选算力节点不存在或非在线状态")
+    elif gpu_indexes:
+        raise HTTPException(400, "未指定算力节点时不可选择 GPU")
+    vendor = resolve_deploy_vendor(m.hardware_type, node.vendor if node else None)
+    worker = settings.ASCEND_XINFERENCE_WORKER if vendor == "ascend" else settings.NVIDIA_XINFERENCE_WORKER
+    if vendor == "ascend" and not worker:
+        raise HTTPException(503, "未配置昇腾 Xinference worker")
+    if vendor == "nvidia" and settings.ASCEND_XINFERENCE_WORKER and not worker:
+        raise HTTPException(503, "共享 Xinference supervisor 时请配置 NVIDIA worker，以固定部署厂商")
+    if worker and settings.ASCEND_XINFERENCE_WORKER == settings.NVIDIA_XINFERENCE_WORKER:
+        raise HTTPException(503, "昇腾和 NVIDIA 必须配置不同的 Xinference worker")
+    if node:
         if (node.vendor or "nvidia") != vendor:
             raise HTTPException(400, "所选节点厂商与模型硬件类型不匹配")
         if worker and not is_local_compute_host(node.host):
@@ -923,8 +933,7 @@ async def deploy_model(
             for idx in gpu_indexes:
                 if not isinstance(idx, int) or idx < 0 or (valid_max >= 0 and idx > valid_max):
                     raise HTTPException(400, f"GPU 索引 {idx} 越界，节点共 {node.device_count or 0} 卡")
-    elif gpu_indexes:
-        raise HTTPException(400, "未指定算力节点时不可选择 GPU")
+        m.hardware_type = vendor
     else:
         node = (
             await db.execute(
